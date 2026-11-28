@@ -160,7 +160,10 @@ describe.skipIf(!existsSync(join(GROW, 'src', 'index.js')))('chat link -> grow.f
       const t = await r.text();
       expect(r.status).toBe(200);
       expect(r.headers.get('x-robots-tag')).toContain('noindex');
-      expect(t).toContain('value="' + new URL(link).href.replace(/&/g, '&#38;').replace(/"/g, '%22') + '"');
+      // The classic page fills an <input value>; the current page hands the link to its app as boot data.
+      const href0 = new URL(link).href;
+      const filled = t.includes('value="' + href0.replace(/&/g, '&#38;').replace(/"/g, '%22') + '"') || t.includes('"prefill":' + JSON.stringify(href0));
+      expect(filled).toBe(true);
       expect(calls.filter((c) => c.includes('inference')).length).toBe(0);
     });
   }
