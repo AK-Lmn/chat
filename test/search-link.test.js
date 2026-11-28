@@ -60,12 +60,12 @@ describe('a link opens chat with the question typed', () => {
     expect(r.replaced).toEqual([]);
   });
 
-  test('what the visitor already typed is not overwritten', () => {
-    expect(open('?q=new', { typed: 'mine' }).task.value).toBe('mine');
+  test('a link question replaces what was already in the box', () => {
+    expect(open('?q=new', { typed: 'mine' }).task.value).toBe('new');
   });
 
   test('control characters become spaces and the question is capped at the box size', () => {
     expect(open('?q=a%00b%0Ac').task.value).toBe('a b\nc');
-    expect(open(`?q=${'x'.repeat(7000)}`).task.value).toHaveLength(6000);
+    expect(open(`?q=${'x'.repeat(3000)}`).task.value).toHaveLength(2000);
   });
 });

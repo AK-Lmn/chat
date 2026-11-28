@@ -953,9 +953,9 @@ else if(vb)vb.hidden=true;}
 let m0='chat';try{m0=localStorage.getItem('chat_mode')||'chat'}catch(e){}if(!MODE[m0])m0='chat';
 // A link can open a mode with the question already typed: /?mode=search&q=... (the Advanced search icon on search.flisk.si and
 // maps.flisk.si). The question is only put in the box, never sent: the user presses Enter. Both are taken off the address after.
-const lq=new URLSearchParams(location.search),lm=lq.get('mode'),lt=(lq.get('q')||'').replace(/[\\u0000-\\u0008\\u000b-\\u001f\\u007f]/g,' ').slice(0,6000);
+const lq=new URLSearchParams(location.search),lm=lq.get('mode'),lt=(lq.get('q')||'').replace(/[\\u0000-\\u0008\\u000b-\\u001f\\u007f]/g,' ').slice(0,2000);
 if(lm&&MODE[lm])m0=lm;setMode(m0);
-if(lt.trim()){const t=document.getElementById('task');if(t&&!t.value){t.value=lt;t.dispatchEvent(new Event('input',{bubbles:true}));t.focus();t.setSelectionRange(lt.length,lt.length);}}
+if(lt.trim()){const t=document.getElementById('task');if(t){t.value=lt;t.dispatchEvent(new Event('input',{bubbles:true}));t.focus();t.setSelectionRange(lt.length,lt.length);}}
 if(lq.has('mode')||lq.has('q')){lq.delete('mode');lq.delete('q');try{window.history.replaceState(window.history.state,'',location.pathname+(lq.toString()?'?'+lq:'')+location.hash)}catch(e){}}}
 {const pb=document.getElementById('plus'),pm=document.getElementById('plusmenu'),cats=document.querySelector('.cats');
 if(pm&&cats)pm.prepend(cats);
@@ -1092,7 +1092,7 @@ async function toText(blob){const res=await fetch('/api/transcribe',{method:'POS
 // recognizer is not used: in Arc, Brave and headless Chrome it starts, then hears nothing and says nothing.
 let micBase='',micParts=[],micWait=0,micFail='',micOut=false;
 function showSaid(){const t=micParts.filter(Boolean).join(' ').replace(/ +/g,' ').trim();
-  box.value=((micBase?micBase+' ':'')+t+(micWait?' …':'')).trim().slice(0,6000);box.dispatchEvent(new Event('input'));box.scrollTop=box.scrollHeight;}
+  box.value=((micBase?micBase+' ':'')+t+(micWait?' …':'')).trim().slice(0,2000);box.dispatchEvent(new Event('input'));box.scrollTop=box.scrollHeight;}
 function sendPart(blob){const i=micParts.length;micParts.push('');micWait++;showSaid();
   return toText(blob).then((t)=>{if(t===null)micOut=true;else micParts[i]=t;},(e)=>{micFail=String(e.message||e);}).finally(()=>{micWait--;showSaid();});}
 async function micDone(sends){
