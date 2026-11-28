@@ -1,3 +1,4 @@
+import { keepComposerFocused } from './autofocus.js';
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
 import {Tip, ExplainContext} from './Tip.jsx';
@@ -329,7 +330,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // Ready to type on open. ChatComposerInput ignores autoFocus on its editor, so focus it through its handle.
   // Not on touch screens, where focus would pop the keyboard up over the page.
   const composerInput = useRef(null);
-  useEffect(() => { if (!touch) composerInput.current?.focus(); }, []);
+  useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
   const ctx = {on: explain, show: setCaption};
   useKeyboardViewport();
   // A task is running: ask before the tab is closed or reloaded, as /classic does (#352).
