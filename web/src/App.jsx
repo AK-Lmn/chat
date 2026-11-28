@@ -48,6 +48,9 @@ import {
   CloudIcon, ChartBarIcon, ServerStackIcon, SpeakerWaveIcon, Cog6ToothIcon, MagnifyingGlassIcon, SunIcon, KeyIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
 
+// The sites that frame /embed (see embedCsp in src/app-page.js) and may send it context or a question.
+const EMBED_PARENTS = ['https://grow.flisk.si', 'https://founder.flisk.si'];
+
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['search', 'answer'], video: ['create', 'video'], computer: ['computer', 'answer']};
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
@@ -300,20 +303,24 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [filter, setFilter] = useState('');
   const hist = useRef([]);
   const memo = useRef({text: '', n: 0, busy: false});
-  // Embedded in grow.flisk.si: the page sends the plan it shows and some things worth asking. The plan seeds the chat's memory, so
-  // every answer knows it; the suggestions rotate in the box as the placeholder. Only Grow may send this.
+  // Embedded in grow.flisk.si or founder.flisk.si: the page sends what it shows (a plan, a business) and some things worth asking.
+  // The context seeds the chat's memory, so every answer knows it; the suggestions rotate in the box as the placeholder.
+  // 'chat:fill' puts a question in the box for the person to send (never sends it). Only these two sites may talk to the embed.
   const [hints, setHints] = useState([]);
   const [hintAt, setHintAt] = useState(0);
   useEffect(() => {
     if (!BOOT.embed) return undefined;
     const on = (e) => {
-      if (e.origin !== 'https://grow.flisk.si' || !e.data || e.data.type !== 'grow:context') return;
+      if (!EMBED_PARENTS.includes(e.origin) || !e.data) return;
+      if (e.data.type === 'chat:fill') { setValue(String(e.data.text || '').slice(0, 500)); return; }
+      if (e.data.type !== 'grow:context' && e.data.type !== 'chat:context') return;
       const c = String(e.data.context || '').slice(0, 1500);
       if (c) memo.current = {...memo.current, text: c};
       if (Array.isArray(e.data.suggestions)) setHints(e.data.suggestions.map((x) => String(x).slice(0, 80)).filter(Boolean).slice(0, 8));
     };
     addEventListener('message', on);
-    if (parent !== window) parent.postMessage({type: 'chat:ready'}, 'https://grow.flisk.si');
+    // The page that framed us is one of these; a message to the other origin is simply not delivered.
+    if (parent !== window) for (const o of EMBED_PARENTS) parent.postMessage({type: 'chat:ready'}, o);
     return () => removeEventListener('message', on);
   }, []);
   useEffect(() => { if (hints.length < 2) return undefined; const t = setInterval(() => setHintAt((n) => n + 1), 4000); return () => clearInterval(t); }, [hints]);
