@@ -57,6 +57,10 @@ export async function mcpCall(fetchImpl, base, tool, args) {
   return { text, data };
 }
 
+// The site name under a result, and the snippet without the date and "Read more" the search engine adds around it.
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const snippetOf = (t) => clip(String(t || '').replace(/^[A-Z][a-z]{2} \d{1,2}, \d{4}\s*[·-]\s*/, '').replace(/\s*(…|\.\.\.)?\s*Read more\s*$/i, '').trim(), 200);
+
 async function runSearch(req, { env, fetchImpl }) {
   if (req.cmd !== 'web-search') return fail('Say "search the web for ..." and what to look for.');
   const q = clip(req.query, 200);
@@ -64,9 +68,14 @@ async function runSearch(req, { env, fetchImpl }) {
   const r = await mcpCall(fetchImpl, env.SEARCH_URL || 'https://search.flisk.si', 'search_web', { q });
   if (r.error) return fail(`search.flisk.si could not search just now (${r.error}). Try again in a minute.`);
   if (r.notice) return ok(esc(r.notice));
-  const rows = (r.data?.results || []).filter((x) => safeUrl(x?.url)).slice(0, 6);
+  const seen = new Set();
+  const rows = (r.data?.results || []).filter((x) => safeUrl(x?.url) && !seen.has(safeUrl(x.url)) && seen.add(safeUrl(x.url))).slice(0, 6);
   if (!rows.length) return ok(`No web results for "${esc(q)}".`);
-  const lines = rows.map((x, i) => `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${safeUrl(x.url)})${x.snippet ? ' — ' + esc(clip(x.snippet, 200)) : ''}${x.source ? ` _(${esc(clip(x.source, 30))})_` : ''}`);
+  const lines = rows.map((x, i) => {
+    const host = hostOf(x.url);
+    const note = snippetOf(x.snippet);
+    return `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${safeUrl(x.url)})${host ? ` · ${esc(host)}` : ''}${note ? `\n   ${esc(note)}` : ''}`;
+  });
   return ok([`**Web results for "${esc(q)}"** · search.flisk.si`, '', ...lines].join('\n'));
 }
 
@@ -82,7 +91,8 @@ async function runMaps(req, { env, fetchImpl }) {
     if (r.notice) return ok(esc(r.notice));
     const lines = String(r.text || '').split('\n');
     const link = safeUrl((lines.find((l) => l.startsWith('Open on the map:')) || '').replace('Open on the map:', '').trim());
-    let steps = lines.filter((l) => /^\d+\. /.test(l));
+    // Roundabout lines add little ("Leave the roundabout onto ..."), so the list keeps the turns that matter.
+    let steps = lines.filter((l) => /^\d+\. /.test(l) && !/^\d+\. Leave the roundabout/.test(l));
     if (steps.length > 12) steps = [...steps.slice(0, 8), '…', ...steps.slice(-2)];
     return ok([`**${esc(clip(lines[0], 200))}**`, '', ...steps.map((l) => (l === '…' ? l : esc(clip(l, 200)))), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
   }

@@ -46,6 +46,17 @@ describe('web search and maps (MCP over HTTP)', () => {
     expect(r.text).not.toContain('javascript:');
   });
 
+  it('shows the site, drops the date and Read more from snippets, and skips the same link twice', async () => {
+    const r = await runConnector({ id: 'search', cmd: 'web-search', query: 'bled' }, ctxOf({}, async () => mcpReply({ content: [], structuredContent: { results: [
+      { title: 'Bled Castle', url: 'https://www.example.com/castle', snippet: 'Jun 20, 2026 · The oldest castle in Slovenia …Read more' },
+      { title: 'Bled Castle again', url: 'https://www.example.com/castle', snippet: 'dup' },
+    ] } })));
+    expect(r.text).toContain('1. [Bled Castle](https://www.example.com/castle) · example.com\n   The oldest castle in Slovenia');
+    expect(r.text).not.toContain('Read more');
+    expect(r.text).not.toContain('Jun 20');
+    expect(r.text).not.toContain('again');
+  });
+
   it('says so when there are no results, and when the service is down', async () => {
     const none = await runConnector({ id: 'search', cmd: 'web-search', query: 'zzz' }, ctxOf({}, async () => mcpReply({ content: [], structuredContent: { results: [] } })));
     expect(none.text).toContain('No web results');
@@ -65,6 +76,13 @@ describe('web search and maps (MCP over HTTP)', () => {
     expect(r.text).toContain('29. Continue onto Road 29');
     expect(r.text).not.toContain('15. Continue');
     expect(r.text).toContain('[Open on the map](https://maps.flisk.si/?place=1,2&name=Bled)');
+  });
+
+  it('leaves out the roundabout exit lines of a route', async () => {
+    const text = ['A to B by car: 5 km, about 6 min.', '1. Head north (10 m)', '2. At the roundabout, take exit 1 onto X (5 m)', '3. Leave the roundabout onto X (50 m)', '4. Arrive at your destination'].join('\n');
+    const r = await runConnector({ id: 'maps', cmd: 'directions', from: 'A', to: 'B' }, ctxOf({}, async () => mcpReply({ content: [{ type: 'text', text }] })));
+    expect(r.text).toContain('2. At the roundabout');
+    expect(r.text).not.toContain('Leave the roundabout');
   });
 
   it('lists places and passes the service message through when nothing is found', async () => {
