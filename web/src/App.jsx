@@ -25,6 +25,7 @@ import {parseHistorySearchCommand, searchChatHistory, matchesChat, formatHistory
 import {parseOcrCommand, isPhotoFile} from '../../src/ocr.js';
 import {isReadAloudCommand, resultText, createReader} from './read-aloud.js';
 import {parseVoiceCommand} from './voice-commands.js';
+import {parseConnectorCommand, connectorReply} from './connector-commands.js';
 import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, resetText} from './events.js';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
@@ -515,6 +516,14 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setTurns((all) => [...all, {task: originalText || 'find what I asked about ' + q, files: [], t: {...newTurn(originalText || q), answer: formatHistorySummary(q, results), status: 'Done', historyResults: results}}]);
     return true;
   }, [chats, chatId]);
+  // Connectors (Slack, Linear, Notion...) are not connected yet: answer that here instead of letting the model pretend it can.
+  const toConnector = (text) => {
+    const c = parseConnectorCommand(text);
+    if (!c) return false;
+    setValue('');
+    setTurns((all) => [...all, {task: text, files: [], t: {...newTurn(text), answer: connectorReply(c), status: 'Done'}}]);
+    return true;
+  };
   const toHistorySearch = (text) => {
     const c = parseHistorySearchCommand(text);
     return !!c && runHistorySearch(c.query, text);
@@ -587,6 +596,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
         else if (text && toIcons(text, filesRef.current)) { /* openIcons opens the icon set dialog */ }
         else if (text && toOcr(text, filesRef.current)) { /* toOcr reads the attached file */ }
         else if (text && toStudio(text)) setNotice('Studio: ' + text);
+        else if (text && !filesRef.current.length && toConnector(text)) { /* connectorReply says it is not connected */ }
         else if (text && toHistorySearch(text)) { /* runHistorySearch sets notice */ }
         else if (text && toReadAloud(text)) { /* readResult sets notice */ }
         else if (text && toChatPlugin(text, filesRef.current, {fromVoice: true})) {}
@@ -608,6 +618,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (!files.length && toStudio(task)) { setValue(''); return; }
     if (toOcr(task, files)) return;
     if (toChatPlugin(task, files)) return;
+    if (!files.length && toConnector(task)) return;
     if (!files.length && toHistorySearch(task)) { setValue(''); return; }
     if (!files.length && toReadAloud(task)) { setValue(''); return; }
     if (!files.length) {
@@ -756,7 +767,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
                   items={[
                     {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: <Demo kind="dictate" />, onClick: dictate},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 50 plugins, 32 ready', icon: PhotoIcon, onClick: () => setPlugOpen(true)},
+                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 50 plugins, 31 ready', icon: PhotoIcon, onClick: () => setPlugOpen(true)},
                     {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: <Demo kind="talk" />, onClick: () => setTalk(true)},
                     {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: <Demo kind="attach" />, onClick: () => fileIn.current && fileIn.current.click()},
                     {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: <Demo kind="computers" />, onClick: () => setPcOpen(true)},
