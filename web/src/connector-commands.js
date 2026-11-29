@@ -1,26 +1,24 @@
 // Connectors in plugins/catalog.json that are not built yet (status "soon"). A typed or spoken request for one gets a
 // plain "not connected yet" answer from chat itself, so the model never pretends it can post to Slack or read Linear.
-// Slack has a full parser (post / search); the others match their catalog voice phrase exactly.
+
 import catalog from '../../plugins/catalog.json';
+import { parseGdriveCommand } from '../../src/plugin-gdrive.js';
+import { parseGithubPluginCommand } from '../../src/plugin-github.js';
+import { parseLinearCommand } from '../../src/plugin-linear.js';
+import { parseNotionCommand } from '../../src/plugin-notion.js';
 import { parseSlackCommand } from '../../src/plugin-slack.js';
 
-const POLITE = /^(?:hey flisk[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/i;
-export const SOON_CONNECTORS = catalog.plugins.filter((p) => p.group === 'Connectors' && p.status === 'soon');
+// Each connector's own parser, keyed by its catalog id. A match means the person asked that connector to do something.
+const PARSERS = { slack: parseSlackCommand, linear: parseLinearCommand, github: parseGithubPluginCommand, 'google-drive': parseGdriveCommand, notion: parseNotionCommand };
 
-const norm = (s) => String(s || '').trim().replace(POLITE, '').replace(/[.!?]+$/, '').trim().toLowerCase();
+export const SOON_CONNECTORS = catalog.plugins.filter((p) => p.group === 'Connectors' && p.status === 'soon');
 
 export function parseConnectorCommand(text) {
   const raw = String(text || '').trim();
   if (!raw || raw.length > 120) return null;
-  const slackPlugin = SOON_CONNECTORS.find((p) => p.id === 'slack');
-  if (slackPlugin) {
-    const c = parseSlackCommand(raw);
-    if (c) return { id: 'slack', title: slackPlugin.title, action: c.cmd };
-  }
-  const t = norm(raw);
   for (const p of SOON_CONNECTORS) {
-    if (p.id === 'slack') continue;
-    if (p.voice.some((v) => t === norm(v))) return { id: p.id, title: p.title, action: 'open' };
+    const c = PARSERS[p.id]?.(raw);
+    if (c) return { id: p.id, title: p.title, action: c.cmd };
   }
   return null;
 }

@@ -13,6 +13,10 @@ describe('connector commands', () => {
     expect(parseConnectorCommand('Search Slack for release notes')).toEqual({ id: 'slack', title: 'Slack', action: 'search-slack' });
     expect(parseConnectorCommand('please save to notion.')?.id).toBe('notion');
     expect(parseConnectorCommand('my issues')?.id).toBe('linear');
+    expect(parseConnectorCommand('open ENG-12')).toEqual({ id: 'linear', title: 'Linear', action: 'get-issue' });
+    expect(parseConnectorCommand('open pr 565')).toEqual({ id: 'github', title: 'GitHub', action: 'get-pr' });
+    expect(parseConnectorCommand('search drive for Q4 Goals')).toEqual({ id: 'google-drive', title: 'Google Drive', action: 'search-drive' });
+    expect(parseConnectorCommand('create a notion page titled v1.2.0')).toEqual({ id: 'notion', title: 'Notion', action: 'create-page' });
   });
 
   it('leaves ordinary requests to the model', () => {
