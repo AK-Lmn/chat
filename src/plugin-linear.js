@@ -1,16 +1,47 @@
-// Linear integration plugin: parses issue lookup, creation, and status update requests.
-const QUESTION = /^(?:what|why|how|who|when|where|explain)\b/;
-const NON_INTENT = /\b(?:write|build|code|script|program|app|application|website|clone|guide|tutorial|library|package|api)\b/;
+// Linear integration plugin (part of #495): parses "my issues", "open ENG-12" and "create a linear issue ..." requests.
+// The text is split into words and matched word by word (case-insensitive), so there is no regex to backtrack, and the
+// title is built from the original words: casing and punctuation stay. Every command starts with a fixed verb, so
+// questions ("how do I create a linear issue") and code requests never match.
+const POLITE = [['please'], ['can', 'you'], ['could', 'you']];
+const KEY = /^([a-z][a-z0-9]*-\d{1,7})[.,!?]*$/i;
+
+function words(raw) {
+  let w = raw.split(/\s+/);
+  for (let again = true; again; ) {
+    again = false;
+    for (const p of POLITE) {
+      if (p.every((x, i) => (w[i] || '').toLowerCase() === x) && w.length > p.length) { w = w.slice(p.length); again = true; }
+    }
+  }
+  return w;
+}
 
 export function parseLinearCommand(text) {
-  const t = String(text || '').toLowerCase().replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || t.length > 120 || QUESTION.test(t) || NON_INTENT.test(t)) return null;
+  const raw = String(text || '').trim();
+  if (!raw || raw.length > 120) return null;
+  const w = words(raw);
+  const l = w.map((x) => x.toLowerCase());
+  const verb = l[0];
 
-  const issueMatch = t.match(/^(?:please\s+|can you\s+|could you\s+)?(?:open|show|check|get|find)\s+(?:linear\s+)?(?:issue\s+)?([a-z]+-\d+)$/);
-  if (issueMatch) return { cmd: 'get-issue', key: issueMatch[1].toUpperCase() };
+  if (l.length === 2 && l[0] === 'my' && l[1].replace(/[.,!?]+$/, '') === 'issues') return { cmd: 'my-issues' };
 
-  const createMatch = t.match(/^(?:please\s+|can you\s+|could you\s+)?(?:create|file|add)\s+(?:a\s+)?linear\s+issue\s+(?:for\s+|about\s+|titled\s+)?(.+)$/);
-  if (createMatch && createMatch[1]) return { cmd: 'create-issue', title: createMatch[1].trim() };
+  if (['open', 'show', 'check', 'get', 'find'].includes(verb)) {
+    let i = 1;
+    if (l[i] === 'linear') i++;
+    if (l[i] === 'issue') i++;
+    const key = w.length === i + 1 ? w[i].match(KEY) : null;
+    return key ? { cmd: 'get-issue', key: key[1].toUpperCase() } : null;
+  }
+
+  if (['create', 'file', 'add'].includes(verb)) {
+    let i = 1;
+    if (l[i] === 'a') i++;
+    if (l[i] !== 'linear' || l[i + 1] !== 'issue') return null;
+    i += 2;
+    if (['for', 'about', 'titled'].includes(l[i])) i++;
+    const title = w.slice(i).join(' ').trim();
+    return title ? { cmd: 'create-issue', title } : null;
+  }
 
   return null;
 }
