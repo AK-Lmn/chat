@@ -1,4 +1,4 @@
-// The cards a turn shows beside its text, ported from /classic (src/page.js): widgets (weather, chart, services, web, grow),
+// The cards a turn shows beside its text, ported from /classic (src/page.js): widgets (weather, chart, services, web, grow, dayout),
 // a Worker running live in this tab, and the offer to write the answer with a model in the browser when no AI was free.
 import {Component, useEffect, useRef, useState} from 'react';
 import {Markdown} from '@astryxdesign/core/Markdown';
@@ -155,9 +155,28 @@ function Grow({d}) {
   );
 }
 
+// Day out ideas from maps.flisk.si: the forecast, then each place with its facts (open, indoor, ages) and a map link.
+function DayOut({d}) {
+  const sky = {sun: 'sun', cloud: 'cloud', rain: 'rain'}[d.weather];
+  const who = [d.adults + (d.adults === 1 ? ' adult' : ' adults'), ...(d.kids.length ? ['kids ' + d.kids.join(', ')] : [])].join(', ');
+  const day = new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
+  return (
+    <div className="wg wgday">
+      <div className="wtitle">{'Day out · ' + d.near + ' · ' + day}</div>
+      <div className="dsky">{sky ? <SkyIcon kind={sky} size={30} /> : null}<span>{(sky ? d.weather : 'No forecast yet') + (d.rain != null ? ' · ' + d.rain + '% rain' : '') + (d.tmax != null ? ' · up to ' + d.tmax + '°' : '') + ' · ' + who + ' · within ' + d.km + ' km · ' + d.count + ' fit'}</span></div>
+      <ol className="dlist">{d.places.map((p) => (
+        <li key={p.name + p.km}><a href={p.map || d.map} target="_blank" rel="noopener noreferrer"><b>{p.name}</b></a><span>{p.kind + (p.town ? ' · ' + p.town : '') + ' · ' + p.km + ' km'}</span>
+          <em>{p.facts.join(' · ')}</em></li>))}</ol>
+      {d.left.length > 0 && <p className="gdim">{'Left out: ' + d.left.map((p) => p.name + ' (' + p.why + ')').join('; ')}</p>}
+      {!d.built && <p className="gdim">Map places for this area are added soon; these are the hand-checked ones.</p>}
+      <a href={d.map} target="_blank" rel="noopener noreferrer">Open Day out ideas on maps.flisk.si</a>
+    </div>
+  );
+}
+
 export const WIDGETS = {
   web: ({d}) => <div className="wg wgweb"><span>{'Read ' + d.host + (d.count ? ' (' + d.count + ' items)' : '')}</span></div>,
-  weather: Weather, chart: Chart, services: Services, grow: Grow,
+  weather: Weather, chart: Chart, services: Services, grow: Grow, dayout: DayOut,
 };
 
 // A widget whose data is not what the drawing expects shows nothing, as on /classic, instead of breaking the whole chat.

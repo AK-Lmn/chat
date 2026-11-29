@@ -13,7 +13,7 @@ import { CAPABILITIES } from './capabilities.generated.js';
 //   clean(input)   -> the cleaned input, or null when it is not valid (the model is told and tries again)
 //   run(input, ctx) -> { data, summary } or { error }. data goes to the page; summary (a short text) goes back to the
 //                      model so its final "say" can talk about what the card shows.
-//   ctx = { fetch, computer, podId }
+//   ctx = { fetch, computer, podId, citable, maps } (citable and maps: service bindings to those Workers, or null)
 
 const WEATHER = {
   0: ['Clear', 'sun'], 1: ['Mostly clear', 'sun'], 2: ['Partly cloudy', 'partly'], 3: ['Overcast', 'cloud'],
@@ -143,6 +143,49 @@ async function grow(input, { fetch, citable }) {
   };
 }
 
+// Day out ideas from maps.flisk.si (/api/dayout, described in capabilities/maps.json): places for a group near a place
+// on a date, with the forecast; indoor first in rain, too-old or closed places left out with the reason.
+export const DAYOUT_URL = 'https://maps.flisk.si/api/dayout';
+const INTERESTS = ['rides', 'swimming', 'animals', 'museum', 'skating', 'christmas', 'fairytales', 'playground', 'bowling', 'active', 'sights'];
+function dayoutClean(i) {
+  const near = str(i.near, 100);
+  if (!near) return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(i.date || '')) ? String(i.date) : '';
+  const adults = Number.isInteger(i.adults) && i.adults >= 0 && i.adults <= 20 ? i.adults : 2;
+  const kids = (Array.isArray(i.kids) ? i.kids : []).filter((k) => Number.isInteger(k) && k >= 0 && k <= 17).slice(0, 12);
+  const km = [5, 10, 25, 50, 100].includes(i.km) ? i.km : 25;
+  const want = (Array.isArray(i.want) ? i.want : []).map((w) => String(w).toLowerCase()).filter((w) => INTERESTS.includes(w));
+  return { near, date, adults, kids, km, want };
+}
+async function dayout(input, { fetch, maps }) {
+  const q = new URLSearchParams({ near: input.near, adults: String(input.adults), km: String(input.km), limit: '8' });
+  if (input.date) q.set('date', input.date);
+  if (input.kids.length) q.set('kids', input.kids.join(','));
+  if (input.want.length) q.set('want', input.want.join(','));
+  let d;
+  try {
+    // maps.flisk.si is a Worker on the same zone: a public fetch fails, so the MAPS service binding when there is one.
+    const r = await (maps || fetch)(`${DAYOUT_URL}?${q}`, { headers: { accept: 'application/json', 'user-agent': 'flisk-chat' }, signal: AbortSignal.timeout(20000) });
+    d = await r.json().catch(() => null);
+    if (!r.ok) return { error: d?.error ? `maps.flisk.si: ${str(d.error, 200)}` : 'maps.flisk.si did not answer' };
+  } catch {
+    return { error: 'maps.flisk.si did not answer' };
+  }
+  if (!Array.isArray(d?.places)) return { error: 'maps.flisk.si sent no places' };
+  const place = (p) => ({ name: str(p.name, 120), kind: str(p.kind, 40), km: num(p.km), facts: (Array.isArray(p.facts) ? p.facts : []).map((f) => str(f, 80)).slice(0, 6), why: str(p.why, 120), town: str(p.town, 60), web: /^https:\/\//.test(p.web || '') ? str(p.web, 300) : '', map: /^https:\/\/maps\.flisk\.si\//.test(p.map_url || '') ? str(p.map_url, 400) : '' });
+  const data = {
+    near: str(d.near?.name, 100), date: str(d.date, 10), weather: str(d.weather?.weather, 10), rain: num(d.weather?.rain), tmax: num(d.weather?.tmax),
+    km: num(d.km), count: num(d.count) ?? 0, kids: input.kids, adults: input.adults,
+    places: d.places.map(place).filter((p) => p.name), left: (Array.isArray(d.left_out) ? d.left_out : []).map(place).filter((p) => p.name && p.why).slice(0, 5),
+    map: /^https:\/\/maps\.flisk\.si\//.test(d.map_url || '') ? str(d.map_url, 300) : 'https://maps.flisk.si/', built: d.coverage === 'built',
+  };
+  const sky = data.weather === 'unknown' ? 'no forecast yet' : `${data.weather}${data.rain != null ? `, ${data.rain}% rain` : ''}${data.tmax != null ? `, up to ${data.tmax}°C` : ''}`;
+  return {
+    data,
+    summary: `Day out card shown for near ${data.near} on ${data.date} (${sky}), ${data.count} places fit within ${data.km} km:\n${data.places.map((p, i) => `${i + 1}. ${p.name} (${p.kind}, ${p.km} km): ${p.facts.join(', ')}`).join('\n')}${data.left.length ? `\nLeft out: ${data.left.map((p) => `${p.name} (${p.why})`).join('; ')}` : ''}${data.built ? '' : '\nThe map places for this area are not built yet; only hand-checked places were considered.'}`,
+  };
+}
+
 // Reads a public web page or feed from the Worker. The in-tab computer has no internet, and a cloud one may be slow:
 // this works everywhere. RSS/Atom gives titles and links; HTML gives its text. Nothing is drawn; the model gets the text.
 // Hosts that point inside a network: loopback, private and link-local IPv4 ranges, IPv6 literals, and local names.
@@ -212,6 +255,12 @@ export const WIDGETS = {
     prompt: '{"widget": {"kind": "services"}} after "flisk up" has started a project on the computer: draws each service with its state. Then "say" which one to open or what is not ready.',
     clean: () => ({}),
     run: services,
+  },
+  dayout: {
+    id: 'dayout', title: 'Day out',
+    prompt: '{"widget": {"kind": "dayout", "near": "<town, place or lat,lon>", "date": "YYYY-MM-DD", "adults": 2, "kids": [3, 7], "km": 25, "want": ["swimming"]}} when the user wants ideas for a day out, a trip or an outing, things to do with kids or family, or where to go when it rains: real places from maps.flisk.si (playgrounds, indoor play, pools, zoos, museums, theme parks, ice rinks, national parks, sights) checked against the forecast, the children\'s ages and opening days. "kids" are the ages; leave out what the user did not say ("date" is today, "km" 25: one of 5, 10, 25, 50, 100). "want" is any of ' + INTERESTS.join(', ') + '. Ask nothing first: use what the user said, or their town from this chat. No computer is needed. Then "say" the two or three best picks and why in a few bullets, and what was left out if it matters (rain, closed, too young). Any of these asks means this card: ' + asksOf('day_out').map((a) => `"${a}"`).join(', ') + '.',
+    clean: dayoutClean,
+    run: dayout,
   },
   grow: {
     id: 'grow', title: 'Grow it',

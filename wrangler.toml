@@ -37,6 +37,11 @@ service = "flisk-inference"
 binding = "CITABLE"
 service = "citable"
 
+# maps.flisk.si for the "Day out" card (/api/dayout, capabilities/maps.json). Same reason as above.
+[[services]]
+binding = "MAPS"
+service = "flisk-maps"
+
 # Problems go to traces.flisk.si (flisk-sh/traces). Secret TRACE_KEY is this app's key there.
 [[services]]
 binding = "TRACES"
