@@ -158,13 +158,14 @@ function dayoutClean(i) {
   const kids = (Array.isArray(i.kids) ? i.kids : []).filter((k) => Number.isInteger(k) && k >= 0 && k <= 17).slice(0, 12);
   const km = [5, 10, 25, 50, 100].includes(i.km) ? i.km : 25;
   const want = (Array.isArray(i.want) ? i.want : []).map((w) => String(w).toLowerCase()).filter((w) => INTERESTS.includes(w));
-  return { near, date, adults, kids, km, want };
+  return { near, date, adults, kids, km, want, indoor: i.indoor === true };
 }
 async function dayout(input, { fetch, maps }) {
   const q = new URLSearchParams({ near: input.near, adults: String(input.adults), km: String(input.km), limit: '8' });
   if (input.date) q.set('date', input.date);
   if (input.kids.length) q.set('kids', input.kids.join(','));
   if (input.want.length) q.set('want', input.want.join(','));
+  if (input.indoor) q.set('indoor', 'true');
   let d;
   try {
     // maps.flisk.si is a Worker on the same zone: a public fetch fails, so the MAPS service binding when there is one.
@@ -261,7 +262,7 @@ export const WIDGETS = {
   },
   dayout: {
     id: 'dayout', title: 'Day out',
-    prompt: '{"widget": {"kind": "dayout", "near": "<town, place or lat,lon>", "date": "YYYY-MM-DD", "adults": 2, "kids": [3, 7], "km": 25, "want": ["swimming"]}} when the user wants ideas for a day out, a trip or an outing, things to do with kids or family, or where to go when it rains: real places from maps.flisk.si (playgrounds, indoor play, pools, zoos, museums, theme parks, ice rinks, national parks, sights) checked against the forecast, the children\'s ages and opening days. "kids" are the ages; leave out what the user did not say ("date" is today, "km" 25: one of 5, 10, 25, 50, 100). "want" is any of ' + INTERESTS.join(', ') + '. Ask nothing first: use what the user said, or their town from this chat. No computer is needed. Then "say" the two or three best picks and why in a few bullets, and what was left out if it matters (rain, closed, too young). Any of these asks means this card: ' + asksOf('day_out').map((a) => `"${a}"`).join(', ') + '.',
+    prompt: '{"widget": {"kind": "dayout", "near": "<town, place or lat,lon>", "date": "YYYY-MM-DD", "adults": 2, "kids": [3, 7], "km": 25, "want": ["swimming"], "indoor": true}} when the user wants ideas for a day out, a trip or an outing, things to do with kids or family, or where to go when it rains: real places from maps.flisk.si (playgrounds, indoor play, pools, zoos, museums, theme parks, ice rinks, national parks, sights) checked against the forecast, the children\'s ages and opening days. "kids" are the ages; leave out what the user did not say ("date" is today, "km" 25: one of 5, 10, 25, 50, 100). "want" is any of ' + INTERESTS.join(', ') + '. Send "indoor": true when the user asks for indoor places, or says they want to stay inside, out of the rain or cold; leave it out otherwise. Ask nothing first: use what the user said, or their town from this chat. No computer is needed. Then "say" the two or three best picks and why in a few bullets, and what was left out if it matters (rain, closed, too young). Any of these asks means this card: ' + asksOf('day_out').map((a) => `"${a}"`).join(', ') + '.',
     clean: dayoutClean,
     run: dayout,
   },

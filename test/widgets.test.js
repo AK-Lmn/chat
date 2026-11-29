@@ -152,7 +152,9 @@ describe('dayout widget (maps.flisk.si)', () => {
   test('clean keeps what the model may send, with defaults', () => {
     const { widget, input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7, 40], km: 7, want: ['swimming', 'golf'] });
     expect(widget.id).toBe('dayout');
-    expect(input).toEqual({ near: 'Breda', date: '', adults: 2, kids: [3, 7], km: 25, want: ['swimming'] });
+    expect(input).toEqual({ near: 'Breda', date: '', adults: 2, kids: [3, 7], km: 25, want: ['swimming'], indoor: false });
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', indoor: true }).input.indoor).toBe(true);
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', indoor: 'yes' }).input.indoor).toBe(false);
     expect(parseWidget({ kind: 'dayout' }).error).toContain('dayout');
   });
   test('calls maps through the binding, draws safe links and tells the model the picks', async () => {
@@ -161,6 +163,8 @@ describe('dayout widget (maps.flisk.si)', () => {
     const { input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7], date: '2026-12-05' });
     const r = await WIDGETS.dayout.run(input, { fetch: () => { throw new Error('public fetch'); }, maps });
     expect(asked).toBe('https://maps.flisk.si/api/dayout?near=Breda&adults=2&km=25&limit=8&date=2026-12-05&kids=3%2C7');
+    await WIDGETS.dayout.run({ ...input, indoor: true }, { maps });
+    expect(asked).toEndWith('&indoor=true');
     expect(r.data.places[1].map).toBe('');
     expect(r.data.left[0].why).toBe('Outdoor pool, open May to Aug');
     expect(r.summary).toContain('1. Monkey Town (Indoor playground, 3 km): Indoor, All ages');
