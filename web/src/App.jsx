@@ -1,3 +1,4 @@
+import { keepComposerFocused } from './autofocus.js';
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
 import {Tip, ExplainContext} from './Tip.jsx';
@@ -47,6 +48,9 @@ import {
   PlusIcon, MicrophoneIcon, ArrowDownTrayIcon, GlobeAltIcon, ChatBubbleLeftIcon, ComputerDesktopIcon, ArrowTopRightOnSquareIcon, PaperClipIcon, FilmIcon, PhotoIcon,
   CloudIcon, ChartBarIcon, ServerStackIcon, SpeakerWaveIcon, Cog6ToothIcon, MagnifyingGlassIcon, SunIcon, KeyIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
+
+// The sites that frame /embed (see embedCsp in src/app-page.js) and may send it context or a question.
+const EMBED_PARENTS = ['https://grow.flisk.si', 'https://founder.flisk.si'];
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['search', 'answer'], video: ['create', 'video'], computer: ['computer', 'answer']};
@@ -134,8 +138,8 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat}) {
       </VStack>}
       {t.sources.length > 0 && <HStack gap={2} wrap="wrap">{t.sources.slice(0, 8).map((s, i) => <Button key={s.url} label={'[' + (i + 1) + '] ' + s.title} size="sm" variant="secondary" href={s.url} target="_blank" />)}</HStack>}
       {t.error && <ErrorCard t={t} onPick={onPick} />}
-      {t.needPod && <Card><VStack gap={2}><Text>This task needs a computer. Start one for it, or connect your own.</Text>
-        <HStack gap={2}><Button label="Start a computer and run it" variant="primary" onClick={() => onAgain(true)} /><Button label="Connect my own" variant="secondary" onClick={() => onPick('connect-computer')} /></HStack></VStack></Card>}
+      {t.needPod && <Card><VStack gap={2}><Text>This task needs a computer, and this browser cannot start one. Connect your own.</Text>
+        <HStack gap={2}><Button label="Connect my own" variant="primary" onClick={() => onPick('connect-computer')} /></HStack></VStack></Card>}
     </>
   );
 }
@@ -300,20 +304,24 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [filter, setFilter] = useState('');
   const hist = useRef([]);
   const memo = useRef({text: '', n: 0, busy: false});
-  // Embedded in grow.flisk.si: the page sends the plan it shows and some things worth asking. The plan seeds the chat's memory, so
-  // every answer knows it; the suggestions rotate in the box as the placeholder. Only Grow may send this.
+  // Embedded in grow.flisk.si or founder.flisk.si: the page sends what it shows (a plan, a business) and some things worth asking.
+  // The context seeds the chat's memory, so every answer knows it; the suggestions rotate in the box as the placeholder.
+  // 'chat:fill' puts a question in the box for the person to send (never sends it). Only these two sites may talk to the embed.
   const [hints, setHints] = useState([]);
   const [hintAt, setHintAt] = useState(0);
   useEffect(() => {
     if (!BOOT.embed) return undefined;
     const on = (e) => {
-      if (e.origin !== 'https://grow.flisk.si' || !e.data || e.data.type !== 'grow:context') return;
+      if (!EMBED_PARENTS.includes(e.origin) || !e.data) return;
+      if (e.data.type === 'chat:fill') { setValue(String(e.data.text || '').slice(0, 500)); return; }
+      if (e.data.type !== 'grow:context' && e.data.type !== 'chat:context') return;
       const c = String(e.data.context || '').slice(0, 1500);
       if (c) memo.current = {...memo.current, text: c};
       if (Array.isArray(e.data.suggestions)) setHints(e.data.suggestions.map((x) => String(x).slice(0, 80)).filter(Boolean).slice(0, 8));
     };
     addEventListener('message', on);
-    if (parent !== window) parent.postMessage({type: 'chat:ready'}, 'https://grow.flisk.si');
+    // The page that framed us is one of these; a message to the other origin is simply not delivered.
+    if (parent !== window) for (const o of EMBED_PARENTS) parent.postMessage({type: 'chat:ready'}, o);
     return () => removeEventListener('message', on);
   }, []);
   useEffect(() => { if (hints.length < 2) return undefined; const t = setInterval(() => setHintAt((n) => n + 1), 4000); return () => clearInterval(t); }, [hints]);
@@ -322,7 +330,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // Ready to type on open. ChatComposerInput ignores autoFocus on its editor, so focus it through its handle.
   // Not on touch screens, where focus would pop the keyboard up over the page.
   const composerInput = useRef(null);
-  useEffect(() => { if (!touch) composerInput.current?.focus(); }, []);
+  useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
   const ctx = {on: explain, show: setCaption};
   useKeyboardViewport();
   // A task is running: ask before the tab is closed or reloaded, as /classic does (#352).
@@ -388,7 +396,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setTurns((all) => (opts.reuse ? all : [...all, {task, files: sendFiles.map((f) => f.name), t}]));
     setLimit(null); setBusy(true);
     const ac = new AbortController(); ctl.current = ac;
-    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
+    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
     if (opts.long && !opts.reuse) startLong(idx, payload);
     let res;
     try { res = await runTask(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
@@ -401,9 +409,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
     // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
     // the card to connect a computer is shown instead.
-    if (res.status === 409 && podOk()) {
+    // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
+    if ((res.status === 409 || (res.status === 200 && t.needPod)) && podOk()) {
       setBusy(true); ctl.current = ac;
-      put({...t, status: 'Starting a computer in this tab'});
+      put({...t, needPod: false, status: 'Starting a computer in this tab'});
       if (await getPod().then(() => true, () => false)) {
         try { res = await runInBrowser(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
         catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; }
@@ -770,13 +779,16 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           {!turns.length && (
             <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
               <ChatMessageBubble variant="ghost"><VStack gap={1}>
-                <Heading level={1} className="greet">{!BOOT.login ? 'Make real websites and apps from a sentence' : guestHome ? 'Describe a website or app. Get a live link.' : 'What shall we make today?'}</Heading>
-                <Markdown density="compact">{BOOT.login ? (guestHome ? 'Free, no sign-up. Pick an example or type your own.' : 'Ask a question, or describe a website or app.') : 'Flisk Chat makes them on a computer that is yours. You can look around first.'}</Markdown>
+                <Heading level={1} className="greet">{BOOT.embed ? 'Ask about what you see here' : !BOOT.login ? 'Make real websites and apps from a sentence' : guestHome ? 'Describe a website or app. Get a live link.' : 'What shall we make today?'}</Heading>
+                <Markdown density="compact">{BOOT.embed ? (hints.length ? 'Pick a question or type your own.' : 'Type a question.') : BOOT.login ? (guestHome ? 'Free, no sign-up. Pick an example or type your own.' : 'Ask a question, or describe a website or app.') : 'Flisk Chat makes them on a computer that is yours. You can look around first.'}</Markdown>
               </VStack></ChatMessageBubble>
               {!BOOT.login && <ChatMessageBubble variant="ghost"><VStack gap={1}><Button label="Start free with GitHub" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /><Text type="supporting">No card. Free to start.</Text></VStack></ChatMessageBubble>}
-              <ChatMessageBubble variant="ghost"><HStack className="chips" gap={2} wrap="wrap">
-                {starters.map((c) => <Tip key={c.label || c.id} title={c.label} brand="flisk" text={'Tap to try: ' + (c.prompt || c.label)} more="Flisk does the work and shows you the result in this chat."><Button label={c.label} variant="secondary" size="sm" onClick={() => setValue(c.prompt || c.label)} /></Tip>)}
-              </HStack></ChatMessageBubble>
+              {/* An embed shows what the host page suggests, never the general starters (Website, Small app, Video...). */}
+              {(BOOT.embed ? hints.length > 0 : true) && <ChatMessageBubble variant="ghost"><HStack className="chips" gap={2} wrap="wrap">
+                {BOOT.embed
+                  ? hints.map((h) => <Button key={h} label={h} variant="secondary" size="sm" onClick={() => setValue(h)} />)
+                  : starters.map((c) => <Tip key={c.label || c.id} title={c.label} brand="flisk" text={'Tap to try: ' + (c.prompt || c.label)} more="Flisk does the work and shows you the result in this chat."><Button label={c.label} variant="secondary" size="sm" onClick={() => setValue(c.prompt || c.label)} /></Tip>)}
+              </HStack></ChatMessageBubble>}
             </ChatMessage>
           )}
           {turns.map((x, i) => (
