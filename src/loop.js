@@ -1,4 +1,5 @@
 import { asksAnalysis } from './analysis-style.js';
+import { fence } from './safety.js';
 import { sayStreamer } from './say-stream.js';
 import { BAD_REPLIES, modelShown, SUBREQUESTS_RE, SUBREQUESTS_USED } from './model.js';
 import { MAX_STEPS, asksToBuild, githubSourceIn, isBigApp, taskPrompt } from './prompt.js';
@@ -220,6 +221,13 @@ export function parseAction(text) {
       if (typeof a?.say === 'string') return { type: 'say', text: a.say };
     } catch {}
   }
+  // The whole reply is one JSON object that is no action we know (a model guessing a tool: {"curl": "https://..."}, {"tool": ...}).
+  // Never an answer to show: ask again, naming the actions that exist.
+  if (start === 0 && end === s.length - 1) {
+    let o = null;
+    try { o = JSON.parse(s); } catch {}
+    if (o && typeof o === 'object' && !Array.isArray(o)) return { type: 'bad', text: s, why: 'That is not an action chat knows. Reply with exactly one JSON action: {"say": "..."} to answer, or run, write, read, publish, share, search or widget. To fetch a web page, use {"search": "<words>"} or the web widget, not curl.' };
+  }
   // An action that starts but never closes (the answer was cut off at the length limit, often a long file with no } in
   // it) is a bad reply to retry, never an answer to show.
   if (start >= 0 && /^\s*\{\s*"(run|write|read|publish|worker|image|site|video|system|share|search|widget)"\s*:/.test(s.slice(start))) return { type: 'bad', text: s };
@@ -244,6 +252,8 @@ const TOOL_TAGS = /<\|DSML\|>[\s\S]*?<\|\/DSML\|>|<\/?(?:invoke|parameter|tool_c
 export function guardAnswer(text) {
   const orig = String(text ?? '');
   let t = unwrapName(orig.replace(TOOL_TAGS, '').trim());
+  // A bare JSON object with no "say" is plumbing, never words for a person.
+  if (/^\s*\{/.test(t)) { try { const o = JSON.parse(t); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.say !== 'string') return { text: '', changed: true, empty: true }; } catch {} }
   for (let i = 0; i < 3 && PLUMBING_START.test(t); i++) {
     const m = /^\s*(?:```(?:json)?\s*)?\{\s*"say"/.test(t);
     if (!m) { t = ''; break; } // another action: there are no words in it
@@ -484,7 +494,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       webNote = `\n\nWEB RESULTS for "${q}" (chat searched the web for you just now). Answer from these and cite them as [1], [2]. Send {"search": "<other words>"} only if they do not answer the question:\n\n${formatResults(found.results)}`;
     }
   }
-  const messages = [{ role: 'system', content: system + sourcesNote(sources) + webNote }, ...cleanHistory(past), { role: 'user', content: first }];
+  const messages = [{ role: 'system', content: system + sourcesNote(sources) + webNote }, ...cleanHistory(past), { role: 'user', content: typeof first === 'string' ? fence(first, 'task') : first.map((part) => (part?.type === 'text' ? { ...part, text: fence(part.text, 'task') } : part)) }];
   let podId = null;
   let provider = null;
   const steps = [];
@@ -536,7 +546,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     if (!pic) {
       // The chat model writes the picture as SVG. A busy free model is short-lived, so it is asked again after the same waits as the main loop.
       for (let attempt = 0; !pic && attempt <= BUSY_WAITS.length; attempt++) {
-        const r = await Promise.race([model([{ role: 'system', content: SVG_ASK }, { role: 'user', content: spec.prompt.replace(/,\s*(a photorealistic photo.*|high detail)$/i, '') }]), new Promise((_, no) => setTimeout(() => no(new Error('svg took too long')), 60_000))]).catch((e) => { console.warn('svg picture failed:', String(e?.message || e).slice(0, 200)); return null; });
+        const r = await Promise.race([model([{ role: 'system', content: SVG_ASK }, { role: 'user', content: fence(spec.prompt.replace(/,\s*(a photorealistic photo.*|high detail)$/i, ''), 'task') }]), new Promise((_, no) => setTimeout(() => no(new Error('svg took too long')), 60_000))]).catch((e) => { console.warn('svg picture failed:', String(e?.message || e).slice(0, 200)); return null; });
         const svg = cleanSvg(r?.text);
         if (svg) { pic = svgDataUrl(svg); break; }
         busy = r?.kind === 'busy';
@@ -703,11 +713,11 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         if (found.error) {
           emit({ type: 'output', error: found.error });
           steps.push({ action, error: found.error });
-          messages.push({ role: 'user', content: `Error: ${found.error}\n\nTry other words once, or "say" what you know and that the search found nothing.` });
+          messages.push({ role: 'user', content: `${fence(`Error: ${found.error}`, 'tool_output')}\n\nTry other words once, or "say" what you know and that the search found nothing.` });
         } else {
           emit({ type: 'websources', query: action.query, results: found.results });
           steps.push({ action, sources: found.results.length });
-          messages.push({ role: 'user', content: `Web results for "${action.query}":\n\n${formatResults(found.results)}\n\nNext action as JSON only (usually "say", citing [1], [2]).` });
+          messages.push({ role: 'user', content: `${fence(`Web results for "${action.query}":\n\n${formatResults(found.results)}`, 'tool_output')}\n\nNext action as JSON only (usually "say", citing [1], [2]).` });
         }
         continue;
       }
@@ -745,7 +755,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       if (action.type === 'widget') {
         const w = parseWidget(action.raw);
         if (w.error) {
-          messages.push({ role: 'user', content: `Error: ${w.error}\n\nNext action as JSON only.` });
+          messages.push({ role: 'user', content: `${fence(`Error: ${w.error}`, 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
         widget = w;
@@ -770,11 +780,11 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           }
           if (r.error) {
             emit({ type: 'output', error: r.error });
-            messages.push({ role: 'user', content: `Error: ${r.error}\n\nNext action as JSON only.` });
+            messages.push({ role: 'user', content: `${fence(`Error: ${r.error}`, 'tool_output')}\n\nNext action as JSON only.` });
           } else {
             emit({ type: 'widget', kind: w.widget.id, data: r.data });
             steps.push({ action, widget: w.widget.id });
-            messages.push({ role: 'user', content: `${r.summary}\n\nNext action as JSON only (usually "say").` });
+            messages.push({ role: 'user', content: `${fence(r.summary, 'tool_output')}\n\nNext action as JSON only (usually "say").` });
           }
           continue;
         }
@@ -855,7 +865,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           shown = { error: 'Refused: that is far shorter than the working page already there, so it would blank the website. Keep the generated page and go straight to share, or write the whole page.' };
           emit({ type: 'output', error: shown.error });
           steps.push({ action, output: shown });
-          messages.push({ role: 'user', content: `${JSON.stringify(shown)}\n\nNext action as JSON only.` });
+          messages.push({ role: 'user', content: `${fence(JSON.stringify(shown), 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
         const source = fliskGenerated(action.path);
@@ -864,7 +874,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           shown = { error: `Refused: ${action.path} is generated by Flisk, and flisk up writes it again, so this edit would be lost. Change ${source} (then run flisk up) or your own code in src/ instead.` };
           emit({ type: 'output', error: shown.error });
           steps.push({ action, output: shown });
-          messages.push({ role: 'user', content: `${JSON.stringify(shown)}\n\nNext action as JSON only.` });
+          messages.push({ role: 'user', content: `${fence(JSON.stringify(shown), 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
         const r = await computer.write(podId, action.path, action.content);
@@ -976,7 +986,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
             : shown.written
               ? `Wrote ${shown.written}`
               : `Content:\n${shown.content}`;
-      messages.push({ role: 'user', content: `${note}\n\nNext action as JSON only.` });
+      messages.push({ role: 'user', content: `${fence(note, 'tool_output')}\n\nNext action as JSON only.` });
     }
     return await finish(null, 'ran out of steps');
   } catch (e) {
