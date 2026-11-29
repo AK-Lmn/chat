@@ -150,7 +150,10 @@ const INTERESTS = ['rides', 'swimming', 'animals', 'museum', 'skating', 'christm
 function dayoutClean(i) {
   const near = str(i.near, 100);
   if (!near) return null;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(i.date || '')) ? String(i.date) : '';
+  // A date in the past or months ahead is a guess by the model (it has been told today's date): use today instead.
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(i.date || '')) ? String(i.date) : '';
+  const ahead = day ? (Date.parse(day) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5 : NaN;
+  const date = ahead >= 0 && ahead <= 60 ? day : '';
   const adults = Number.isInteger(i.adults) && i.adults >= 0 && i.adults <= 20 ? i.adults : 2;
   const kids = (Array.isArray(i.kids) ? i.kids : []).filter((k) => Number.isInteger(k) && k >= 0 && k <= 17).slice(0, 12);
   const km = [5, 10, 25, 50, 100].includes(i.km) ? i.km : 25;
