@@ -1,3 +1,4 @@
+import { SAFETY } from './safety.js';
 // POST /api/answer: one short plain-text answer for a bot, no sign-in cookie. Used by @askflisk on X
 // ("@askflisk weather in london"): the bot sends the question, chat answers with the same free model, live weather and
 // web search as chat itself, in a form that fits one post.
@@ -16,10 +17,12 @@ export const BUILD = /\b(?:build|make|create|code|develop)\b[^.?!]{0,40}\b(?:app
 export const GAME = /\b(?:build|make|create|code|develop)\b[^.?!]{0,40}\b(?:game|snake|tetris|pong|platformer|shooter|runner|clicker|survivors|arcade|puzzle|flappy|breakout)\b/i;
 export const BUILD_SYSTEM = `You build a small working web APP (not a landing page) as ONE complete HTML document: inline JavaScript, no external libraries, fonts or network calls. It must really work: add, edit and delete items, keep them in localStorage, start with 5 realistic sample rows, work on a phone. Keep the whole document under 7000 characters.
 ${KIT_GUIDE}
-Reply with ONLY the HTML, starting with <!doctype html>, no explanation, no Markdown fence.`;
+Reply with ONLY the HTML, starting with <!doctype html>, no explanation, no Markdown fence.
+${SAFETY}`;
 // A game like the Kitchen Rush on run-my-agents.flisk.si/play: one canvas, a title screen, a loop that gets harder, keyboard and touch.
 export const GAME_SYSTEM = `You build a small, fun, playable browser GAME as ONE complete HTML document: a <canvas>, inline JavaScript, no libraries, no network. Keep it under 7000 characters. ${KIT_MARK} goes in <head> and the body is <div class="game"><div class="hud"><span class="badge">Score <b id="s">0</b></span><span class="badge">Best <b id="b">0</b></span></div><canvas id="c" width="480" height="640"></canvas><small>Arrows or WASD to move, tap and drag on a phone</small></div>.
-The game: a state machine "title" | "play" | "dead" (tap or Space starts and restarts), a requestAnimationFrame loop with delta time, simple shapes (pixel squares and circles, bright colours on the dark canvas), enemies or obstacles that spawn faster the longer you live, a score, the best score in localStorage, a little screen shake or particles when something is hit, keyboard (arrows, WASD) AND touch (drag to steer, tap to act). Text on the canvas: the game's name, "Tap or press Space", and "Game over, score N" on death. Make it feel good in the first 10 seconds. Reply with ONLY the HTML, starting with <!doctype html>, no explanation, no Markdown fence.`;
+The game: a state machine "title" | "play" | "dead" (tap or Space starts and restarts), a requestAnimationFrame loop with delta time, simple shapes (pixel squares and circles, bright colours on the dark canvas), enemies or obstacles that spawn faster the longer you live, a score, the best score in localStorage, a little screen shake or particles when something is hit, keyboard (arrows, WASD) AND touch (drag to steer, tap to act). Text on the canvas: the game's name, "Tap or press Space", and "Game over, score N" on death. Make it feel good in the first 10 seconds. Reply with ONLY the HTML, starting with <!doctype html>, no explanation, no Markdown fence.
+${SAFETY}`;
 // The page out of a model's reply: the part from <!doctype or <html to </html>, or '' when there is none.
 export function extractHtml(raw) {
   const t = String(raw || '').replace(/```(?:html)?/gi, '');
