@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { cspWithPod, handle, podBase, inferenceOrigin, withFrame } from '../src/index.js';
-import { BROWSER_NOTE, browserComputer, runOverSocket } from '../src/browserpod.js';
+import { BROWSER_NOTE, PYTHON_NOTE, browserComputer, noteFor, runOverSocket } from '../src/browserpod.js';
 import { appPage } from '../src/page.js';
 import { makeSession } from '../src/session.js';
 import { fakeD1 } from './d1.js';
@@ -119,6 +119,26 @@ describe('a task over the socket', () => {
     // The model is told what this computer cannot do.
     expect(seen[0][0].content).toContain(BROWSER_NOTE.trim());
     expect(BROWSER_NOTE).toMatch(/NO internet/);
+  });
+
+  test('a tab whose pod has Python tells the model it can use python3', async () => {
+    const t = tab();
+    const s = fakeSocket(t.page);
+    const seen = [];
+    const model = scripted(['{"say":"ok"}']);
+    const gate = async () => ({ model: (m) => (seen.push(m), model()), maxSteps: 4, modelName: 'Flisk Wolf', vision: false });
+    const job = runOverSocket(s, { gate, origin: ORIGIN, publish: async () => ({ error: 'no' }) });
+    s.say({ type: 'task', task: 'simulate 1000 dice rolls', history: [], files: [], pod: { engine: 'unkernel', python: true } });
+    await job;
+    expect(seen[0][0].content).toContain(PYTHON_NOTE.trim());
+    expect(seen[0][0].content).not.toContain(BROWSER_NOTE.trim());
+  });
+
+  test('noteFor: Python only when the page says so', () => {
+    expect(noteFor({ engine: 'unkernel', python: true })).toBe(PYTHON_NOTE);
+    for (const p of [undefined, null, 'x', { python: 'true' }, { engine: 'v86', python: false }]) expect(noteFor(p)).toBe(BROWSER_NOTE);
+    expect(PYTHON_NOTE).toMatch(/HAS python3/);
+    expect(PYTHON_NOTE).toMatch(/NO internet/);
   });
 
   test('settle runs once after the task, and not for a refused one', async () => {
