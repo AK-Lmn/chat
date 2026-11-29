@@ -1,37 +1,42 @@
-// Slack integration plugin: parses channel message and search requests.
-const QUESTION = /^(?:what|why|how|who|when|where|explain)\b/i;
-const NON_INTENT = /\b(?:write|script|program|application|website|clone|tutorial|library|package)\b/i;
+// Slack integration plugin (part of #498): parses "post ... to slack [#channel]" and "search slack for ..." requests.
+// Routing is case-insensitive; the message and query are sliced from the original text so casing and punctuation stay.
+// Every command starts with a fixed verb, so questions ("how do I post to slack") and code requests
+// ("write a script for slack") never match. No pattern can backtrack super-linearly.
+const POLITE = /^(?:please|can you|could you)\s+/i;
+const POST = /^(?:post|send)\b/i;
+const SEARCH = /^(?:search|check)\s+slack\b/i;
+const CHANNEL = /^#?([a-z0-9_-]+)$/i;
+const DEFAULT_CHANNEL = 'general';
+
+function channelOf(tail) {
+  if (!tail) return DEFAULT_CHANNEL;
+  const m = tail.match(CHANNEL);
+  return m ? m[1].toLowerCase() : null;
+}
 
 export function parseSlackCommand(text) {
   const raw = String(text || '').trim();
   if (!raw || raw.length > 120) return null;
+  const t = raw.replace(POLITE, '').trim();
 
-  const stripped = raw.replace(/^(?:please|can you|could you)\s+/i, '').trim();
-  if (!stripped || QUESTION.test(stripped) || NON_INTENT.test(stripped)) return null;
-
-  const barePost = stripped.match(/^(?:post|send)\s+to\s+slack(?:\s+#?([a-z0-9_-]+))?$/i);
-  if (barePost) {
-    return { cmd: 'post-message', channel: barePost[1] ? barePost[1].toLowerCase() : 'general', message: '' };
-  }
-
-  const verbMatch = stripped.match(/^(?:post|send)\s+/i);
-  if (verbMatch) {
-    const rest = stripped.slice(verbMatch[0].length);
-    const marker = rest.toLowerCase().lastIndexOf(' to slack');
-    if (marker > 0) {
-      const message = rest.slice(0, marker).trim();
-      const tail = rest.slice(marker + ' to slack'.length).trim();
-      const chMatch = tail.match(/^#?([a-z0-9_-]+)$/i);
-      if (message && chMatch) {
-        return { cmd: 'post-message', channel: chMatch[1].toLowerCase(), message };
-      }
+  const post = t.match(POST);
+  if (post) {
+    const rest = t.slice(post[0].length);
+    // The last " to slack" that ends the text or is followed by whitespace ("to slackers" is not one).
+    const lower = rest.toLowerCase();
+    let at = lower.lastIndexOf('to slack');
+    while (at >= 0 && !(/\s/.test(rest[at - 1] ?? ' ') && /^(?:\s|$)/.test(rest.slice(at + 8)))) {
+      at = at > 0 ? lower.lastIndexOf('to slack', at - 1) : -1;
     }
+    if (at < 0) return null;
+    const message = rest.slice(0, at).trim();
+    const channel = channelOf(rest.slice(at + 8).trim());
+    return channel ? { cmd: 'post-message', channel, message } : null;
   }
 
-  const searchPrefix = stripped.match(/^(?:search|check)\s+slack\b/i);
-  if (searchPrefix) {
-    const after = stripped.slice(searchPrefix[0].length).trim();
-    const query = after.replace(/^for\b/i, '').trim();
+  const search = t.match(SEARCH);
+  if (search) {
+    const query = t.slice(search[0].length).trim().replace(/^for(?:\s+|$)/i, '').trim();
     return query ? { cmd: 'search-slack', query } : null;
   }
 
