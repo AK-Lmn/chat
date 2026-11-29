@@ -1452,8 +1452,8 @@ function offerBrowserModel(turn,info){
   if(on==='on')run();
 }
 const podOk=()=>!!window.__POD__&&typeof WebAssembly==='object'&&typeof WebSocket==='function';
-let podP=null;
-function getPod(){if(!podP)podP=import(window.__POD__+'pod.js').then(m=>m.startBrowserPod({base:window.__POD__+'vendor/'})).catch(e=>{podP=null;throw e;});return podP;}
+let podP=null,podInfo=null;
+function getPod(){if(!podP)podP=import(window.__POD__+'pod.js').then(m=>m.startBrowserPod({base:window.__POD__+'vendor/'})).then(p=>{podInfo={engine:String(p.engine||'v86'),python:!!(p.features&&p.features.python)};return p;}).catch(e=>{podP=null;throw e;});return podP;}
 async function podCall(ev){
   if(ev.op==='stop'){const was=podP;podP=null;if(was){const p=await was.catch(()=>null);if(p)await p.stop();}return {};}
   const pod=await getPod();
@@ -1469,7 +1469,7 @@ function runInBrowser(payload,onEv,signal){return new Promise((resolve,reject)=>
   let over=false;const ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/run');
   const fin=(v,e)=>{if(over)return;over=true;try{ws.close();}catch(x){}if(e)reject(e);else resolve(v);};
   signal.addEventListener('abort',()=>{fin(null,new Error('stopped'));podCall({op:'stop'}).catch(()=>{});});
-  ws.onopen=()=>ws.send(JSON.stringify(Object.assign({type:'task'},payload)));
+  ws.onopen=()=>ws.send(JSON.stringify(Object.assign({type:'task'},payload,podInfo?{pod:podInfo}:{})));
   ws.onmessage=async(m)=>{let ev;try{ev=JSON.parse(m.data);}catch(e){return;}
     if(ev.type==='pod_call'){let out;try{out={data:await podCall(ev)};}catch(e){out={error:String((e&&e.message)||e)};}try{ws.send(JSON.stringify(Object.assign({type:'pod_reply',id:ev.id},out)));}catch(e){}return;}
     if(ev.type==='refused')return fin(ev);
