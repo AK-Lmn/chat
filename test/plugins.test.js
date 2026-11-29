@@ -39,3 +39,12 @@ describe('plugin picker', () => {
     expect(app).toContain(`${list.length} plugins, ${list.filter((p) => p.status === 'ready').length} ready`);
   });
 });
+
+test('the GitHub and Linear rows of the plugins dialog offer Connect and Disconnect', () => {
+  const src = require('node:fs').readFileSync(new URL('../web/src/Plugins.jsx', import.meta.url), 'utf8');
+  expect(src).toContain("'Disconnect ' + p.title");
+  expect(src).toContain("'Connect ' + p.title");
+  expect(src).toContain("/api/connector-key");
+  expect(src).toContain("/connect/linear/start");
+  expect(src).toContain("/auth/start?again=1");
+});

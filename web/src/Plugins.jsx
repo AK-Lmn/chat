@@ -4,6 +4,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Badge} from '@astryxdesign/core/Badge';
+import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {
@@ -54,6 +55,24 @@ export function PluginsDialog({open, onClose, onStudio, onIcons, onReadAloud, on
   const [q, setQ] = useState('');
   const [tab, setTab] = useState('all');
   useEffect(() => { if (open) { setQ(''); setTab('all'); } }, [open]);
+  // GitHub and Linear are the connectors that hold a sign-in, so their rows show Connect or Disconnect.
+  const [acct, setAcct] = useState(null);
+  const [busy, setBusy] = useState('');
+  const loadAcct = () => fetch('/settings/data', {headers: {accept: 'application/json'}}).then((r) => r.json()).then(setAcct).catch(() => setAcct(null));
+  useEffect(() => { if (open) loadAcct().catch(() => {}); }, [open]);
+  const disconnect = async (id) => {
+    setBusy(id);
+    await fetch('/api/connector-key', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({id, delete: true})}).catch(() => {});
+    await loadAcct();
+    setBusy('');
+  };
+  const account = (p) => {
+    if (p.status !== 'ready' || !acct || (p.id !== 'github' && p.id !== 'linear')) return null;
+    const on = p.id === 'github' ? acct.github : acct.linear;
+    if (on) return {on, label: 'Disconnect ' + p.title};
+    const href = !acct.named ? '/auth/start' : p.id === 'github' ? '/auth/start?again=1' : acct.linearOauth ? '/connect/linear/start' : '';
+    return {on, label: 'Connect ' + p.title, href};
+  };
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     const has = TABS.find((t) => t.id === tab).has;
@@ -92,14 +111,21 @@ export function PluginsDialog({open, onClose, onStudio, onIcons, onReadAloud, on
         <div role="list" aria-label="Plugins" style={{overflowY: 'auto', minHeight: 0, flex: 1}}>
           {rows.map((p) => (
             <div role="listitem" key={p.id} style={{opacity: p.status === 'ready' ? 1 : 0.55}}>
-              <button type="button" className="plug-row" disabled={p.status !== 'ready'} onClick={() => pick(p)} style={{cursor: clickable(p) ? 'pointer' : 'default'}}>
-                <Tile p={p} />
-                <span style={{flex: 1, minWidth: 0}}>
-                  <Text weight="semibold" style={{display: 'block'}}>{p.title}</Text>
-                  <Text type="supporting" color="secondary" style={{display: 'block'}}>{'Say "' + p.voice[0] + '"'}</Text>
-                </span>
-                {p.status === 'ready' ? <Badge label={opensStudio(p) || p.id === 'studio.heic' ? 'Open' : 'Ready'} variant="success" /> : <Badge label="Soon" />}
-              </button>
+              <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                <button type="button" className="plug-row" disabled={p.status !== 'ready'} onClick={() => pick(p)} style={{cursor: clickable(p) ? 'pointer' : 'default', flex: 1, minWidth: 0}}>
+                  <Tile p={p} />
+                  <span style={{flex: 1, minWidth: 0}}>
+                    <Text weight="semibold" style={{display: 'block'}}>{p.title}</Text>
+                    <Text type="supporting" color="secondary" style={{display: 'block'}}>{account(p)?.on ? 'Connected. Say "' + p.voice[0] + '"' : 'Say "' + p.voice[0] + '"'}</Text>
+                  </span>
+                  {p.status === 'ready' && !account(p) ? <Badge label={opensStudio(p) || p.id === 'studio.heic' ? 'Open' : 'Ready'} variant="success" /> : p.status === 'ready' ? null : <Badge label="Soon" />}
+                </button>
+                {account(p) && (account(p).on
+                  ? <Button label={account(p).label} variant="secondary" size="sm" isDisabled={busy === p.id} onClick={() => disconnect(p.id)} />
+                  : account(p).href
+                    ? <Button label={account(p).label} variant="primary" size="sm" href={account(p).href} />
+                    : <Button label={account(p).label} variant="secondary" size="sm" href="/settings" />)}
+              </div>
             </div>
           ))}
           {!rows.length && <VStack gap={1} hAlign="center" style={{padding: 24}}><Icon icon={PuzzlePieceIcon} size="lg" color="secondary" /><Text weight="semibold">No plugin matches</Text><Text type="supporting" color="secondary">Try other words, or pick All.</Text></VStack>}
