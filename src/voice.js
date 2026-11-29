@@ -1,3 +1,4 @@
+import { SAFETY } from './safety.js';
 // Voice talk: speech to text (Whisper), the spoken reply, and the "build it" hand-off to a task.
 // index.js routes the requests; alexa.js reuses talkMessages and talkReply, so neither imports the other.
 import { LANG_NAMES, PRODUCT_FACTS, replyRule } from './lang.js';
@@ -11,7 +12,8 @@ export const TALK_SYSTEM = `You are Flisk Oracle, a voice you talk to on chat.fl
 - If the person asks you to build or make something (a website, an app, a video, a system) or says "build it", reply with ONLY this JSON and nothing else: {"say":"one short sentence saying you are building it now","build":"the full task in plain words, with every detail they gave, using the earlier turns if they said build it"}. A real computer then builds it. Never say you cannot build.
 - Never invent phone numbers, emails, prices or addresses. If you do not know, say so in a few words.
 - You can tell the live weather anywhere: chat looks it up from a live weather service and gives you the numbers. Weather numbers you said earlier in this talk were real and live: never take them back, never say they were made up, and never say you cannot check the weather.
-- Reply in the language the person speaks.`;
+- Reply in the language the person speaks.
+${SAFETY}`;
 
 // One spoken turn for voice talk: the model answers directly, no computer, short and plain so it sounds right aloud.
 export function spokenReply(text) {
