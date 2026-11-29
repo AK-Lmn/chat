@@ -95,6 +95,19 @@ export const pictures = (text) => [...new Set([...String(text || '').matchAll(/!
 // A ?voice= link opens voice talk: 1, true or talk; anything else is ignored (#364).
 export const wantsVoice = (search) => /^(1|true|talk)$/.test(new URLSearchParams(search || '').get('voice') || '');
 
+// A link can open the chat with its question already in the box: /?mode=search&q=... (the Advanced search icon on
+// search.flisk.si and maps.flisk.si). The question is only put in the box, never sent: the visitor presses Enter.
+// `mode` means nothing here any more (the router decides), so it is dropped with `q`; other parameters stay.
+// Control characters become spaces and the question is capped at 2000.
+export const linkQuestion = (search) => {
+  const sp = new URLSearchParams(search || '');
+  const found = sp.has('q') || sp.has('mode');
+  const q = (sp.get('q') || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').slice(0, 2000);
+  sp.delete('q');
+  sp.delete('mode');
+  return { q, rest: sp.toString(), found };
+};
+
 // Formats limit reset time (in milliseconds) into words for LimitCard (#360).
 export function resetText(ms) {
   const n = Number(ms) || 0;
