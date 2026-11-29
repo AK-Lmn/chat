@@ -42,6 +42,7 @@ describe('connector commands', () => {
     const c = parseConnectorCommand('my issues');
     expect((await runLiveConnector(c, async () => new Response('x', { status: 500 }))).text).toContain('Try again');
     expect((await runLiveConnector(c, async () => new Response('{}', { status: 401 }))).text).toContain('Reload');
+    expect((await runLiveConnector(c, async () => Response.json({ error: 'connector limit for today' }, { status: 429 }))).text).toContain('tomorrow');
     expect((await runLiveConnector(c, async () => { throw new Error('offline'); })).ok).toBe(false);
   });
 

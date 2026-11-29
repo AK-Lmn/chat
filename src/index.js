@@ -761,6 +761,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (path === '/api/connector') {
       const body = await readJson(request);
       if (!body || typeof body !== 'object' || typeof body.id !== 'string') return json(400, { error: 'say which connector' });
+      if (await overQuota(env, 'connector', { anon, id: await who(login) })) return json(429, { error: 'connector limit for today' });
       return json(200, await runConnector(body, { env, login, anon, origin, fetchImpl }));
     }
 

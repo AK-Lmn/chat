@@ -37,6 +37,7 @@ export async function runLiveConnector(c, fetchImpl = fetch) {
     const res = await fetchImpl('/api/connector', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, ...c.args }) });
     const j = await res.json().catch(() => null);
     if (j && typeof j.text === 'string') return j;
+    if (res.status === 429) return { ok: false, text: "You have used today's connector requests. Try again tomorrow." };
     return { ok: false, text: res.status === 401 ? 'Reload the page and try again.' : 'That did not work. Try again in a minute.' };
   } catch {
     return { ok: false, text: 'Could not reach chat. Check your connection and try again.' };
