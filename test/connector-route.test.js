@@ -43,3 +43,10 @@ test('a guest gets a daily cap per network address, then a 429, and another addr
   expect((await over.json()).error).toBe('connector limit for today');
   expect((await call(e, cookie, '/api/connector', { id: 'maps', cmd: 'x' }, { ip: '8.8.8.8' })).status).toBe(200);
 });
+
+test('a guest cannot disconnect GitHub, and a signed-in visitor can', async () => {
+  const e = env();
+  expect((await call(e, await guest(e), '/api/connector-key', { id: 'github', delete: true })).status).toBe(403);
+  const named = (await makeSession(e, 'octocat')).split(';')[0];
+  expect((await call(e, named, '/api/connector-key', { id: 'github', delete: true })).status).toBe(200);
+});

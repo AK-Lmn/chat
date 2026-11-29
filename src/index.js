@@ -792,6 +792,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (path === '/api/connector-key') {
       if (anon) return json(403, { error: 'sign in with GitHub first' });
       const body = (await readJson(request)) || {};
+      if (body.id === 'github' && body.delete) { await Promise.resolve(forgetGithubToken(env, login)).catch(() => {}); return json(200, { ok: true }); }
       if (body.id !== 'linear') return json(400, { error: 'only Linear needs a key' });
       if (body.delete) { await forgetLinearKey(env, login); return json(200, { ok: true }); }
       const r = await saveLinearKey(env, login, body.key, fetchImpl);
