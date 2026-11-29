@@ -195,6 +195,7 @@ export const UK = {
   "You've used today's free tasks": 'Ви використали безкоштовні завдання на сьогодні',
   'sign in first': 'спершу увійдіть',
   'say which connector': 'скажіть, який конектор',
+  'connector limit for today': 'ліміт запитів до конекторів на сьогодні вичерпано',
   'sign in with GitHub first': 'спершу увійдіть через GitHub',
   'only Linear needs a key': 'ключ потрібен лише для Linear',
   'nothing to say': 'нічого сказати',

@@ -36,6 +36,7 @@ answers `{ ok, text }` (markdown). A coming-soon one (Slack, Drive, Notion) gets
 
 The Linear key is checked with Linear (`POST /api/connector-key`), sealed with `KEY_SECRET` in the `linear_tokens` table (created
 on first save, also in `schema.sql`) and deleted on sign-out or from Settings. No token or key is ever put in an answer.
+Every `/api/connector` call counts against a daily cap (`connector` in `src/limits.js`: 100 a day for a guest, per network address; 300 signed in), then answers 429.
 Creating a Linear issue is the only write, and it only happens when the person typed that command. With several Linear teams,
 the command must name one (`in ENG`).
 

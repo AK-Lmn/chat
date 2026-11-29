@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { applyEv, newTurn, nextSteps, shownText, resetText } from '../web/src/events.js';
+import { applyEv, newTurn, nextSteps, shownText, resetText, linkQuestion } from '../web/src/events.js';
 
 const feed = (...evs) => evs.reduce(applyEv, newTurn('make a shop'));
 
@@ -64,4 +64,16 @@ test('LimitCard formats resetsIn and ensures full stop after error (#360)', asyn
   const src = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
   expect(src).not.toContain("'It resets in ' + info.resetsIn");
   expect(src).toContain('resetText(info.resetsIn)');
+});
+
+test('a ?q= link puts the question in the box and drops mode and q from the address', async () => {
+  expect(linkQuestion('?mode=search&q=coffee')).toEqual({ q: 'coffee', rest: '', found: true });
+  expect(linkQuestion('?voice=1&q=a%0Bb&mode=search')).toEqual({ q: 'a b', rest: 'voice=1', found: true });
+  expect(linkQuestion('?q=' + 'x'.repeat(3000)).q.length).toBe(2000);
+  expect(linkQuestion('?q=%20%20').q.trim()).toBe('');
+  expect(linkQuestion('?voice=1')).toEqual({ q: '', rest: 'voice=1', found: false });
+  expect(linkQuestion('')).toEqual({ q: '', rest: '', found: false });
+  const src = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
+  expect(src).toContain('linkQuestion(location.search)');
+  expect(src).toContain('if (q.trim()) setValue(q);');
 });

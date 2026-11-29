@@ -26,7 +26,7 @@ import {parseOcrCommand, isPhotoFile} from '../../src/ocr.js';
 import {isReadAloudCommand, resultText, createReader} from './read-aloud.js';
 import {parseVoiceCommand} from './voice-commands.js';
 import {parseConnectorCommand, connectorReply, connectorWorking, runLiveConnector} from './connector-commands.js';
-import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, resetText} from './events.js';
+import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, linkQuestion, resetText} from './events.js';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
@@ -332,6 +332,15 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // Not on touch screens, where focus would pop the keyboard up over the page.
   const composerInput = useRef(null);
   useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
+  // A link with ?q= opens with the question in the box (see linkQuestion). The address is cleaned up after it is read.
+  useEffect(() => {
+    try {
+      const { q, rest, found } = linkQuestion(location.search);
+      if (!found) return;
+      history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+      if (q.trim()) setValue(q);
+    } catch (e) { /* no URL API: the box stays empty */ }
+  }, []);
   const ctx = {on: explain, show: setCaption};
   useKeyboardViewport();
   // A task is running: ask before the tab is closed or reloaded, as /classic does (#352).
