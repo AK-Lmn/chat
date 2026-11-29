@@ -81,6 +81,14 @@ CREATE TABLE IF NOT EXISTS github_tokens (
   updated TEXT NOT NULL
 );
 
+-- The visitor's Linear personal API key, sealed with KEY_SECRET, so "my issues" and "create a linear issue" run as them
+-- (src/connectors.js). Created on first save too, so an older database needs no manual step. Deleted on sign-out.
+CREATE TABLE IF NOT EXISTS linear_tokens (
+  login TEXT PRIMARY KEY,
+  token_enc TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+
 -- One row per task, for build analytics: what was asked, which AI and computer, what the model did, and how it ended.
 -- Read it with: bunx wrangler@4 d1 execute flisk-chat --remote --command "SELECT ..." or GET /api/admin/runs (ADMIN_KEY).
 CREATE TABLE IF NOT EXISTS task_runs (

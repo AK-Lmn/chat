@@ -25,7 +25,7 @@ import {parseHistorySearchCommand, searchChatHistory, matchesChat, formatHistory
 import {parseOcrCommand, isPhotoFile} from '../../src/ocr.js';
 import {isReadAloudCommand, resultText, createReader} from './read-aloud.js';
 import {parseVoiceCommand} from './voice-commands.js';
-import {parseConnectorCommand, connectorReply} from './connector-commands.js';
+import {parseConnectorCommand, connectorReply, connectorWorking, runLiveConnector} from './connector-commands.js';
 import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, resetText} from './events.js';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
@@ -516,12 +516,16 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setTurns((all) => [...all, {task: originalText || 'find what I asked about ' + q, files: [], t: {...newTurn(originalText || q), answer: formatHistorySummary(q, results), status: 'Done', historyResults: results}}]);
     return true;
   }, [chats, chatId]);
-  // Connectors (Slack, Linear, Notion...) are not connected yet: answer that here instead of letting the model pretend it can.
+  // Connectors: a ready one (GitHub, Linear, web search, maps) is run by the server and its answer replaces the placeholder; a
+  // coming-soon one (Slack, Drive, Notion) says it is not connected, instead of letting the model pretend it can.
   const toConnector = (text) => {
     const c = parseConnectorCommand(text);
     if (!c) return false;
     setValue('');
-    setTurns((all) => [...all, {task: text, files: [], t: {...newTurn(text), answer: connectorReply(c), status: 'Done'}}]);
+    const cid = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
+    const show = (answer) => setTurns((all) => all.map((x) => (x.cid === cid ? {...x, t: {...x.t, answer}} : x)));
+    setTurns((all) => [...all, {cid, task: text, files: [], t: {...newTurn(text), answer: c.live ? connectorWorking(c) : connectorReply(c), status: 'Done'}}]);
+    if (c.live) runLiveConnector(c).then((r) => { show(r.text); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); }).catch(() => {});
     return true;
   };
   const toHistorySearch = (text) => {
@@ -767,7 +771,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
                   items={[
                     {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: <Demo kind="dictate" />, onClick: dictate},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 50 plugins, 31 ready', icon: PhotoIcon, onClick: () => setPlugOpen(true)},
+                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 52 plugins, 35 ready', icon: PhotoIcon, onClick: () => setPlugOpen(true)},
                     {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: <Demo kind="talk" />, onClick: () => setTalk(true)},
                     {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: <Demo kind="attach" />, onClick: () => fileIn.current && fileIn.current.click()},
                     {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: <Demo kind="computers" />, onClick: () => setPcOpen(true)},

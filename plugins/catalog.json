@@ -459,7 +459,7 @@
       "id": "linear",
       "title": "Linear",
       "group": "Connectors",
-      "status": "soon",
+      "status": "ready",
       "owner": "third-party",
       "voice": [
         "my issues"
@@ -479,7 +479,7 @@
       "id": "github",
       "title": "GitHub",
       "group": "Connectors",
-      "status": "soon",
+      "status": "ready",
       "owner": "third-party",
       "voice": [
         "open my pull requests"
@@ -503,6 +503,27 @@
       "owner": "third-party",
       "voice": [
         "save to notion"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Web search",
+      "group": "Connectors",
+      "status": "ready",
+      "owner": "flisk",
+      "voice": [
+        "search the web for cheap flights"
+      ]
+    },
+    {
+      "id": "maps",
+      "title": "Maps",
+      "group": "Connectors",
+      "status": "ready",
+      "owner": "flisk",
+      "voice": [
+        "directions from Ljubljana to Bled",
+        "find place pharmacy"
       ]
     }
   ]

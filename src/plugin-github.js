@@ -1,8 +1,24 @@
-// GitHub integration plugin (part of #497): parses "open my pull requests", "open pr 12" and "show issue 7" requests.
+// GitHub integration plugin (part of #497): parses "open my pull requests", "open pr 12", "open pr flisk-sh/chat#12",
+// "show issue 7 in flisk-sh/chat" and "open flisk-sh/chat#12" requests.
 // Matched word by word (case-insensitive): no regex backtracking, and every command starts with a fixed verb, so
 // questions ("how do I open a pr") and code requests never match.
 const POLITE = [['please'], ['can', 'you'], ['could', 'you']];
-const NUMBER = /^#?(\d{1,7})[.,!?]*$/;
+const NUMBER = /^(?:([\w.-]{1,100}\/[\w.-]{1,100})#|#?)(\d{1,7})[.,!?]*$/;
+const REPO = /^([\w.-]{1,100}\/[\w.-]{1,100})[.,!?]*$/;
+
+// "12", "#12", "owner/repo#12" or "12 in owner/repo": { number, repo? }, or null.
+function target(t) {
+  if (t.length === 1) {
+    const m = t[0].match(NUMBER);
+    return m ? { number: Number.parseInt(m[2], 10), ...(m[1] ? { repo: m[1] } : {}) } : null;
+  }
+  if (t.length === 3 && ['in', 'of', 'on'].includes(t[1].toLowerCase())) {
+    const n = t[0].match(NUMBER);
+    const r = t[2].match(REPO);
+    return n && !n[1] && r ? { number: Number.parseInt(n[2], 10), repo: r[1] } : null;
+  }
+  return null;
+}
 
 function words(raw) {
   let w = raw.split(/\s+/);
@@ -29,6 +45,11 @@ export function parseGithubPluginCommand(text) {
   if (l[i] === 'github') i++;
   let kind = '';
   if (l[i] === 'pr') { kind = 'get-pr'; i++; } else if (l[i] === 'pull' && l[i + 1] === 'request') { kind = 'get-pr'; i += 2; } else if (l[i] === 'issue' && verb !== 'review') { kind = 'get-issue'; i++; }
-  const num = kind && w.length === i + 1 ? w[i].match(NUMBER) : null;
-  return num ? { cmd: kind, number: Number.parseInt(num[1], 10) } : null;
+  if (!kind) {
+    // "open flisk-sh/chat#12": a pull request or an issue, whichever it is.
+    const t = w.length === 2 ? target(w.slice(1)) : null;
+    return t?.repo && verb !== 'review' ? { cmd: 'get-item', ...t } : null;
+  }
+  const t = target(w.slice(i));
+  return t ? { cmd: kind, ...t } : null;
 }

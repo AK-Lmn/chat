@@ -19,6 +19,16 @@ describe('parseGithubPluginCommand', () => {
     expect(parseGithubPluginCommand('review issue 5')).toBeNull();
   });
 
+  it('parses a repo target: owner/repo#12, "12 in owner/repo", or a bare owner/repo#12', () => {
+    expect(parseGithubPluginCommand('open pr flisk-sh/chat#565')).toEqual({ cmd: 'get-pr', number: 565, repo: 'flisk-sh/chat' });
+    expect(parseGithubPluginCommand('show pr 565 in flisk-sh/chat')).toEqual({ cmd: 'get-pr', number: 565, repo: 'flisk-sh/chat' });
+    expect(parseGithubPluginCommand('show issue #7 of a/b.c')).toEqual({ cmd: 'get-issue', number: 7, repo: 'a/b.c' });
+    expect(parseGithubPluginCommand('open flisk-sh/chat#12')).toEqual({ cmd: 'get-item', number: 12, repo: 'flisk-sh/chat' });
+    expect(parseGithubPluginCommand('open 12')).toBeNull();
+    expect(parseGithubPluginCommand('review a/b#1')).toBeNull();
+    expect(parseGithubPluginCommand('open pr 12 in nowhere')).toBeNull();
+  });
+
   it('returns null when the number is missing or there is more text', () => {
     expect(parseGithubPluginCommand('open pr')).toBeNull();
     expect(parseGithubPluginCommand('open pr abc')).toBeNull();

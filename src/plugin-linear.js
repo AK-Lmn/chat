@@ -38,9 +38,12 @@ export function parseLinearCommand(text) {
     if (l[i] === 'a') i++;
     if (l[i] !== 'linear' || l[i + 1] !== 'issue') return null;
     i += 2;
+    // "in ENG": the team key, written in capitals, so "in the car" stays part of the title.
+    let team = '';
+    if (l[i] === 'in' && /^[A-Z][A-Z0-9]{1,9}$/.test(w[i + 1] || '')) { team = w[i + 1]; i += 2; }
     if (['for', 'about', 'titled'].includes(l[i])) i++;
     const title = w.slice(i).join(' ').trim();
-    return title ? { cmd: 'create-issue', title } : null;
+    return title ? { cmd: 'create-issue', title, ...(team ? { team } : {}) } : null;
   }
 
   return null;

@@ -1,28 +1,44 @@
-// Connectors in plugins/catalog.json that are not built yet (status "soon"). A typed or spoken request for one gets a
-// plain "not connected yet" answer from chat itself, so the model never pretends it can post to Slack or read Linear.
-
+// Connectors in plugins/catalog.json (group "Connectors"). A typed or spoken request for one is answered by chat itself, never
+// by the model, so it cannot pretend to post to Slack or read Linear:
+//   ready ones (GitHub, Linear, web search, maps) are run by the server, POST /api/connector (src/connectors.js);
+//   coming-soon ones (Slack, Drive, Notion) get a plain "not connected yet".
 import catalog from '../../plugins/catalog.json';
 import { parseGdriveCommand } from '../../src/plugin-gdrive.js';
 import { parseGithubPluginCommand } from '../../src/plugin-github.js';
 import { parseLinearCommand } from '../../src/plugin-linear.js';
+import { parseMapsCommand } from '../../src/plugin-maps.js';
 import { parseNotionCommand } from '../../src/plugin-notion.js';
+import { parseSearchCommand } from '../../src/plugin-search.js';
 import { parseSlackCommand } from '../../src/plugin-slack.js';
 
 // Each connector's own parser, keyed by its catalog id. A match means the person asked that connector to do something.
-const PARSERS = { slack: parseSlackCommand, linear: parseLinearCommand, github: parseGithubPluginCommand, 'google-drive': parseGdriveCommand, notion: parseNotionCommand };
+const PARSERS = { slack: parseSlackCommand, linear: parseLinearCommand, github: parseGithubPluginCommand, 'google-drive': parseGdriveCommand, notion: parseNotionCommand, search: parseSearchCommand, maps: parseMapsCommand };
 
-export const SOON_CONNECTORS = catalog.plugins.filter((p) => p.group === 'Connectors' && p.status === 'soon');
+export const CONNECTORS = catalog.plugins.filter((p) => p.group === 'Connectors');
+export const SOON_CONNECTORS = CONNECTORS.filter((p) => p.status === 'soon');
 
+// { id, title, live, action, args } or null. args is what the parser read (cmd plus its fields); live says the server can run it.
 export function parseConnectorCommand(text) {
   const raw = String(text || '').trim();
-  if (!raw || raw.length > 120) return null;
-  for (const p of SOON_CONNECTORS) {
-    const c = PARSERS[p.id]?.(raw);
-    if (c) return { id: p.id, title: p.title, action: c.cmd };
+  if (!raw || raw.length > 200) return null;
+  for (const p of CONNECTORS) {
+    const args = PARSERS[p.id]?.(raw);
+    if (args) return { id: p.id, title: p.title, live: p.status === 'ready', action: args.cmd, args };
   }
   return null;
 }
 
-export function connectorReply(c) {
-  return `${c.title} is not connected to Flisk Chat yet, so nothing was sent or read. It is listed as coming soon in Plugins.`;
+export const connectorReply = (c) => `${c.title} is not connected to Flisk Chat yet, so nothing was sent or read. It is listed as coming soon in Plugins.`;
+export const connectorWorking = (c) => `Asking ${c.title}…`;
+
+// Runs a live connector on the server. Always gives { ok, text } (markdown), also when the network or the server fails.
+export async function runLiveConnector(c, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl('/api/connector', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, ...c.args }) });
+    const j = await res.json().catch(() => null);
+    if (j && typeof j.text === 'string') return j;
+    return { ok: false, text: res.status === 401 ? 'Reload the page and try again.' : 'That did not work. Try again in a minute.' };
+  } catch {
+    return { ok: false, text: 'Could not reach chat. Check your connection and try again.' };
+  }
 }

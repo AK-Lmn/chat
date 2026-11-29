@@ -19,3 +19,25 @@ trusted site (`src/fleet.js`). That client takes the method and path of five pod
 route there changes what chat calls. After an edit, run the sync script. `test/fleet-connector.test.js` checks the exact
 requests. Sign-in, request bodies and chat's other fleet calls (connections, public links) stay in `src/fleet.js`.
 `access` is not enforced.
+
+## Live connectors (GitHub, Linear, web search, maps)
+
+A request that starts with one of these commands is answered by chat itself, without the model. `web/src/connector-commands.js`
+reads the text with the connector's parser (`src/plugin-github.js`, `plugin-linear.js`, `plugin-search.js`, `plugin-maps.js`),
+and a ready one (status `ready` in `plugins/catalog.json`) is sent to `POST /api/connector`, which runs `src/connectors.js` and
+answers `{ ok, text }` (markdown). A coming-soon one (Slack, Drive, Notion) gets a "not connected yet" reply on the page.
+
+| Connector | Says | Goes to | Account |
+| --- | --- | --- | --- |
+| Web search | `search the web for ...` | search.flisk.si `/mcp` (`search_web`) | none, guests too |
+| Maps | `directions from A to B [by bike]`, `find place ...`, `show X on the map` | maps.flisk.si `/mcp` (`get_directions`, `find_place`) | none, guests too |
+| GitHub | `open my pull requests`, `open pr owner/repo#12`, `show issue 7 in owner/repo` | api.github.com | the sign-in token (`public_repo`, public repositories only); a lookup that names the repo also works for guests |
+| Linear | `my issues`, `open ENG-123`, `create a linear issue [in ENG] for ...` | api.linear.app GraphQL | a personal API key saved in Settings, Connectors |
+
+The Linear key is checked with Linear (`POST /api/connector-key`), sealed with `KEY_SECRET` in the `linear_tokens` table (created
+on first save, also in `schema.sql`) and deleted on sign-out or from Settings. No token or key is ever put in an answer.
+Creating a Linear issue is the only write, and it only happens when the person typed that command. With several Linear teams,
+the command must name one (`in ENG`).
+
+To add a connector: a parser in `src/plugin-<name>.js`, a branch in `src/connectors.js`, an entry in `plugins/catalog.json`
+and the parser in `PARSERS` in `web/src/connector-commands.js`.

@@ -21,6 +21,12 @@ describe('parseLinearCommand', () => {
     expect(parseLinearCommand('add a linear issue build checklist')).toEqual({ cmd: 'create-issue', title: 'build checklist' });
   });
 
+  it('takes a team key written in capitals', () => {
+    expect(parseLinearCommand('create a linear issue in ENG for Fix login')).toEqual({ cmd: 'create-issue', title: 'Fix login', team: 'ENG' });
+    expect(parseLinearCommand('create a linear issue in the car')).toEqual({ cmd: 'create-issue', title: 'in the car' });
+    expect(parseLinearCommand('create a linear issue in ENG')).toBeNull();
+  });
+
   it('returns null when the title is missing', () => {
     expect(parseLinearCommand('create a linear issue')).toBeNull();
     expect(parseLinearCommand('create a linear issue for')).toBeNull();

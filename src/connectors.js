@@ -1,0 +1,300 @@
+// Live connectors: what chat does, on its own and without the model, when someone types a GitHub, Linear, web search or maps
+// request (the parsers are src/plugin-*.js, the wiring is web/src/connector-commands.js). Every function returns
+// { ok, text } where text is markdown for the answer, so the page only has to show it.
+//   search, maps  search.flisk.si and maps.flisk.si over MCP (read only, no account).
+//   github        api.github.com as the signed-in visitor, with the token from sign-in (src/github.js, public repos only).
+//   linear        api.linear.app with a personal API key the visitor saved in Settings, sealed with KEY_SECRET in D1.
+// Nothing here puts a token in an answer. Text that comes from other people (titles, bodies, snippets) is escaped so it can
+// never become markup.
+import { loadGithubToken } from './github.js';
+import { open, upsertSealed } from './keys.js';
+
+const TIMEOUT_MS = 12000;
+const signal = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined);
+const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+// A short plain excerpt of someone's markdown body: heading marks and code fences are dropped before the text is escaped.
+const excerpt = (s) => clip(String(s ?? '').replace(/[#`]+/g, ' '), 400);
+const esc = (s) => String(s ?? '').replace(/[\\`*_{}[\]<>#|~]/g, '\\$&');
+const ok = (text) => ({ ok: true, text });
+const fail = (text, extra = {}) => ({ ok: false, text, ...extra });
+
+// Only http(s) links; parentheses are encoded so a link cannot end early.
+const safeUrl = (u) => {
+  try {
+    const x = new URL(String(u));
+    return x.protocol === 'https:' || x.protocol === 'http:' ? x.href.replace(/\(/g, '%28').replace(/\)/g, '%29') : '';
+  } catch {
+    return '';
+  }
+};
+
+// ---- search.flisk.si and maps.flisk.si: JSON-RPC tools/call over HTTP ----
+export async function mcpCall(fetchImpl, base, tool, args) {
+  let res;
+  try {
+    res = await fetchImpl(`${base}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': 'flisk-chat' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+      signal: signal(),
+    });
+  } catch {
+    return { error: 'no answer' };
+  }
+  if (!res.ok) return { error: `HTTP ${res.status}` };
+  const raw = await res.text().catch(() => '');
+  let j = null;
+  try { j = JSON.parse(raw); } catch {
+    const line = raw.split('\n').find((l) => l.startsWith('data:'));
+    try { j = JSON.parse(line.slice(5)); } catch { return { error: 'unreadable answer' }; }
+  }
+  const out = j?.result;
+  if (!out) return { error: clip(j?.error?.message, 100) || 'no result' };
+  const text = (out.content || []).filter((c) => c?.type === 'text').map((c) => c.text).join('\n');
+  if (out.isError) return { notice: clip(text, 300) || 'nothing found' };
+  let data = out.structuredContent;
+  if (!data) { try { data = JSON.parse(text); } catch {} }
+  return { text, data };
+}
+
+async function runSearch(req, { env, fetchImpl }) {
+  if (req.cmd !== 'web-search') return fail('Say "search the web for ..." and what to look for.');
+  const q = clip(req.query, 200);
+  if (!q) return fail('Say what to search for, for example "search the web for cheap flights to Bled".');
+  const r = await mcpCall(fetchImpl, env.SEARCH_URL || 'https://search.flisk.si', 'search_web', { q });
+  if (r.error) return fail(`search.flisk.si could not search just now (${r.error}). Try again in a minute.`);
+  if (r.notice) return ok(esc(r.notice));
+  const rows = (r.data?.results || []).filter((x) => safeUrl(x?.url)).slice(0, 6);
+  if (!rows.length) return ok(`No web results for "${esc(q)}".`);
+  const lines = rows.map((x, i) => `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${safeUrl(x.url)})${x.snippet ? ' — ' + esc(clip(x.snippet, 200)) : ''}${x.source ? ` _(${esc(clip(x.source, 30))})_` : ''}`);
+  return ok([`**Web results for "${esc(q)}"** · search.flisk.si`, '', ...lines].join('\n'));
+}
+
+async function runMaps(req, { env, fetchImpl }) {
+  const base = env.MAPS_URL || 'https://maps.flisk.si';
+  if (req.cmd === 'directions') {
+    const from = clip(req.from, 120);
+    const to = clip(req.to, 120);
+    if (!from || !to) return fail('Say both ends: "directions from Ljubljana castle to Bled".');
+    const profile = ['car', 'bike', 'foot'].includes(req.profile) ? req.profile : 'car';
+    const r = await mcpCall(fetchImpl, base, 'get_directions', { from, to, profile });
+    if (r.error) return fail(`maps.flisk.si could not plan that just now (${r.error}). Try again in a minute.`);
+    if (r.notice) return ok(esc(r.notice));
+    const lines = String(r.text || '').split('\n');
+    const link = safeUrl((lines.find((l) => l.startsWith('Open on the map:')) || '').replace('Open on the map:', '').trim());
+    let steps = lines.filter((l) => /^\d+\. /.test(l));
+    if (steps.length > 12) steps = [...steps.slice(0, 8), '…', ...steps.slice(-2)];
+    return ok([`**${esc(clip(lines[0], 200))}**`, '', ...steps.map((l) => (l === '…' ? l : esc(clip(l, 200)))), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
+  }
+  if (req.cmd === 'find-place') {
+    const q = clip(req.query, 200);
+    if (!q) return fail('Say what to find: "find place pharmacy Ljubljana".');
+    const r = await mcpCall(fetchImpl, base, 'find_place', { q });
+    if (r.error) return fail(`maps.flisk.si could not search just now (${r.error}). Try again in a minute.`);
+    if (r.notice) return ok(esc(r.notice));
+    const places = (r.data?.places || []).slice(0, 5);
+    if (!places.length) return ok(`No place found for "${esc(q)}".`);
+    return ok(places.map((p, i) => `${i + 1}. **${esc(clip(p.name, 100))}**${p.address ? ' — ' + esc(clip(p.address, 160)) : ''}${p.kind ? ` (${esc(clip(p.kind, 40))})` : ''}${safeUrl(p.map_url) ? ` · [map](${safeUrl(p.map_url)})` : ''}`).join('\n'));
+  }
+  return fail('Say "directions from A to B" or "find place ...".');
+}
+
+// ---- GitHub ----
+const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
+// owner/repo, and neither part may be "." or "..", which would walk out of /repos/ on the GitHub API.
+const validRepo = (r) => REPO.test(r) && r.split('/').every((x) => !/^\.+$/.test(x));
+const cleanLogin = (l) => String(l || '').replace(/[^A-Za-z0-9-]/g, '');
+
+async function ghGet(fetchImpl, token, path) {
+  let res;
+  try {
+    res = await fetchImpl(`https://api.github.com${path}`, {
+      headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'flisk-chat', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      signal: signal(),
+    });
+  } catch {
+    return { status: 0, data: null };
+  }
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+
+const repoOf = (item) => String(item?.repository_url || '').split('/repos/')[1] || '';
+const day = (iso) => String(iso || '').slice(0, 10);
+
+function signInHint(ctx) {
+  return ctx.anon || !ctx.login
+    ? 'Sign in with GitHub (the button at the top of the page) so chat can read your pull requests.'
+    : `Chat has no GitHub access for @${ctx.login} yet. Allow it once at ${ctx.origin}/auth/start?again=1 and ask again.`;
+}
+
+const gone = (status, what) => (status === 404 ? `${what} was not found. Chat can only read public repositories.` : status === 401 ? 'GitHub no longer accepts the saved sign-in. Allow it again at /auth/start?again=1.' : status === 403 || status === 429 ? 'GitHub is limiting requests right now. Try again in a minute.' : `GitHub could not answer just now (${status || 'no answer'}).`);
+
+async function myPulls(ctx, gh) {
+  const q = (extra) => `/search/issues?q=${encodeURIComponent(`is:pr is:open ${extra}`)}&sort=updated&per_page=10`;
+  const login = cleanLogin(ctx.login);
+  const [mine, review] = await Promise.all([ghGet(ctx.fetchImpl, gh.token, q(`author:${login}`)), ghGet(ctx.fetchImpl, gh.token, q(`review-requested:${login}`))]);
+  if (mine.status !== 200) return fail(gone(mine.status, 'Your pull requests'));
+  const line = (n) => `- [${esc(repoOf(n))}#${n.number} ${esc(clip(n.title, 100))}](${safeUrl(n.html_url)})${n.draft ? ' (draft)' : ''} · ${day(n.updated_at)}`;
+  const part = (title, r) => (r.status === 200 && r.data?.items?.length ? [`**${title}**`, ...r.data.items.slice(0, 10).map(line), ''] : []);
+  const out = [...part('Your open pull requests', mine), ...part('Waiting for your review', review)];
+  return ok(out.length ? [...out, '_Only public repositories are shown._'].join('\n') : `No open pull requests for @${esc(login)}. _Only public repositories are shown._`);
+}
+
+// "12" with no repo: look among the pull requests and issues this visitor is involved in.
+async function findRepo(ctx, gh, number, kind) {
+  if (!gh.token) return { error: `${signInHint(ctx)} Or say the repo: "open pr owner/repo#${number}".` };
+  const login = cleanLogin(ctx.login);
+  const extra = kind === 'pr' ? ' is:pr' : kind === 'issue' ? ' is:issue' : '';
+  const r = await ghGet(ctx.fetchImpl, gh.token, `/search/issues?q=${encodeURIComponent(`involves:${login}${extra}`)}&sort=updated&per_page=100`);
+  if (r.status !== 200) return { error: gone(r.status, 'Your pull requests') };
+  const repos = [...new Set((r.data?.items || []).filter((n) => n.number === number).map(repoOf).filter(Boolean))];
+  if (repos.length === 1) return { repo: repos[0] };
+  if (!repos.length) return { error: `Chat did not find #${number} among your pull requests and issues. Say the repo: "open pr owner/repo#${number}".` };
+  return { error: `#${number} exists in more than one of your repos: ${repos.map((x) => `${esc(x)}#${number}`).join(', ')}. Say which one.` };
+}
+
+async function checksLine(ctx, gh, repo, sha) {
+  const r = await ghGet(ctx.fetchImpl, gh.token, `/repos/${repo}/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`);
+  const runs = r.status === 200 ? r.data?.check_runs || [] : [];
+  if (!runs.length) return '';
+  const done = runs.filter((c) => c.status === 'completed');
+  const bad = done.filter((c) => ['failure', 'timed_out', 'cancelled', 'action_required'].includes(c.conclusion)).length;
+  const good = done.length - bad;
+  return `Checks: ${good} passing, ${bad} failing, ${runs.length - done.length} running`;
+}
+
+async function showItem(ctx, gh, repo, number, kind) {
+  const first = kind === 'pr' ? await ghGet(ctx.fetchImpl, gh.token, `/repos/${repo}/pulls/${number}`) : await ghGet(ctx.fetchImpl, gh.token, `/repos/${repo}/issues/${number}`);
+  if (first.status !== 200) return fail(gone(first.status, `${esc(repo)}#${number}`));
+  let d = first.data;
+  // The same numbers are shared by issues and pull requests: an issue number that is a pull request shows as one.
+  const isPr = kind === 'pr' || !!d.pull_request;
+  if (isPr && kind !== 'pr') {
+    const p = await ghGet(ctx.fetchImpl, gh.token, `/repos/${repo}/pulls/${number}`);
+    if (p.status === 200) d = p.data;
+  }
+  const head = `**[${esc(repo)}#${number} ${esc(clip(d.title, 140))}](${safeUrl(d.html_url)})**`;
+  const state = d.merged ? 'merged' : d.state;
+  const meta = [state + (d.draft ? ' (draft)' : ''), d.user?.login ? `by @${esc(d.user.login)}` : '', isPr && d.base?.ref ? `${esc(d.base.ref)} ← ${esc(clip(d.head?.ref, 80))}` : '', d.labels?.length ? `labels: ${d.labels.slice(0, 6).map((l) => esc(l.name)).join(', ')}` : '', `updated ${day(d.updated_at)}`].filter(Boolean).join(' · ');
+  const size = isPr && d.changed_files != null ? `+${d.additions} −${d.deletions} in ${d.changed_files} file${d.changed_files === 1 ? '' : 's'}, ${d.comments + (d.review_comments || 0)} comment${d.comments + (d.review_comments || 0) === 1 ? '' : 's'}` : d.comments != null ? `${d.comments} comment${d.comments === 1 ? '' : 's'}` : '';
+  const checks = isPr && d.head?.sha ? await checksLine(ctx, gh, repo, d.head.sha) : '';
+  const body = excerpt(d.body);
+  return ok([head, meta, size, checks, body ? `> ${esc(body)}${String(d.body || '').length > 400 ? '…' : ''}` : ''].filter(Boolean).join('\n\n'));
+}
+
+async function runGithub(req, ctx) {
+  const stored = ctx.anon || !ctx.login ? null : await loadGithubToken(ctx.env, ctx.login).catch(() => null);
+  const gh = { token: stored?.token || '' };
+  if (req.cmd === 'my-prs') return gh.token ? myPulls(ctx, gh) : fail(signInHint(ctx));
+  if (!['get-pr', 'get-issue', 'get-item'].includes(req.cmd)) return fail('Say "open my pull requests", "open pr owner/repo#12" or "show issue 7".');
+  const number = Number.parseInt(req.number, 10);
+  if (!Number.isInteger(number) || number < 1 || number > 9999999) return fail('Say the number, for example "open pr 12".');
+  const kind = req.cmd === 'get-pr' ? 'pr' : req.cmd === 'get-issue' ? 'issue' : 'item';
+  let repo = req.repo ? String(req.repo) : '';
+  if (repo && !validRepo(repo)) return fail('That is not a repository name. Write it as owner/repo.');
+  if (!repo) {
+    const f = await findRepo(ctx, gh, number, kind);
+    if (f.error) return fail(f.error);
+    repo = f.repo;
+  }
+  return showItem(ctx, gh, repo, number, kind);
+}
+
+// ---- Linear ----
+const LINEAR_TABLE = 'CREATE TABLE IF NOT EXISTS linear_tokens (login TEXT PRIMARY KEY, token_enc TEXT NOT NULL, updated TEXT NOT NULL)';
+const LINEAR_ID = /^[A-Za-z][A-Za-z0-9]{0,9}-\d{1,7}$/;
+const NO_KEY = 'Linear is not connected yet. In Linear open Settings, Account, Security & access, create a personal API key, then paste it in chat Settings, Connectors.';
+
+export async function loadLinearKey(env, login) {
+  if (!env.KEY_SECRET || !env.DB || !login) return null;
+  const row = await env.DB.prepare('SELECT token_enc FROM linear_tokens WHERE login = ?').bind(login).first().catch(() => null);
+  return row ? open(env.KEY_SECRET, row.token_enc) : null;
+}
+
+export const forgetLinearKey = (env, login) => Promise.resolve(env.DB?.prepare('DELETE FROM linear_tokens WHERE login = ?').bind(login).run()).catch(() => {});
+
+async function gql(fetchImpl, key, query, variables = {}) {
+  let res;
+  try {
+    res = await fetchImpl('https://api.linear.app/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: key, 'user-agent': 'flisk-chat' }, body: JSON.stringify({ query, variables }), signal: signal() });
+  } catch {
+    return { error: 'Linear did not answer. Try again in a minute.' };
+  }
+  const j = await res.json().catch(() => null);
+  const msg = clip(j?.errors?.[0]?.message, 150);
+  if (res.status === 401 || res.status === 403 || /authenticat|api key/i.test(msg)) return { error: 'Linear does not accept the saved key. Paste a new one in Settings, Connectors.', needs: 'linear' };
+  if (!j || j.errors?.length) return { error: msg || `Linear answered ${res.status}.` };
+  return { data: j.data };
+}
+
+// Checks the key with Linear before keeping it.
+export async function saveLinearKey(env, login, key, fetchImpl) {
+  const k = String(key || '').trim();
+  if (!env.KEY_SECRET || !env.DB) return { error: 'saving a key is not switched on yet' };
+  if (k.length < 10 || k.length > 200 || /\s/.test(k)) return { error: 'that does not look like a Linear API key' };
+  const r = await gql(fetchImpl, k, 'query { viewer { name } }');
+  if (r.error) return { error: 'Linear did not accept that key' };
+  await env.DB.prepare(LINEAR_TABLE).run();
+  await upsertSealed(env, 'linear_tokens', login, 'token_enc', k, {});
+  return { ok: true, name: clip(r.data?.viewer?.name, 80) };
+}
+
+const issueLine = (n) => `- [${esc(n.identifier)} ${esc(clip(n.title, 100))}](${safeUrl(n.url)}) · ${esc(n.state?.name || '')}${n.priorityLabel && n.priorityLabel !== 'No priority' ? ' · ' + esc(n.priorityLabel) : ''}`;
+
+async function runLinear(req, ctx) {
+  const key = ctx.anon ? null : await loadLinearKey(ctx.env, ctx.login);
+  if (!key) return fail(ctx.anon ? 'Sign in with GitHub first, then add your Linear API key in Settings, Connectors.' : NO_KEY, { needs: 'linear' });
+  const { fetchImpl } = ctx;
+
+  if (req.cmd === 'my-issues') {
+    const r = await gql(fetchImpl, key, 'query { viewer { name assignedIssues(first: 10, filter: { state: { type: { nin: ["completed", "canceled"] } } }, orderBy: updatedAt) { nodes { identifier title url priorityLabel state { name } } } } }');
+    if (r.error) return fail(r.error, r.needs ? { needs: r.needs } : {});
+    const nodes = r.data?.viewer?.assignedIssues?.nodes || [];
+    return ok(nodes.length ? ['**Your open Linear issues**', '', ...nodes.map(issueLine)].join('\n') : 'No open Linear issues are assigned to you.');
+  }
+
+  if (req.cmd === 'get-issue') {
+    const id = String(req.key || '');
+    if (!LINEAR_ID.test(id)) return fail('Say the issue key, for example "open ENG-123".');
+    const r = await gql(fetchImpl, key, 'query($id: String!) { issue(id: $id) { identifier title url description priorityLabel state { name } assignee { name } team { key } labels { nodes { name } } } }', { id });
+    if (r.error) return fail(/not found|entity/i.test(r.error) ? `Linear has no issue ${esc(id)}.` : r.error, r.needs ? { needs: r.needs } : {});
+    const n = r.data?.issue;
+    if (!n) return fail(`Linear has no issue ${esc(id)}.`);
+    const meta = [n.state?.name && esc(n.state.name), n.assignee?.name ? `assigned to ${esc(n.assignee.name)}` : 'unassigned', n.priorityLabel && n.priorityLabel !== 'No priority' && esc(n.priorityLabel), n.labels?.nodes?.length ? `labels: ${n.labels.nodes.slice(0, 6).map((l) => esc(l.name)).join(', ')}` : ''].filter(Boolean).join(' · ');
+    const body = excerpt(n.description);
+    return ok([`**[${esc(n.identifier)} ${esc(clip(n.title, 140))}](${safeUrl(n.url)})**`, meta, body ? `> ${esc(body)}${String(n.description || '').length > 400 ? '…' : ''}` : ''].filter(Boolean).join('\n\n'));
+  }
+
+  if (req.cmd === 'create-issue') {
+    const title = clip(req.title, 250);
+    if (!title) return fail('Say what the issue is about: "create a linear issue for fix the login page".');
+    const t = await gql(fetchImpl, key, 'query { teams(first: 50) { nodes { id key name } } }');
+    if (t.error) return fail(t.error, t.needs ? { needs: t.needs } : {});
+    const teams = t.data?.teams?.nodes || [];
+    const want = String(req.team || '').toUpperCase();
+    const team = want ? teams.find((x) => x.key.toUpperCase() === want) : teams.length === 1 ? teams[0] : null;
+    if (!team) return fail(want ? `Linear has no team ${esc(want)}. Your teams: ${teams.map((x) => x.key).join(', ')}.` : `You are in more than one Linear team (${teams.map((x) => x.key).join(', ')}). Say which: "create a linear issue in ${esc(teams[0]?.key || 'ENG')} for ${esc(title)}".`);
+    const c = await gql(fetchImpl, key, 'mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier title url } } }', { input: { teamId: team.id, title } });
+    if (c.error) return fail(c.error, c.needs ? { needs: c.needs } : {});
+    const n = c.data?.issueCreate?.issue;
+    return n ? ok(`Created [${esc(n.identifier)} ${esc(clip(n.title, 140))}](${safeUrl(n.url)}) in ${esc(team.key)}.`) : fail('Linear did not create the issue.');
+  }
+
+  return fail('Say "my issues", "open ENG-123" or "create a linear issue for ...".');
+}
+
+// ---- entry point ----
+// req comes from the page, so every field is checked above before it is used. ctx: { env, login, anon, origin, fetchImpl }.
+export async function runConnector(req, ctx) {
+  const r = req && typeof req === 'object' ? req : {};
+  const c = { ...ctx, fetchImpl: ctx.fetchImpl || fetch };
+  try {
+    if (r.id === 'search') return await runSearch(r, c);
+    if (r.id === 'maps') return await runMaps(r, c);
+    if (r.id === 'github') return await runGithub(r, c);
+    if (r.id === 'linear') return await runLinear(r, c);
+  } catch (e) {
+    return fail(`That did not work: ${esc(clip(e?.message, 120))}`);
+  }
+  return fail('That connector is not available.');
+}

@@ -13,7 +13,7 @@ import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {
   UserIcon, ChartBarIcon, SparklesIcon, CodeBracketSquareIcon, ComputerDesktopIcon, XMarkIcon, SunIcon, QuestionMarkCircleIcon,
-  ClockIcon, KeyIcon, ArrowTopRightOnSquareIcon, ClipboardDocumentIcon,
+  ClockIcon, KeyIcon, ArrowTopRightOnSquareIcon, ClipboardDocumentIcon, LinkIcon, MagnifyingGlassIcon, MapPinIcon,
 } from '@heroicons/react/24/outline';
 import {BOOT} from './api.js';
 
@@ -21,7 +21,7 @@ import {BOOT} from './api.js';
 // the right, the chosen section as headed cards of rows (icon, label, hint, control).
 export const SECTIONS = [
   ['Account', [['profile', 'Profile', UserIcon], ['usage', 'Usage today', ChartBarIcon]]],
-  ['Chat', [['ai', 'AI for reviews', SparklesIcon], ['github', 'GitHub reviews', CodeBracketSquareIcon], ['computers', 'Computers', ComputerDesktopIcon]]],
+  ['Chat', [['ai', 'AI for reviews', SparklesIcon], ['github', 'GitHub reviews', CodeBracketSquareIcon], ['connectors', 'Connectors', LinkIcon], ['computers', 'Computers', ComputerDesktopIcon]]],
 ];
 const IDS = SECTIONS.flatMap(([, items]) => items.map((i) => i[0]));
 export const settingsSection = (s) => (IDS.includes(s) ? s : 'profile');
@@ -161,6 +161,54 @@ function GitHub() {
   );
 }
 
+// Connectors: web search and maps need nothing, GitHub uses the sign-in, Linear needs the visitor's own API key (checked with
+// Linear, encrypted before it is stored, never shown again).
+function Connectors({data, reload}) {
+  const [key, setKey] = useState('');
+  const [msg, setMsg] = useState({text: '', bad: false});
+  const [busy, setBusy] = useState(false);
+  const post = useCallback(async (body) => {
+    setBusy(true); setMsg({text: '', bad: false});
+    try {
+      const r = await fetch('/api/connector-key', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) setMsg({text: 'Not saved: ' + (j.error || 'try again'), bad: true});
+      else { setMsg({text: body.delete ? 'Deleted. Chat no longer has your Linear key.' : 'Saved' + (j.name ? ' for ' + j.name : '') + '. Try saying "my issues".', bad: false}); setKey(''); reload(); }
+    } catch (_) { setMsg({text: 'Could not reach the server. Try again.', bad: true}); }
+    setBusy(false);
+  }, [reload]);
+  if (!data) return <Text color="secondary">Loading…</Text>;
+  return (
+    <VStack gap={5}>
+      <Text color="secondary">Type a request and chat answers it straight from the service, without the model. Slack, Google Drive and Notion are still coming soon.</Text>
+      <Group title="Nothing to set up">
+        <Row icon={MagnifyingGlassIcon} label="Web search" description={<>Say <code>search the web for cheap flights</code>. Results come from search.flisk.si.</>} />
+        <Row icon={MapPinIcon} label="Maps" description={<>Say <code>directions from Ljubljana to Bled by bike</code> or <code>find place pharmacy</code>. Maps come from maps.flisk.si.</>} />
+      </Group>
+      <Group title="GitHub">
+        <Row icon={CodeBracketSquareIcon} label="GitHub"
+          description={data.named ? <>Signed in as <b>@{data.login}</b>. Say <code>open my pull requests</code>, <code>open pr owner/repo#12</code> or <code>show issue 7 in owner/repo</code>. Public repositories only.</> : 'Sign in with GitHub so chat can read your pull requests and issues.'}
+          control={data.named ? null : <SignIn />} />
+      </Group>
+      <Group title="Linear">
+        <Row icon={LinkIcon} label="Linear"
+          description={!data.named ? 'Sign in with GitHub first, then add your Linear key here.' : data.linear ? <>Connected. Say <code>my issues</code>, <code>open ENG-123</code> or <code>create a linear issue for fix the login page</code>.</> : <>In Linear open Settings, Account, Security &amp; access and create a personal API key. Paste it below.</>}
+          control={!data.named ? <SignIn /> : data.linear ? <Button label="Delete my Linear key" variant="secondary" isDisabled={busy} onClick={() => post({id: 'linear', delete: true})} /> : null} />
+      </Group>
+      {msg.text && <Text role={msg.bad ? 'alert' : 'status'} color={msg.bad ? 'error' : 'secondary'}>{msg.text}</Text>}
+      {data.named && !data.linear && (data.stored
+        ? <form onSubmit={(e) => { e.preventDefault(); post({id: 'linear', key}); }}>
+            <VStack gap={3}>
+              <Group><Row icon={KeyIcon} label="Linear API key" description="Encrypted before it is stored and never shown again. Chat uses it only when you ask for Linear."
+                control={<TextInput label="Linear API key" isLabelHidden type="password" value={key} onChange={setKey} width={220} autoComplete="off" />} /></Group>
+              <HStack justify="end"><Button label={busy ? 'Saving…' : 'Save Linear key'} variant="primary" type="submit" isDisabled={busy || key.trim().length < 10} /></HStack>
+            </VStack>
+          </form>
+        : <Text color="secondary">Saving a key is not switched on yet.</Text>)}
+    </VStack>
+  );
+}
+
 function Computers() {
   return <Group><Row icon={ComputerDesktopIcon} label="Your computers" description="Connect the computers and cloud accounts where chat runs your tasks. This opens in Fleet, in a new tab."
     control={<Button label="Open Fleet" variant="primary" href={BOOT.computersUrl || 'https://fleet.flisk.si/console?section=providers'} target="_blank" icon={ic(ArrowTopRightOnSquareIcon)} />} /></Group>;
@@ -180,6 +228,7 @@ export function SettingsDialog({open, onClose, section, onSection, scheme, setSc
   else if (cur === 'profile') body = <Profile {...{scheme, setScheme, explain, onExplain, onModel, onClose, data}} />;
   else if (cur === 'usage') body = <Usage data={data} />;
   else if (cur === 'ai') body = <Reviews data={data} reload={load} />;
+  else if (cur === 'connectors') body = <Connectors data={data} reload={load} />;
   else if (cur === 'github') body = <GitHub />;
   else body = <Computers />;
   return (
