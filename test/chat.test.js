@@ -845,7 +845,7 @@ test('chat search looks inside messages and file names, and reopened chats show 
 test('the new task is sent to the model once, not again from history', async () => {
   let seen;
   await runTask2({ task: 'hi', history: [{ role: 'user', content: 'old' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'hi', files: ['a.jpg'] }], model: async (m) => ((seen ??= m), { text: '{"say":"yo"}' }), computer: {} });
-  expect(seen.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['old', 'hi']);
+  expect(seen.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['old', '<task>\nhi\n</task>']);
 });
 
 test('on phones the composer row fits: Fleet shows its icon only and keeps a name for screen readers', () => {

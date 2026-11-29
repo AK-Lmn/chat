@@ -1,3 +1,4 @@
+import { SAFETY } from './safety.js';
 // The prompt a task gives the model: the fixed instructions (SYSTEM), then one note per thing the task is about, each
 // behind its own trigger. loop.js asks for the finished prompt and never builds it.
 import { ANALYSIS_NOTE, ANALYSIS_STYLE, STATS_NOTE, asksAnalysis, asksStats } from './analysis-style.js';
@@ -64,6 +65,8 @@ ${widgetPrompt()}
 - "say" is shown as Markdown: **bold**, [text](https://link) links, "- " lists, and "| a | b |" tables. For weather, prices, schedules or any comparison over days or items, give one line with the current state, then a table (for weather: Day | Sky | High / Low | Rain chance, for the next 7 days, with the numbers copied from the weather result, never made up), then 2 or 3 bullets with what it means for the user.
 ${ANSWER_STYLE}
 ${ANALYSIS_STYLE}
+
+${SAFETY}
 
 Remember: reply is only the JSON object. Nothing else.`;
 // Words that mean the user wants something built. A plain question ("see referring sites to github.com/flisk-sh/flisk")
