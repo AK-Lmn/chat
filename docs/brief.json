@@ -1,0 +1,38 @@
+{
+  "what": {
+    "value": 1400,
+    "unit": "pageviews, 30 days",
+    "source": "docs/analytics-30d.json",
+    "measuredAt": "2026-11-29"
+  },
+  "who": {
+    "value": 219,
+    "unit": "visitors, 30 days",
+    "source": "docs/analytics-30d.json",
+    "measuredAt": "2026-11-29"
+  },
+  "why": {
+    "value": 66,
+    "unit": "% of visits that left after one page",
+    "source": "docs/analytics-30d.json",
+    "measuredAt": "2026-11-29"
+  },
+  "how": {
+    "value": 112,
+    "unit": "test files",
+    "source": "bench/brief.mjs",
+    "measuredAt": "2026-11-29"
+  },
+  "where": {
+    "value": 633,
+    "unit": "visits, 30 days",
+    "source": "docs/analytics-30d.json",
+    "measuredAt": "2026-11-29"
+  },
+  "when": {
+    "value": 2.89,
+    "unit": "visits per visitor",
+    "source": "docs/analytics-30d.json",
+    "measuredAt": "2026-11-29"
+  }
+}

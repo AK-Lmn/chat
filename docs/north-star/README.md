@@ -27,3 +27,11 @@ as `MEASURE_SECRET`).
 ## What counts as engaged
 
 The analytics beacon counts one pageview per page load, and chat never navigates. From 2026-11-22 the first task of a visit sends one more pageview, `/ask`, with the same visit id (`web/src/engaged.js`, `markEngaged`). A visit that asks for something is two pageviews, so it no longer reads as a bounce. Readings before that date counted every engaged visitor as a bounce, so they are not comparable: the 66% baseline and the first 74% reading both overstate the bounce.
+
+## Product brief numbers
+
+`node bench/brief.mjs` writes `docs/brief.json`, the six numbers behind the answers in `docs/gel.json` (`brief`). The
+visitor numbers are `docs/analytics-30d.json`: Flisk Analytics `site_stats` for chat.flisk.si over 30 days, read on
+2026-11-29 and copied as returned. The test count is the `*.test.js` files in `test/`. A target that is not met is reported
+as it is: 66% bounce against a target of 44% (the north star's 1.5x) and 2.89 visits per visitor against 3. Numbers go
+stale after 30 days: run the script again.

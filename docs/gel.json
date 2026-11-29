@@ -40,7 +40,9 @@
     "max_age_days": 30
   },
   "next_cta": {
-    "rendered": { "result": "bench/five-second.json" }
+    "rendered": {
+      "result": "bench/five-second.json"
+    }
   },
   "status": "active",
   "owner": "@odykyi",
@@ -52,7 +54,6 @@
   },
   "reasons": {
     "frozen-install": "bun and the testers/chat-wrapper lockfile are fixed; two installs remain that cannot take a lockfile: pip install pillow in agent-testers.yml and a one-off playwright@1.56.1 install in e2e-live.yml (both exact-version, no manifest to lock)",
-    "product-brief": "no product brief with measured what/who/why/how/where/when numbers exists yet; not inventing one",
     "north-star": "the north star is measured and NOT MET (bounce rate); it stays on report until the metric moves, the number is real",
     "ignore": "src/app.generated.js is a minified generated bundle; its regexes are not ours to edit",
     "install-ignore-scripts": "adding --ignore-scripts to bun/npm installs in check.yml, deploy.yml and e2e-live.yml can break builds that rely on postinstall; needs a maintainer to test each one, tracked as follow-up",
@@ -63,5 +64,38 @@
   },
   "ignore": [
     "src/app.generated.js"
-  ]
+  ],
+  "brief": {
+    "what": {
+      "answer": "turns one sentence into a finished task or a live website",
+      "metric": "pageviews in the last 30 days",
+      "target": 1000
+    },
+    "who": {
+      "answer": "people who want a task done or a site made without keys or setup",
+      "metric": "visitors in the last 30 days",
+      "target": 100
+    },
+    "why": {
+      "answer": "no keys to create, no account but GitHub, a free model and a real computer",
+      "metric": "percent of visits that leave after one page",
+      "target": 44,
+      "better": "lower"
+    },
+    "how": {
+      "answer": "a free model plans and a fleet or browser computer runs each step",
+      "metric": "test files",
+      "target": 100
+    },
+    "where": {
+      "answer": "live at chat.flisk.si, in the shared Flisk bar and as an embed",
+      "metric": "visits in the last 30 days",
+      "target": 500
+    },
+    "when": {
+      "answer": "each time you need a task done or a small site made",
+      "metric": "visits per visitor",
+      "target": 3
+    }
+  }
 }
