@@ -779,13 +779,16 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           {!turns.length && (
             <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
               <ChatMessageBubble variant="ghost"><VStack gap={1}>
-                <Heading level={1} className="greet">{!BOOT.login ? 'Make real websites and apps from a sentence' : guestHome ? 'Describe a website or app. Get a live link.' : 'What shall we make today?'}</Heading>
-                <Markdown density="compact">{BOOT.login ? (guestHome ? 'Free, no sign-up. Pick an example or type your own.' : 'Ask a question, or describe a website or app.') : 'Flisk Chat makes them on a computer that is yours. You can look around first.'}</Markdown>
+                <Heading level={1} className="greet">{BOOT.embed ? 'Ask about what you see here' : !BOOT.login ? 'Make real websites and apps from a sentence' : guestHome ? 'Describe a website or app. Get a live link.' : 'What shall we make today?'}</Heading>
+                <Markdown density="compact">{BOOT.embed ? (hints.length ? 'Pick a question or type your own.' : 'Type a question.') : BOOT.login ? (guestHome ? 'Free, no sign-up. Pick an example or type your own.' : 'Ask a question, or describe a website or app.') : 'Flisk Chat makes them on a computer that is yours. You can look around first.'}</Markdown>
               </VStack></ChatMessageBubble>
               {!BOOT.login && <ChatMessageBubble variant="ghost"><VStack gap={1}><Button label="Start free with GitHub" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /><Text type="supporting">No card. Free to start.</Text></VStack></ChatMessageBubble>}
-              <ChatMessageBubble variant="ghost"><HStack className="chips" gap={2} wrap="wrap">
-                {starters.map((c) => <Tip key={c.label || c.id} title={c.label} brand="flisk" text={'Tap to try: ' + (c.prompt || c.label)} more="Flisk does the work and shows you the result in this chat."><Button label={c.label} variant="secondary" size="sm" onClick={() => setValue(c.prompt || c.label)} /></Tip>)}
-              </HStack></ChatMessageBubble>
+              {/* An embed shows what the host page suggests, never the general starters (Website, Small app, Video...). */}
+              {(BOOT.embed ? hints.length > 0 : true) && <ChatMessageBubble variant="ghost"><HStack className="chips" gap={2} wrap="wrap">
+                {BOOT.embed
+                  ? hints.map((h) => <Button key={h} label={h} variant="secondary" size="sm" onClick={() => setValue(h)} />)
+                  : starters.map((c) => <Tip key={c.label || c.id} title={c.label} brand="flisk" text={'Tap to try: ' + (c.prompt || c.label)} more="Flisk does the work and shows you the result in this chat."><Button label={c.label} variant="secondary" size="sm" onClick={() => setValue(c.prompt || c.label)} /></Tip>)}
+              </HStack></ChatMessageBubble>}
             </ChatMessage>
           )}
           {turns.map((x, i) => (

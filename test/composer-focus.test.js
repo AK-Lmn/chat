@@ -19,3 +19,8 @@ test('only plain text keys are sent to the box', () => {
   expect(typing({ tagName: 'DIV', isContentEditable: true })).toBe(true);
   expect(typing({ tagName: 'BODY' })).toBe(false);
 });
+
+test('an embedded chat shows what the host page suggests, not the general starters', () => {
+  expect(app).toContain("BOOT.embed ? 'Ask about what you see here'");
+  expect(app).toContain('hints.map((h) => <Button key={h}');
+});
