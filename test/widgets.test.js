@@ -170,3 +170,18 @@ describe('dayout widget (maps.flisk.si)', () => {
     expect((await WIDGETS.dayout.run({ near: 'Xyz', date: '', adults: 2, kids: [], km: 25, want: [] }, { maps })).error).toBe('maps.flisk.si: No place found for "Xyz".');
   });
 });
+
+describe('the model knows what day it is', () => {
+  const { taskPrompt, todayNote } = require('../src/prompt.js');
+  test('the prompt says today\'s date, so "tomorrow" can be worked out', () => {
+    const now = new Date('2026-11-29T18:00:00Z');
+    expect(todayNote(now)).toContain('Today is Sunday 29 November 2026 (2026-11-29, UTC)');
+    expect(taskPrompt({ task: 'day out tomorrow', now })).toContain('Today is Sunday 29 November 2026');
+  });
+  test('a day out date that is past or months ahead is a guess, so today is used', () => {
+    const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', date: iso(1) }).input.date).toBe(iso(1));
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', date: iso(-30) }).input.date).toBe('');
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', date: iso(180) }).input.date).toBe('');
+  });
+});
