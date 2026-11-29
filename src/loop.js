@@ -546,7 +546,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     if (!pic) {
       // The chat model writes the picture as SVG. A busy free model is short-lived, so it is asked again after the same waits as the main loop.
       for (let attempt = 0; !pic && attempt <= BUSY_WAITS.length; attempt++) {
-        const r = await Promise.race([model([{ role: 'system', content: SVG_ASK }, { role: 'user', content: spec.prompt.replace(/,\s*(a photorealistic photo.*|high detail)$/i, '') }]), new Promise((_, no) => setTimeout(() => no(new Error('svg took too long')), 60_000))]).catch((e) => { console.warn('svg picture failed:', String(e?.message || e).slice(0, 200)); return null; });
+        const r = await Promise.race([model([{ role: 'system', content: SVG_ASK }, { role: 'user', content: fence(spec.prompt.replace(/,\s*(a photorealistic photo.*|high detail)$/i, ''), 'task') }]), new Promise((_, no) => setTimeout(() => no(new Error('svg took too long')), 60_000))]).catch((e) => { console.warn('svg picture failed:', String(e?.message || e).slice(0, 200)); return null; });
         const svg = cleanSvg(r?.text);
         if (svg) { pic = svgDataUrl(svg); break; }
         busy = r?.kind === 'busy';

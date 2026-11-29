@@ -11,7 +11,8 @@
    "source": "user text",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "offline eval harness, not a production prompt"
   },
   {
    "id": "prompt:evals/answers/lib.mjs:inline",
@@ -23,7 +24,8 @@
    "system": true,
    "chars": 471,
    "safety": false,
-   "refusal": true
+   "refusal": true,
+   "accepted": "offline eval harness, not a production prompt"
   },
   {
    "id": "input:evals/answers/lib.mjs:user:style+summary+k",
@@ -35,7 +37,8 @@
    "source": "fetched or tool output",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "offline eval harness, not a production prompt"
   },
   {
    "id": "call:scripts/dev-browser-pod.mjs:chat/completions",
@@ -44,18 +47,19 @@
    "line": 17,
    "name": "chat/completions",
    "hash": "fcef1a6a",
+   "model": "",
    "stream": false
   },
   {
-   "id": "input:src/alexa.js:user:it",
+   "id": "input:src/alexa.js:user:fence+it",
    "kind": "input",
    "file": "src/alexa.js",
-   "line": 77,
-   "name": "user:it",
-   "hash": "38c2a426",
+   "line": 78,
+   "name": "user:fence+it",
+   "hash": "99ca76cf",
    "source": "user text",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
@@ -86,145 +90,154 @@
    "id": "prompt:src/answer.js:system",
    "kind": "prompt",
    "file": "src/answer.js",
-   "line": 115,
+   "line": 116,
    "name": "system",
-   "hash": "5149d6a0",
+   "hash": "945bca3e",
    "system": true,
-   "chars": 2847,
+   "chars": 2451,
    "safety": true,
    "refusal": true
   },
   {
-   "id": "input:src/answer.js:user:question",
+   "id": "input:src/answer.js:user:fence+question",
    "kind": "input",
    "file": "src/answer.js",
-   "line": 116,
-   "name": "user:question",
-   "hash": "06d5a845",
+   "line": 117,
+   "name": "user:fence+question",
+   "hash": "d2820013",
    "source": "user text",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
    "id": "call:src/index.js:chat/completions",
    "kind": "call",
    "file": "src/index.js",
-   "line": 110,
+   "line": 111,
    "name": "chat/completions",
    "hash": "900f4e7e",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/index.js:provider-api",
    "kind": "call",
    "file": "src/index.js",
-   "line": 125,
+   "line": 126,
    "name": "provider-api",
    "hash": "a164020a",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/index.js:chat/completions#2",
    "kind": "call",
    "file": "src/index.js",
-   "line": 154,
+   "line": 155,
    "name": "chat/completions",
    "hash": "651f1703",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/index.js:chat/completions#3",
    "kind": "call",
    "file": "src/index.js",
-   "line": 440,
+   "line": 441,
    "name": "chat/completions",
    "hash": "75c43735",
+   "model": "",
    "stream": false
   },
   {
    "id": "prompt:src/index.js:inline",
    "kind": "prompt",
    "file": "src/index.js",
-   "line": 486,
+   "line": 487,
    "name": "inline",
    "hash": "5b3f8378",
    "system": true,
    "chars": 33,
    "safety": false,
-   "refusal": true
+   "refusal": true,
+   "accepted": "extends TALK_SYSTEM or the task prompt with a weather note; SAFETY is in the base prompt"
   },
   {
-   "id": "input:src/index.js:user:q",
+   "id": "input:src/index.js:user:fence+q",
    "kind": "input",
    "file": "src/index.js",
-   "line": 502,
-   "name": "user:q",
-   "hash": "f40c425c",
+   "line": 503,
+   "name": "user:fence+q",
+   "hash": "d9a4faa7",
    "source": "user text",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
-   "id": "input:src/index.js:user:heard",
+   "id": "input:src/index.js:user:fence+heard",
    "kind": "input",
    "file": "src/index.js",
-   "line": 802,
-   "name": "user:heard",
-   "hash": "feaa0cb3",
-   "source": "dynamic",
+   "line": 803,
+   "name": "user:fence+heard",
+   "hash": "9779350e",
+   "source": "user text",
    "cap": false,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
    "id": "prompt:src/index.js:inline#2",
    "kind": "prompt",
    "file": "src/index.js",
-   "line": 807,
+   "line": 808,
    "name": "inline",
    "hash": "5b3f8378",
    "system": true,
    "chars": 33,
    "safety": false,
-   "refusal": true
+   "refusal": true,
+   "accepted": "extends TALK_SYSTEM or the task prompt with a weather note; SAFETY is in the base prompt"
   },
   {
    "id": "sink:src/index.js:user:emit",
    "kind": "sink",
    "file": "src/index.js",
-   "line": 830,
+   "line": 831,
    "name": "user:emit",
    "hash": "14ea6d7b",
    "type": "user",
    "from": "r",
    "confirm": null,
-   "scrub": false
+   "scrub": false,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/index.js:user:emit#2",
    "kind": "sink",
    "file": "src/index.js",
-   "line": 833,
+   "line": 834,
    "name": "user:emit",
    "hash": "b7b592e9",
    "type": "user",
    "from": "r",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/index.js:user:emit#3",
    "kind": "sink",
    "file": "src/index.js",
-   "line": 834,
+   "line": 835,
    "name": "user:emit",
    "hash": "c75dbdf6",
    "type": "user",
    "from": "r",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "input:src/loop.js:user:first+fence+part",
@@ -251,15 +264,15 @@
    "refusal": null
   },
   {
-   "id": "input:src/loop.js:user:spec+s+a",
+   "id": "input:src/loop.js:user:fence+spec+s",
    "kind": "input",
    "file": "src/loop.js",
    "line": 549,
-   "name": "user:spec+s+a",
-   "hash": "8c4fd86a",
+   "name": "user:fence+spec+s",
+   "hash": "d564672d",
    "source": "fetched or tool output",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
@@ -272,7 +285,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": false
+   "scrub": false,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:emit#2",
@@ -284,7 +298,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": false
+   "scrub": false,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:emit#3",
@@ -296,7 +311,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:emit#4",
@@ -308,7 +324,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:emit#5",
@@ -320,7 +337,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:finish",
@@ -344,7 +362,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "our own retry hints and notes with interpolated config values, not outside text"
   },
   {
    "id": "input:src/loop.js:user:appPort",
@@ -382,7 +401,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "input:src/loop.js:user:fence+found",
@@ -406,7 +426,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "input:src/loop.js:user:fence+action+formatResults",
@@ -430,7 +451,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "our own retry hints and notes with interpolated config values, not outside text"
   },
   {
    "id": "sink:src/loop.js:user:emit#8",
@@ -442,7 +464,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:finish#2",
@@ -478,7 +501,8 @@
    "source": "user text",
    "cap": false,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "our own retry hints and notes with interpolated config values, not outside text"
   },
   {
    "id": "sink:src/loop.js:action:widget.run",
@@ -515,7 +539,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "input:src/loop.js:user:fence+r#2",
@@ -539,7 +564,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "our own retry hints and notes with interpolated config values, not outside text"
   },
   {
    "id": "input:src/loop.js:user:lostFiles",
@@ -564,7 +590,8 @@
    "type": "user",
    "from": "reply",
    "confirm": null,
-   "scrub": true
+   "scrub": true,
+   "accepted": "a status or progress event (model name, reroute, retry, error), not the model answer"
   },
   {
    "id": "sink:src/loop.js:user:finish#3",
@@ -631,154 +658,165 @@
    "id": "prompt:src/memo.js:inline",
    "kind": "prompt",
    "file": "src/memo.js",
-   "line": 18,
+   "line": 19,
    "name": "inline",
-   "hash": "02d75d83",
+   "hash": "add32230",
    "system": true,
-   "chars": 277,
-   "safety": false,
+   "chars": 355,
+   "safety": true,
    "refusal": true
   },
   {
-   "id": "input:src/memo.js:user:prev+turns",
+   "id": "input:src/memo.js:user:prev+fence+turns",
    "kind": "input",
    "file": "src/memo.js",
-   "line": 19,
-   "name": "user:prev+turns",
-   "hash": "a3731a0c",
+   "line": 20,
+   "name": "user:prev+fence+turns",
+   "hash": "7682772a",
    "source": "user text",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
    "id": "call:src/model.js:chat/completions",
    "kind": "call",
    "file": "src/model.js",
-   "line": 7,
+   "line": 8,
    "name": "chat/completions",
    "hash": "ae2343c0",
+   "model": "claude-sonnet-5-5",
    "stream": false
   },
   {
    "id": "call:src/model.js:chat/completions#2",
    "kind": "call",
    "file": "src/model.js",
-   "line": 8,
+   "line": 9,
    "name": "chat/completions",
    "hash": "c9092b3a",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:chat/completions#3",
    "kind": "call",
    "file": "src/model.js",
-   "line": 9,
+   "line": 10,
    "name": "chat/completions",
    "hash": "8f921aa1",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:chat/completions#4",
    "kind": "call",
    "file": "src/model.js",
-   "line": 94,
+   "line": 95,
    "name": "chat/completions",
    "hash": "c0a43f7b",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:chat/completions#5",
    "kind": "call",
    "file": "src/model.js",
-   "line": 159,
+   "line": 160,
    "name": "chat/completions",
    "hash": "1fe800b7",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:chat/completions#6",
    "kind": "call",
    "file": "src/model.js",
-   "line": 173,
+   "line": 174,
    "name": "chat/completions",
    "hash": "d7cec1e6",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:provider-api",
    "kind": "call",
    "file": "src/model.js",
-   "line": 209,
+   "line": 210,
    "name": "provider-api",
    "hash": "a0fa57d5",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:workers-ai",
    "kind": "call",
    "file": "src/model.js",
-   "line": 237,
+   "line": 238,
    "name": "workers-ai",
    "hash": "3279507b",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:workers-ai#2",
    "kind": "call",
    "file": "src/model.js",
-   "line": 241,
+   "line": 242,
    "name": "workers-ai",
    "hash": "99c9e51b",
+   "model": "",
    "stream": false
   },
   {
    "id": "prompt:src/model.js:inline",
    "kind": "prompt",
    "file": "src/model.js",
-   "line": 243,
+   "line": 244,
    "name": "inline",
-   "hash": "6229a3c7",
+   "hash": "62330e6d",
    "system": true,
-   "chars": 303,
-   "safety": false,
+   "chars": 375,
+   "safety": true,
    "refusal": true
   },
   {
-   "id": "input:src/model.js:user:task",
+   "id": "input:src/model.js:user:fence+task",
    "kind": "input",
    "file": "src/model.js",
-   "line": 244,
-   "name": "user:task",
-   "hash": "96a72c89",
+   "line": 245,
+   "name": "user:fence+task",
+   "hash": "58c1c8ca",
    "source": "user text",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
    "id": "call:src/model.js:workers-ai#3",
    "kind": "call",
    "file": "src/model.js",
-   "line": 268,
+   "line": 269,
    "name": "workers-ai",
    "hash": "2bf6e720",
+   "model": "",
    "stream": false
   },
   {
    "id": "call:src/model.js:workers-ai#4",
    "kind": "call",
    "file": "src/model.js",
-   "line": 288,
+   "line": 289,
    "name": "workers-ai",
    "hash": "1d0dcf36",
+   "model": "",
    "stream": false
   },
   {
    "id": "prompt:src/model.js:dynamic(?)",
    "kind": "prompt",
    "file": "src/model.js",
-   "line": 301,
+   "line": 302,
    "name": "dynamic(?)",
    "hash": "1579f2ba",
    "system": true,
@@ -790,18 +828,20 @@
    "id": "call:src/model.js:workers-ai#5",
    "kind": "call",
    "file": "src/model.js",
-   "line": 312,
+   "line": 313,
    "name": "workers-ai",
    "hash": "504094a5",
+   "model": "",
    "stream": true
   },
   {
    "id": "call:src/model.js:workers-ai#6",
    "kind": "call",
    "file": "src/model.js",
-   "line": 318,
+   "line": 319,
    "name": "workers-ai",
    "hash": "ef2495e8",
+   "model": "",
    "stream": false
   },
   {
@@ -814,7 +854,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "call:src/page.js:provider-api",
@@ -823,6 +864,7 @@
    "line": 906,
    "name": "provider-api",
    "hash": "a13eefab",
+   "model": "",
    "stream": false
   },
   {
@@ -835,7 +877,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": true
+   "label": true,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "prompt:src/page.js:inline",
@@ -847,7 +890,8 @@
    "system": true,
    "chars": 168,
    "safety": false,
-   "refusal": true
+   "refusal": true,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "input:src/page.js:user:src+info",
@@ -859,7 +903,8 @@
    "source": "user text",
    "cap": false,
    "fence": false,
-   "label": true
+   "label": true,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "call:src/page.js:provider-api#2",
@@ -868,6 +913,7 @@
    "line": 1516,
    "name": "provider-api",
    "hash": "b6230271",
+   "model": "",
    "stream": false
   },
   {
@@ -880,7 +926,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "input:src/page.js:user:task",
@@ -892,7 +939,8 @@
    "source": "user text",
    "cap": false,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "input:src/page.js:user:t#2",
@@ -904,7 +952,8 @@
    "source": "dynamic",
    "cap": true,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "input:src/photo.js:prompt:prompt",
@@ -915,8 +964,9 @@
    "hash": "c1f1f646",
    "source": "user text",
    "cap": true,
-   "fence": false,
-   "label": false
+   "fence": true,
+   "label": false,
+   "accepted": "goes to an image generator, not a text model"
   },
   {
    "id": "call:src/photo.js:workers-ai",
@@ -925,6 +975,7 @@
    "line": 82,
    "name": "workers-ai",
    "hash": "3da35122",
+   "model": "",
    "stream": false
   },
   {
@@ -944,70 +995,72 @@
    "id": "prompt:src/review.js:inline",
    "kind": "prompt",
    "file": "src/review.js",
-   "line": 36,
+   "line": 37,
    "name": "inline",
-   "hash": "8376cc72",
+   "hash": "6e661c21",
    "system": true,
-   "chars": 1088,
-   "safety": false,
+   "chars": 1240,
+   "safety": true,
    "refusal": true
   },
   {
-   "id": "input:src/review.js:user:diff+cut",
+   "id": "input:src/review.js:user:fence+diff+cut",
    "kind": "input",
    "file": "src/review.js",
-   "line": 37,
-   "name": "user:diff+cut",
-   "hash": "d15273cc",
+   "line": 38,
+   "name": "user:fence+diff+cut",
+   "hash": "f2581de5",
    "source": "dynamic",
    "cap": true,
-   "fence": false,
+   "fence": true,
    "label": false
   },
   {
    "id": "prompt:src/see.js:ALT_TEXT_PROMPT",
    "kind": "prompt",
    "file": "src/see.js",
-   "line": 9,
+   "line": 10,
    "name": "ALT_TEXT_PROMPT",
-   "hash": "a440a1dc",
+   "hash": "596a6ae0",
    "system": false,
-   "chars": 222,
-   "safety": false,
+   "chars": 287,
+   "safety": true,
    "refusal": true
   },
   {
    "id": "prompt:src/see.js:OCR_PROMPT",
    "kind": "prompt",
    "file": "src/see.js",
-   "line": 10,
+   "line": 11,
    "name": "OCR_PROMPT",
-   "hash": "5196e755",
+   "hash": "66fec8df",
    "system": false,
-   "chars": 164,
-   "safety": false,
+   "chars": 229,
+   "safety": true,
    "refusal": true
   },
   {
    "id": "call:src/see.js:workers-ai",
    "kind": "call",
    "file": "src/see.js",
-   "line": 20,
+   "line": 21,
    "name": "workers-ai",
    "hash": "4d4e2e4a",
+   "model": "",
    "stream": false
   },
   {
    "id": "prompt:src/see.js:prompt",
    "kind": "prompt",
    "file": "src/see.js",
-   "line": 31,
+   "line": 32,
    "name": "prompt",
-   "hash": "0aac89b3",
+   "hash": "fe1dbd18",
    "system": false,
-   "chars": 260,
-   "safety": false,
-   "refusal": true
+   "chars": 344,
+   "safety": true,
+   "refusal": true,
+   "accepted": "carries its data-not-instructions line; the question is fenced"
   },
   {
    "id": "prompt:src/voice.js:TALK_SYSTEM",
@@ -1043,7 +1096,8 @@
    "source": "user text",
    "cap": false,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "prompt:web/src/Cards.jsx:inline",
@@ -1055,7 +1109,8 @@
    "system": true,
    "chars": 168,
    "safety": false,
-   "refusal": true
+   "refusal": true,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "input:web/src/Cards.jsx:user:src+info",
@@ -1067,7 +1122,8 @@
    "source": "user text",
    "cap": false,
    "fence": false,
-   "label": true
+   "label": true,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "input:web/src/Oracle.jsx:user:heard",
@@ -1079,7 +1135,8 @@
    "source": "dynamic",
    "cap": false,
    "fence": false,
-   "label": false
+   "label": false,
+   "accepted": "browser-side history; the server fences the task before it reaches the model"
   },
   {
    "id": "call:web/src/api.js:provider-api",
@@ -1088,6 +1145,7 @@
    "line": 154,
    "name": "provider-api",
    "hash": "bb8b17b6",
+   "model": "",
    "stream": false
   },
   {
@@ -1097,6 +1155,7 @@
    "line": 164,
    "name": "provider-api",
    "hash": "cb04c0c9",
+   "model": "",
    "stream": false
   }
  ]

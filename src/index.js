@@ -1,4 +1,5 @@
 import { OG_PNG } from './og.js';
+import { fence } from './safety.js';
 import { TOUCH_ICON_PNG } from './touch-icon.js';
 import { cleanMemo, memoMessages } from './memo.js';
 import { detectLang, resolveLang } from './lang.js';
@@ -499,7 +500,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       image: (prompt) => sitePhoto(env, 'x-bot', prompt, { fetchImpl }),
       see: (urls, q) => seeImages(env, urls, q, fetchImpl),
       build: async (q, game) => {
-        const r = await modelFrom(env, fetchImpl, resolveModel({ ai: 'wolf' }), freeModelOpts(env, 'x-bot', false))([{ role: 'system', content: game ? GAME_SYSTEM : BUILD_SYSTEM }, { role: 'user', content: q }]);
+        const r = await modelFrom(env, fetchImpl, resolveModel({ ai: 'wolf' }), freeModelOpts(env, 'x-bot', false))([{ role: 'system', content: game ? GAME_SYSTEM : BUILD_SYSTEM }, { role: 'user', content: fence(q, 'task') }]);
         const html = r.error ? '' : extractHtml(r.text);
         if (!html) return { error: r.error || 'the model sent no page' };
         const made = await publishSite(env, 'x-bot', html, origin);
@@ -799,7 +800,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         if (!heard) return json(200, { heard: '', lang, text: '' });
       }
       const history = Array.isArray(body?.history) ? body.history.slice(-12) : [];
-      if (heard) history.push({ role: 'user', content: heard });
+      if (heard) history.push({ role: 'user', content: fence(heard, 'task') });
       // A typed turn has no Whisper hint, so the words of the last message settle the language, not a stale one from the page.
       else { const last = history[history.length - 1]; if (last?.role === 'user') lang = resolveLang({ text: String(last.content || ''), sticky: lang, ui: body?.ui }); }
       const messages = talkMessages(history, lang, body?.memo);
