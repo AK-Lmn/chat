@@ -1,16 +1,42 @@
-// Google Drive integration plugin: parses file search and read requests.
-const QUESTION = /^(?:what|why|how|who|when|where|explain)\b/;
-const NON_INTENT = /\b(?:write|build|create|code|script|program|app|application|website|clone|guide|tutorial|library|package|api)\b/;
+// Google Drive integration plugin (part of #496): parses "open my drive", "search drive for ..." and "open drive file ..." requests.
+// Matched word by word (case-insensitive); the query and the file name are built from the original words, so casing and
+// punctuation stay. No regex to backtrack, and every command starts with a fixed verb, so questions and code requests never match.
+const POLITE = [['please'], ['can', 'you'], ['could', 'you']];
+
+function words(raw) {
+  let w = raw.split(/\s+/);
+  for (let again = true; again; ) {
+    again = false;
+    for (const p of POLITE) {
+      if (p.every((x, i) => (w[i] || '').toLowerCase() === x) && w.length > p.length) { w = w.slice(p.length); again = true; }
+    }
+  }
+  return w;
+}
 
 export function parseGdriveCommand(text) {
-  const t = String(text || '').toLowerCase().replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || t.length > 120 || QUESTION.test(t) || NON_INTENT.test(t)) return null;
+  const raw = String(text || '').trim();
+  if (!raw || raw.length > 120) return null;
+  const w = words(raw);
+  const l = w.map((x) => x.toLowerCase());
 
-  const searchMatch = t.match(/^(?:please\s+|can you\s+|could you\s+)?(?:search|find|look up)\s+(?:google\s+)?drive\s+(?:for\s+)?(.+)$/);
-  if (searchMatch && searchMatch[1]) return { cmd: 'search-drive', query: searchMatch[1].trim() };
+  if (l.length === 3 && l[0] === 'open' && l[1] === 'my' && l[2].replace(/[.,!?]+$/, '') === 'drive') return { cmd: 'open-drive' };
 
-  const openMatch = t.match(/^(?:please\s+|can you\s+|could you\s+)?(?:open|read|show)\s+(?:google\s+)?drive\s+file\s+(.+)$/);
-  if (openMatch && openMatch[1]) return { cmd: 'open-file', target: openMatch[1].trim() };
+  let i = 1;
+  let search = false;
+  if (['search', 'find'].includes(l[0])) search = true;
+  else if (l[0] === 'look' && l[1] === 'up') { search = true; i = 2; } else if (!['open', 'read', 'show'].includes(l[0])) return null;
 
-  return null;
+  if (l[i] === 'google') i++;
+  if (l[i] !== 'drive') return null;
+  i++;
+
+  if (search) {
+    if (l[i] === 'for') i++;
+    const query = w.slice(i).join(' ').trim();
+    return query ? { cmd: 'search-drive', query } : null;
+  }
+  if (l[i] !== 'file') return null;
+  const target = w.slice(i + 1).join(' ').trim();
+  return target ? { cmd: 'open-file', target } : null;
 }
