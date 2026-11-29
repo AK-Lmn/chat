@@ -187,8 +187,8 @@ function Connectors({data, reload}) {
       </Group>
       <Group title="GitHub">
         <Row icon={CodeBracketSquareIcon} label="GitHub"
-          description={data.named ? <>Signed in as <b>@{data.login}</b>. Say <code>open my pull requests</code>, <code>open pr owner/repo#12</code> or <code>show issue 7 in owner/repo</code>. Public repositories only.</> : 'Sign in with GitHub so chat can read your pull requests and issues.'}
-          control={data.named ? null : <SignIn />} />
+          description={data.named ? data.named && !data.github ? <>Signed in as <b>@{data.login}</b>. One more click lets chat read your pull requests and issues.</> : data.named ? <>Connected as <b>@{data.login}</b>. Say <code>open my pull requests</code>, <code>open pr owner/repo#12</code> or <code>show issue 7 in owner/repo</code>. Public repositories only.</> : 'Sign in with GitHub so chat can read your pull requests and issues.'}
+          control={data.named ? (data.github ? null : <Button label="Connect GitHub" variant="primary" href="/auth/start?again=1" />) : <SignIn />} />
       </Group>
       <Group title="Linear">
         <Row icon={LinkIcon} label="Linear"

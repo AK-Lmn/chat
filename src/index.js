@@ -678,6 +678,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     return json(200, {
       login: named ? session.login : '', named: !!named, stored: !!env.KEY_SECRET, limit: REVIEWS_PER_DAY,
       saved: named ? await loadSettings(env, session.login).catch(() => null) : null,
+      github: named ? !!(await loadGithubToken(env, session.login).catch(() => null)) : false,
       linearOauth: linearOauthOn(env),
       linear: named ? !!(await loadLinearKey(env, session.login).catch(() => null)) : false,
       usage: await usageToday(!!named), history: { pictures: session ? await photoHistory(env, session.login) : [] },

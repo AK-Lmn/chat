@@ -105,7 +105,7 @@ describe('GitHub connector', () => {
     expect(guest.text).toContain('Sign in with GitHub');
     const { env } = await envWith();
     const noTok = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(env, fetch));
-    expect(noTok.text).toContain('https://chat.test/auth/start?again=1');
+    expect(noTok.text).toContain('(/auth/start?again=1)');
   });
 
   it('shows a pull request with its checks, for a repo given in the request, even without a token', async () => {

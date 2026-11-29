@@ -124,7 +124,7 @@ const day = (iso) => String(iso || '').slice(0, 10);
 function signInHint(ctx) {
   return ctx.anon || !ctx.login
     ? 'Sign in with GitHub (the button at the top of the page) so chat can read your pull requests.'
-    : `Chat has no GitHub access for @${ctx.login} yet. Allow it once at ${ctx.origin}/auth/start?again=1 and ask again.`;
+    : `Chat has no GitHub access for @${ctx.login} yet. [Connect GitHub](/auth/start?again=1) with one click, then ask again.`;
 }
 
 const gone = (status, what) => (status === 404 ? `${what} was not found. Chat can only read public repositories.` : status === 401 ? 'GitHub no longer accepts the saved sign-in. Allow it again at /auth/start?again=1.' : status === 403 || status === 429 ? 'GitHub is limiting requests right now. Try again in a minute.' : `GitHub could not answer just now (${status || 'no answer'}).`);
