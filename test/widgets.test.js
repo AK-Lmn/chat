@@ -144,3 +144,29 @@ describe('services widget finds the project folder', () => {
     expect(seen[0]).toBe(SERVICES_CMD);
   });
 });
+
+describe('dayout widget (maps.flisk.si)', () => {
+  const API = { near: { name: 'Breda', lat: 51.589, lon: 4.776 }, date: '2026-12-05', weather: { weather: 'rain', rain: 80, tmax: 6 }, km: 25, count: 2, coverage: 'built', map_url: 'https://maps.flisk.si/#map=11/51.589/4.776',
+    places: [{ name: 'Monkey Town', kind: 'Indoor playground', km: 3, facts: ['Indoor', 'All ages'], map_url: 'https://maps.flisk.si/?place=51.6,4.7&name=Monkey%20Town' }, { name: 'Evil', kind: 'x', km: 1, facts: [], map_url: 'javascript:alert(1)' }],
+    left_out: [{ name: 'Buitenbad De Bosselaar', kind: 'Swimming pool', km: 9, facts: [], why: 'Outdoor pool, open May to Aug' }] };
+  test('clean keeps what the model may send, with defaults', () => {
+    const { widget, input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7, 40], km: 7, want: ['swimming', 'golf'] });
+    expect(widget.id).toBe('dayout');
+    expect(input).toEqual({ near: 'Breda', date: '', adults: 2, kids: [3, 7], km: 25, want: ['swimming'] });
+    expect(parseWidget({ kind: 'dayout' }).error).toContain('dayout');
+  });
+  test('calls maps through the binding, draws safe links and tells the model the picks', async () => {
+    let asked = '';
+    const maps = async (u) => ((asked = u), Response.json(API));
+    const { input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7], date: '2026-12-05' });
+    const r = await WIDGETS.dayout.run(input, { fetch: () => { throw new Error('public fetch'); }, maps });
+    expect(asked).toBe('https://maps.flisk.si/api/dayout?near=Breda&adults=2&km=25&limit=8&date=2026-12-05&kids=3%2C7');
+    expect(r.data.places[1].map).toBe('');
+    expect(r.data.left[0].why).toBe('Outdoor pool, open May to Aug');
+    expect(r.summary).toContain('1. Monkey Town (Indoor playground, 3 km): Indoor, All ages');
+  });
+  test('an error from maps reaches the model', async () => {
+    const maps = async () => Response.json({ error: 'No place found for "Xyz".' }, { status: 400 });
+    expect((await WIDGETS.dayout.run({ near: 'Xyz', date: '', adults: 2, kids: [], km: 25, want: [] }, { maps })).error).toBe('maps.flisk.si: No place found for "Xyz".');
+  });
+});

@@ -87,6 +87,12 @@ html[data-scheme=earth] [role=menu],html[data-scheme=earth] [role=listbox]{backg
 .gscore b { font-size: 28px; }
 .gscore span { color: #888; font-size: 12px; }
 .gfix p, .wgrow p { margin: 0 0 6px; }
+.dsky { display: flex; align-items: center; gap: 8px; opacity: .75; font-size: 13px; margin: 4px 0 8px; }
+.wg .dsky svg { width: 30px; height: 30px; flex: none; }
+.dlist { margin: 0 0 8px; padding-left: 20px; }
+.dlist li { margin: 6px 0; }
+.dlist li span { opacity: .7; font-size: 13px; margin-left: 6px; }
+.dlist li em { display: block; font-style: normal; font-size: 12px; opacity: .7; }
 .gpitch { font-style: italic; }
 .gplaces { margin: 0; padding-left: 18px; }
 .gplaces span { display: block; color: #888; font-size: 12px; }
