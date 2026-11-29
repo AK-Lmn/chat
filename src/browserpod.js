@@ -5,8 +5,9 @@ import { cleanMode, searchWeb } from './search.js';
 import { MAX_TASK, cleanFiles, runTask } from './loop.js';
 
 export const POD_ID = 'browser';
-// How long one call may take: the page gives a command 60 seconds, and the first call also loads about 13 MB.
-export const CALL_MS = 120_000;
+// How long one call may take: the page gives a command 60 seconds, the first call also loads the Linux (about 13 to
+// 16 MB), and the first python command on the unkernel engine also installs Python (about 10 MB, a few seconds).
+export const CALL_MS = 180_000;
 
 // What the model must know about this computer, added to its instructions.
 export const BROWSER_NOTE = `
@@ -16,6 +17,21 @@ It has NO internet, NO python3, NO node, NO flisk, NO git, and nothing can be in
 So here: never use curl or wget, and never use the "system", "video" or share steps. For a website, send one "site" action (it needs no computer); only when no layout fits, "write" one complete index.html (inline CSS and JS) and "publish" it.
 To show an API or a small backend (not a plain page): "write" ONE Cloudflare Worker as a single ES module (no imports from packages; a global fetch handler written as export default { async fetch(request, env) { ... } }, answering an unknown path with status 404 and a list of the real paths; env.KV, env.BUCKET and env.DB are not available unless it says so below) to worker.js, then send {"worker": "worker.js"}. It runs in the user's own tab and they send requests to it from the chat. Keep data in a variable inside the module, never in files. Durable Objects, Queues and AI do not exist there.
 For the internet (news, a web page, a feed, prices, a lookup) use the "web" widget: it reads any public address for you. If the task truly needs Python, Node, an installed package or a running app, do not try: reply with "say" and tell the user this needs a cloud computer, which they connect once: sign in with GitHub, then open Computers in the menu.`;
+
+// The unkernel engine (linux2wasm picks it where the browser can): a real Linux kernel with Alpine, and Python 3.
+export const PYTHON_NOTE = `
+
+IMPORTANT, about this computer: it is a real Linux (Alpine) inside the user's own browser tab, running as root in /root.
+It HAS python3 (Python 3.14, standard library only: math, random, statistics, json, csv, sqlite3, datetime, itertools...); the first command that uses python takes a few seconds longer while it installs. For a calculation, simulation or data task, "write" a .py file and "run" it with python3; keep each run under a minute.
+It has NO internet, NO node, NO flisk, NO git, and no pip packages (no numpy, pandas or requests): pip, apk and apt cannot download anything.
+So here: never use curl or wget, and never use the "system", "video" or share steps. For a website, send one "site" action (it needs no computer); only when no layout fits, "write" one complete index.html (inline CSS and JS) and "publish" it.
+To show an API or a small backend (not a plain page): "write" ONE Cloudflare Worker as a single ES module (no imports from packages; a global fetch handler written as export default { async fetch(request, env) { ... } }, answering an unknown path with status 404 and a list of the real paths; env.KV, env.BUCKET and env.DB are not available unless it says so below) to worker.js, then send {"worker": "worker.js"}. It runs in the user's own tab and they send requests to it from the chat. Keep data in a variable inside the module, never in files. Durable Objects, Queues and AI do not exist there.
+For the internet (news, a web page, a feed, prices, a lookup) use the "web" widget: it reads any public address for you. If the task truly needs a pip package, Node, or a running app, do not try: reply with "say" and tell the user this needs a cloud computer, which they connect once: sign in with GitHub, then open Computers in the menu.`;
+
+
+
+// The note for the computer the page started: pod is what the page says it got ({ engine, python }).
+export const noteFor = (pod) => (pod && typeof pod === 'object' && pod.python === true ? PYTHON_NOTE : BROWSER_NOTE);
 
 // send(event) goes to the page. Returns the computer for runTask plus reply(message) and close() for the socket.
 export function browserComputer(send, { callMs = CALL_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
@@ -61,7 +77,7 @@ export function browserComputer(send, { callMs = CALL_MS, wait = (ms) => new Pro
   };
 }
 
-// One task over one socket. The first message is the task ({ task, history, files, ai }); after that the page only sends
+// One task over one socket. The first message is the task ({ task, history, files, ai, pod: { engine, python } }); after that the page only sends
 // pod_reply messages. gate(body) -> { refuse: { status, ... } } or { model, maxSteps, modelName, vision }.
 // socket: { send(text), close(), addEventListener('message' | 'close' | 'error', fn) }.
 export function runOverSocket(socket, { gate, origin, publish, photo, saveImage = null, saveVideo, fetchImpl = fetch, callMs, wait, run = runTask, lookupFacts = null }) {
@@ -110,7 +126,7 @@ export function runOverSocket(socket, { gate, origin, publish, photo, saveImage 
       }
       // A closed tab cannot run anything: stop asking the model too.
       const model = async (messages) => (pod.closed ? { error: 'the browser tab closed', kind: 'other' } : ok.model(messages));
-      const r = await run({ mode: cleanMode(msg.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), lookupFacts, task, history: msg.history, origin, model, maxSteps: ok.maxSteps, computer: pod.computer, fetchImpl, files: cleanFiles(msg.files), vision: ok.vision, modelName: ok.modelName, note: BROWSER_NOTE, publish, photo, saveImage, saveVideo, emit: send, ...(wait ? { wait } : {}) });
+      const r = await run({ mode: cleanMode(msg.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), lookupFacts, task, history: msg.history, origin, model, maxSteps: ok.maxSteps, computer: pod.computer, fetchImpl, files: cleanFiles(msg.files), vision: ok.vision, modelName: ok.modelName, note: noteFor(msg.pod), publish, photo, saveImage, saveVideo, emit: send, ...(wait ? { wait } : {}) });
       send({ type: 'done', ms: r.ms, error: r.error });
     } catch (e) {
       send({ type: 'error', error: String(e?.message || e).slice(0, 200) });
