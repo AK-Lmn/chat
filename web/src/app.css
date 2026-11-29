@@ -53,7 +53,9 @@ html[data-scheme=earth] [role=menu],html[data-scheme=earth] [role=listbox]{backg
 [role=dialog] .astryx-field,[role=dialog] input{min-width:0}
 
 /* Cards a turn shows beside its text (web/src/Cards.jsx), ported from /classic. */
-.wg, .wcard { border: 1px solid var(--color-border, #8883); border-radius: 12px; padding: 12px 14px; max-width: 640px; font-size: 14px; }
+.wg, .wcard { border: 1px solid var(--color-border, #8883); border-radius: 12px; padding: 12px 14px; max-width: 640px; font-size: 14px; background: var(--color-background-surface, #fff); }
+/* Cards sit on a solid surface: on Earth the globe behind made text over its bright side unreadable. */
+html[data-scheme=earth] .wg, html[data-scheme=earth] .wcard { background: rgba(14, 14, 16, .94); text-shadow: none; }
 .wg svg { width: 100%; height: auto; display: block; }
 .wtitle { font-weight: 600; margin-bottom: 8px; }
 .wsrc, .gdim { color: #888; font-size: 12px; margin-top: 6px; }
