@@ -94,7 +94,7 @@ describe('a task that shares its app keeps the computer', () => {
   test('the model is told the shared link, so it says it instead of making a copy', async () => {
     const seen = [];
     await runTask({ task: 'build crm via flisk', model: script(['{"run":"(nohup flisk up > /tmp/up.log 2>&1 &)"}', '{"share": 3000}', '{"say":"ok"}'], seen), computer: computer(), fetchImpl: site(), publish: async () => ({}), emit: () => {} });
-    expect(seen.at(-1)).toStartWith(`Shared. The running app's public link is ${URL1}.`);
+    expect(seen.at(-1)).toStartWith(`<tool_output>\nShared. The running app's public link is ${URL1}.`);
     expect(seen.at(-1)).not.toContain('undefined');
   });
 
