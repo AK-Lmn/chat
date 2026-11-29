@@ -137,7 +137,7 @@ test('voice talk in one request: hears Ukrainian, tells the model the language, 
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ heard: 'Яка столиця Франції?', lang: 'uk', text: 'Столиця Франції — Париж.' });
   expect(sent[0].messages[0].content).toContain('Reply only in Ukrainian');
-  expect(sent[0].messages.at(-1)).toEqual({ role: 'user', content: 'Яка столиця Франції?' });
+  expect(sent[0].messages.at(-1)).toEqual({ role: 'user', content: '<task>\nЯка столиця Франції?\n</task>' });
 });
 
 test('voice talk with nothing heard answers empty without calling the model', async () => {

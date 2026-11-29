@@ -3,6 +3,7 @@
 // Auth: Amazon cannot add headers, so the endpoint URL carries a secret (?key=ALEXA_KEY); the skill id (required) and the
 // request age are checked too. Own-account (development) skills need no Amazon review.
 import { talkMessages, talkReply } from './voice.js';
+import { fence } from './safety.js';
 
 export const ALEXA_PER_DAY = 300;
 const MAX_AGE_MS = 150_000;
@@ -74,7 +75,7 @@ export async function alexaHandle(request, env, { ask, overLimit, now = Date.now
   if (it.kind === 'help') return say('Say ask, then your question. For example: ask what is the weather in London.');
 
   const old = Array.isArray(body?.session?.attributes?.history) ? body.session.attributes.history : [];
-  const history = [...old.slice(-8), { role: 'user', content: it.query }];
+  const history = [...old.slice(-8), { role: 'user', content: fence(it.query, 'task') }];
   if (await overLimit()) return say("That's today's limit for the home speaker. Try again tomorrow.", { end: true });
   const r = await ask(talkMessages(history, 'en'), it.query);
   if (r.error) return say('Sorry, I could not think of an answer just now. Try again.', { history: old });
