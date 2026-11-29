@@ -75,7 +75,7 @@ describe('web search and maps (MCP over HTTP)', () => {
     expect(r.text).toContain('- Continue onto Road 1 (100 m)');
     expect(r.text).toContain('- Continue onto Road 29 (100 m)');
     expect(r.text).not.toContain('Road 15 ');
-    expect(r.text).toContain('29 steps in all');
+    expect(r.text).toContain('\n\n_29 steps in all');
     expect(r.text).toContain('[Open on the map](https://maps.flisk.si/?place=1,2&name=Bled)');
   });
 

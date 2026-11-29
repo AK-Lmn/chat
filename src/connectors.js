@@ -98,7 +98,7 @@ async function runMaps(req, { env, fetchImpl }) {
     let steps = all.filter((l, i) => i === 0 || i === all.length - 1 || meters(l) >= 1000 || (all.length <= 12 && !/^Leave the roundabout/.test(l)));
     if (steps.length > 12) steps = [...steps.slice(0, 8), '…', ...steps.slice(-3)];
     const shown = steps.length < all.length ? [...steps, `_${all.length} steps in all; the map has every one._`] : steps;
-    return ok([`**${esc(clip(lines[0], 200))}**`, '', ...shown.map((l) => (l === '…' || l.startsWith('_') ? l : `- ${esc(clip(l, 200))}`)), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
+    return ok([`**${esc(clip(lines[0], 200))}**`, '', ...shown.map((l) => (l === '…' ? l : l.startsWith('_') ? `\n${l}` : `- ${esc(clip(l, 200))}`)), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
   }
   if (req.cmd === 'find-place') {
     const q = clip(req.query, 200);
