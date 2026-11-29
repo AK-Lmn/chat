@@ -20,7 +20,7 @@ test('the mention is removed and the weather note goes to the model', async () =
   const res = await answer(req({ question: '@askflisk weather in london ', asker: '123' }), { X_BOT_KEY: KEY }, d);
   expect(res.status).toBe(200);
   expect((await res.json()).text).toBe('London: rain, 9°C.');
-  expect(seen[1].content).toBe('weather in london');
+  expect(seen[1].content).toBe('<question>\nweather in london\n</question>');
   expect(seen[0].content).toContain('London: rain, 9°C');
 });
 
@@ -54,7 +54,7 @@ test('the post being replied to goes into the search and the prompt', async () =
   await answer(req({ question: '@askflisk is neon good model?', context: '@rayan Google just shipped Gemini 4 Neon today' }), { X_BOT_KEY: KEY }, d);
   expect(query).toContain('is neon good model?');
   expect(query).toContain('Gemini 4 Neon');
-  expect(seen[0].content).toContain('The post being replied to: "Google just shipped Gemini 4 Neon today"');
+  expect(seen[0].content).toContain('The post being replied to: <post>\nGoogle just shipped Gemini 4 Neon today\n</post>');
   expect(seen[0].content).toContain('Today is 20');
   expect(seen[0].content).toContain('not sure');
 });
