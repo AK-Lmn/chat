@@ -1,7 +1,16 @@
 import { keepComposerFocused } from './autofocus.js';
 import {useState, useEffect, useRef, useCallback} from 'react';
-import {AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
+import {focusComposer, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
 import {Tip, ExplainContext} from './Tip.jsx';
+import {ChatRow, useCompact} from './ChatRow.jsx';
+import {AnswerActions} from './AnswerActions.jsx';
+import {KEYS} from './keymap.js';
+import {useHotkeys} from '@astryxdesign/core/hooks';
+import {Kbd} from '@astryxdesign/core/Kbd';
+import {createStaticSource} from '@astryxdesign/core/Typeahead';
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {chatLabel, groupChats, quoteText, withSaved, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
+import {useToast} from '@astryxdesign/core/Toast';
 import {Brand} from './Brand.jsx';
 import {Oracle} from './Oracle.jsx';
 import {Demo} from './MenuDemos.jsx';
@@ -46,10 +55,15 @@ import {
   ChatMessageList, ChatToolCalls,
 } from '@astryxdesign/core/Chat';
 import {
-  PlusIcon, MicrophoneIcon, ArrowDownTrayIcon, GlobeAltIcon, ChatBubbleLeftIcon, ComputerDesktopIcon, ArrowTopRightOnSquareIcon, PaperClipIcon, FilmIcon, PhotoIcon,
+  PlusIcon, PencilSquareIcon, MicrophoneIcon, ArrowDownTrayIcon, GlobeAltIcon, ChatBubbleLeftIcon, ComputerDesktopIcon, ArrowTopRightOnSquareIcon, PaperClipIcon, FilmIcon, PhotoIcon,
   CloudIcon, ChartBarIcon, ServerStackIcon, SpeakerWaveIcon, Cog6ToothIcon, MagnifyingGlassIcon, SunIcon, KeyIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
 
+// Typing / in the box lists the three ways to answer; picking one writes /fast, /ask or /long, which readSlash already understands.
+const SLASH = [{character: '/', menuLabel: 'Answer modes', emptySearchText: 'No such command', searchSource: createStaticSource([
+  {id: 'fast', label: 'fast', description: 'Quick answer'}, {id: 'ask', label: 'ask', description: 'Ask me first'}, {id: 'long', label: 'long', description: 'Take your time'}], {keywords: (i) => [i.description]}),
+  renderItem: (i) => <HStack gap={2}><Text weight="semibold">{'/' + i.label}</Text><Text color="secondary">{i.description}</Text></HStack>,
+  onSelect: (i) => '/' + i.label + ' '}];
 // The sites that frame /embed (see embedCsp in src/app-page.js) and may send it context or a question.
 const EMBED_PARENTS = ['https://grow.flisk.si', 'https://founder.flisk.si'];
 
@@ -58,6 +72,9 @@ const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['s
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
 const ICON = {Globe: GlobeAltIcon, Cloud: CloudIcon, Chart: ChartBarIcon, Film: FilmIcon, Server: ServerStackIcon};
 const WOLF = {id: 'flisk-wolf-chat', name: 'Flisk Wolf', provider: 'flisk', providerName: 'Flisk', description: '', free: true, key: '', model: 'flisk-wolf-chat'};
+
+// A shortcut in a menu row: its keycaps, then the small live scene when the row has one.
+const kd = (k, demo) => <span style={{display: 'inline-flex', gap: 8, alignItems: 'center'}}><Kbd keys={k} />{demo}</span>;
 
 // The visible user name: a guest or visitor without a login is called Guest, never an anon- id (#363).
 export const userLabel = (boot = BOOT) => (!boot.login || boot.anon ? 'Guest' : '@' + boot.login);
@@ -91,7 +108,7 @@ async function savePicture(src) {
 
 const copy = (u) => navigator.clipboard && navigator.clipboard.writeText(u).catch(() => {});
 
-function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat}) {
+function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote}) {
   const text = shownText(t);
   const links = t.link ? [t.link] : [];
   const pics = pictures(text);
@@ -101,7 +118,7 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat}) {
         <ChatToolCalls defaultIsExpanded calls={t.steps.map((s) => ({name: s.name, target: s.target, status: s.status, duration: s.duration, node: s.node, errorMessage: s.errorMessage}))} />
       )}
       {t.outs.length > 0 && <pre style={{margin: 0, padding: 12, borderRadius: 12, background: 'var(--color-background-secondary, #8881)', overflow: 'auto', maxHeight: 220, fontSize: 12}}>{t.outs.map((o) => o.text).join('\n')}</pre>}
-      {text && <ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble>}
+      {text && <AnswerActions text={text} onAgain={onAgain} onQuote={onQuote}><ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble></AnswerActions>}
       {t.historyResults && t.historyResults.length > 0 && onOpenChat && (
         <HStack gap={2} wrap="wrap">
           {t.historyResults.slice(0, 6).map((r) => (
@@ -228,9 +245,9 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
     <HStack gap={1}>
       {BOOT.login ? <Tip text="Free tasks run on Flisk Wolf. The count resets every day."><span><Badge label={userLabel()} /></span></Tip> : <Button label="Start free with GitHub" size="sm" variant="primary" href={HERO_SIGNIN} />}
       {BOOT.anon && <Tip text="No card. Sign in with GitHub to keep your chats and get more free tasks."><Button label="Start free with GitHub" size="sm" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /></Tip>}
-      <Tip passThrough text="Explain mode: tap anything to read what it does, without running it. Needed on phones, which have no hover."><Button label={explain ? 'Leave explain mode' : 'Explain'} variant={explain ? 'primary' : 'ghost'} size="sm" icon={<Icon icon={QuestionMarkCircleIcon} size="sm" />} onClick={onExplain} /></Tip>
-      <Tip title="Look of the page" text="Look: tap to switch between Earth, light, dark and the same as your phone."><Button label={'Look of the page: ' + scheme} variant="ghost" size="sm" isIconOnly icon={<Icon icon={SunIcon} size="sm" />} onClick={onLook} /></Tip>
-      <Tip title="Settings and usage" scene="model" text="See how many free tasks you have left today, and choose the AI or add your own keys."><Button label="Settings and usage" variant="ghost" size="sm" isIconOnly icon={<Icon icon={Cog6ToothIcon} size="sm" />} onClick={onSettings} /></Tip>
+      <Tip passThrough keys={KEYS.explain} text="Explain mode: tap anything to read what it does, without running it. Needed on phones, which have no hover."><Button label={explain ? 'Leave explain mode' : 'Explain'} variant={explain ? 'primary' : 'ghost'} size="sm" icon={<Icon icon={QuestionMarkCircleIcon} size="sm" />} onClick={onExplain} /></Tip>
+      <Tip title="Look of the page" keys={KEYS.look} text="Look: tap to switch between Earth, light, dark and the same as your phone."><Button label={'Look of the page: ' + scheme} variant="ghost" size="sm" isIconOnly icon={<Icon icon={SunIcon} size="sm" />} onClick={onLook} /></Tip>
+      <Tip title="Settings and usage" scene="model" keys={KEYS.settings} text="See how many free tasks you have left today, and choose the AI or add your own keys."><Button label="Settings and usage" variant="ghost" size="sm" isIconOnly icon={<Icon icon={Cog6ToothIcon} size="sm" />} onClick={onSettings} /></Tip>
     </HStack>
   );
 }
@@ -351,10 +368,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     return () => window.removeEventListener('beforeunload', stay);
   }, [busy]);
 
+  const toast = useToast();
   const persist = useCallback((id, tr) => {
     if (!hist.current.length) return;
-    const all = loadChats().filter((c) => c.id !== id);
-    all.unshift({id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
+    const all = withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
     saveChats(all); setChats(all.slice(0, 30));
   }, []);
 
@@ -664,15 +681,32 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [navOpen, setNavOpen] = useState(false); // the phone chat drawer
   const newChat = () => { setNavOpen(false); readerRef.current?.stop(); ctl.current && ctl.current.abort(); hist.current = []; memo.current = {text: '', n: 0, busy: false}; setTurns([]); longCtl.current.forEach((c) => c.abort()); longCtl.current = []; setChatId('c' + Date.now()); setLimit(null); setBusy(false); setPanel(''); };
   // Delete one past chat from this browser (#355). Deleting the open chat starts a new one.
+  // No confirm box: the chat goes at once and a toast offers Undo for a few seconds.
   const dropChat = (c) => {
-    if (!confirm('Delete the chat "' + (c.title || 'Untitled') + '"? This cannot be undone.')) return;
+    const before = loadChats();
+    const at = before.findIndex((x) => x.id === c.id);
     setChats(deleteChat(c.id));
     if (c.id === chatId) newChat();
-    setNotice('Chat deleted.');
+    toast({body: 'Deleted "' + chatLabel(c) + '"', autoHideDuration: 8000, uniqueID: 'del-' + c.id,
+      endContent: <Button label="Undo" size="sm" variant="ghost" onClick={() => { const back = restoreChat(loadChats(), before[at] || c, at); saveChats(back); setChats(back.slice(0, 30)); }} />});
   };
+  const storeEdit = (fn) => { const next = fn(loadChats()); saveChats(next); setChats(next.slice(0, 30)); };
+  const renameOne = (c, name) => storeEdit((l) => renameChat(l, c.id, name));
+  const pinOne = (c) => storeEdit((l) => togglePin(l, c.id));
+  const dupOne = (c) => { storeEdit((l) => duplicateChat(l, c.id)); toast({body: 'Duplicated "' + chatLabel(c) + '"'}); };
+  const chatUrl = (c) => location.origin + location.pathname + '#chat=' + encodeURIComponent(c.id);
+  const linkOne = (c) => { void copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
+  const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
   const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; setChatId(c.id);
     const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
     setTurns(out); };
+  // A link made by "Copy link" or "Open in new tab" on a chat row: #chat=<id> opens that chat if it is in this browser.
+  useEffect(() => {
+    const m = /^#chat=(.+)$/.exec(location.hash);
+    if (!m) return;
+    const c = loadChats().find((x) => x.id === decodeURIComponent(m[1]));
+    if (c) openChat(c);
+  }, []);
 
   // Back from OpenRouter login: the key is saved, so run the task the visitor had typed.
   useEffect(() => {
@@ -705,12 +739,50 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const used = connected.length ? connected.join(', ') : '';
   const pcLabel = picked.length ? picked.map((p) => (BOOT.providerNames || {})[p] || p).join(' + ') : 'Fleet auto';
   const shown = chats.filter((c) => !filter || matchesChat(c, filter));
+  const compact = useCompact();
+  const groups = groupChats(shown);
+  const flat = groups.flatMap((g) => g.chats);
+
+  // Search is an inline box, not a browser prompt: it opens with the button or the key and closes with Esc.
+  const [searching, setSearching] = useState(false);
+  const searchOpen = searching || !!filter;
+  useEffect(() => { if (searching) setTimeout(() => { const el = document.querySelector('.chat-search input'); if (el) el.focus(); }, 0); }, [searching]);
+  const toggleSearch = () => { if (searchOpen) { setSearching(false); setFilter(''); } else setSearching(true); };
+  const curChat = chats.find((c) => c.id === chatId);
+  const goChat = (d) => {
+    if (!flat.length) return;
+    const at = flat.findIndex((c) => c.id === chatId);
+    openChat(flat[Math.max(0, Math.min(flat.length - 1, (at < 0 ? (d > 0 ? -1 : flat.length) : at) + d))]);
+  };
+  const lastText = () => { const x = turns[turns.length - 1]; return x && x.t ? shownText(x.t) : ''; };
+  // One place for every shortcut (keymap.js). ⌘ or Ctrl chords also work while typing in the box; plain Alt+arrows and
+  // the delete chord do not, so they never eat text editing.
+  useHotkeys([
+    {keys: KEYS.newChat, allowInInputs: true, onPress: newChat},
+    {keys: KEYS.search, allowInInputs: true, onPress: toggleSearch},
+    {keys: KEYS.prevChat, onPress: () => goChat(-1)},
+    {keys: KEYS.nextChat, onPress: () => goChat(1)},
+    {keys: KEYS.pin, allowInInputs: true, isDisabled: !curChat, onPress: () => curChat && pinOne(curChat)},
+    {keys: KEYS.del, isDisabled: !curChat, onPress: () => curChat && dropChat(curChat)},
+    {keys: KEYS.copyLast, allowInInputs: true, onPress: () => { const t = lastText(); if (t && navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast({body: 'Copied the last answer', autoHideDuration: 2000, uniqueID: 'copied'}), () => {}); }},
+    {keys: KEYS.attach, allowInInputs: true, onPress: () => fileIn.current && fileIn.current.click()},
+    {keys: KEYS.dictate, allowInInputs: true, onPress: dictate},
+    {keys: KEYS.talk, allowInInputs: true, onPress: () => setTalk(true)},
+    {keys: KEYS.model, allowInInputs: true, onPress: () => setMdlOpen(true)},
+    {keys: KEYS.computers, allowInInputs: true, onPress: () => setPcOpen(true)},
+    {keys: KEYS.plugins, allowInInputs: true, onPress: () => setPlugOpen(true)},
+    {keys: KEYS.settings, allowInInputs: true, onPress: () => openSettings('usage')},
+    {keys: KEYS.explain, allowInInputs: true, onPress: () => { setExplain((e) => !e); setCaption(''); }},
+    {keys: KEYS.look, allowInInputs: true, onPress: () => setScheme(nextLook(scheme))},
+    {keys: KEYS.stop, allowInInputs: true, isDisabled: !busy, onPress: () => ctl.current && ctl.current.abort()},
+  ]);
 
   const side = (
         <SideNav collapsible
           header={<HStack gap={2} align="center"><Brand name="wolf" size={28} /><Text type="emphasized">Flisk Chat</Text></HStack>}
-          topContent={<VStack gap={2}><Tip title="New chat" scene="model" text="Start a fresh chat. Your old chats stay in the list."><Button label="New chat" variant="secondary" icon={<Icon icon={PlusIcon} size="sm" />} isFullWidth onClick={newChat} /></Tip>
-            <Tip text="Find an older chat by a word you remember."><Button label={filter ? 'Clear search' : 'Search your chats'} variant="ghost" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} isFullWidth onClick={() => setFilter(filter ? '' : (prompt('Search your chats for:') || ''))} /></Tip></VStack>}
+          topContent={<VStack gap={2}><Tip title="New chat" scene="model" keys={KEYS.newChat} text="Start a fresh chat. Your old chats stay in the list."><Button label="New chat" variant="secondary" icon={<Icon icon={PlusIcon} size="sm" />} isFullWidth endContent={compact ? undefined : <Kbd keys={KEYS.newChat} />} onClick={newChat} /></Tip>
+            <Tip text="Find an older chat by a word you remember." keys={KEYS.search}><Button label={searchOpen ? 'Close search' : 'Search your chats'} variant="ghost" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} isFullWidth endContent={searchOpen || compact ? undefined : <Kbd keys={KEYS.search} />} onClick={toggleSearch} /></Tip>
+            {searchOpen && <div className="chat-search" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); toggleSearch(); } }}><TextInput label="Search your chats" isLabelHidden size="sm" autoFocus value={filter} onChange={setFilter} placeholder="Type a word. Esc closes." /></div>}</VStack>}
           footer={
             <HStack gap={2} align="center" justify="space-between" style={{width: '100%'}}>
               <HStack gap={2} align="center">
@@ -720,11 +792,14 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
               {(!BOOT.login || BOOT.anon) && <Button label="Sign in with GitHub" variant="ghost" size="sm" href="/auth/start" />}
             </HStack>
           }>
-          <SideNavSection title="Your chats">
-            {shown.map((c) => <SideNavItem key={c.id} label={c.title || 'Untitled'} icon={ChatBubbleLeftIcon} isSelected={c.id === chatId} onClick={() => openChat(c)}
-              actions={<Button label={'Delete chat: ' + (c.title || 'Untitled')} variant="ghost" isIconOnly icon={<Icon icon={TrashIcon} size="sm" />} onClick={() => dropChat(c)} />} />)}
+          {groups.map((g) => (
+            <SideNavSection key={g.id} title={g.title}>
+              {g.chats.map((c) => <ChatRow key={c.id} chat={c} selected={c.id === chatId} onOpen={openChat} onRename={renameOne} onPin={pinOne} onDuplicate={dupOne} onDelete={dropChat} onCopyLink={linkOne} onNewTab={tabOne} />)}
+            </SideNavSection>
+          ))}
+          <SideNavSection title={shown.length ? undefined : 'Your chats'}>
             {!!BOOT.login && !BOOT.anon && <SideNavItem label="Reviews of your pull requests" href="/reviews" onClick={(e) => { e?.preventDefault?.(); openSettings('github'); }} />}
-            {!shown.length && <Text type="supporting" color="secondary" style={{padding: 8}}>Nothing here yet. Your chats stay in this browser.</Text>}
+            {!shown.length && <Text type="supporting" color="secondary" style={{padding: 8}}>{filter ? 'No chat has that word.' : 'Nothing here yet. Your chats stay in this browser.'}</Text>}
           </SideNavSection>
         </SideNav>
   );
@@ -766,7 +841,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           ]} /></ChatComposerDrawer>
               : held ? <ChatComposerDrawer label="Shortcuts"><ShortcutHints /></ChatComposerDrawer> : undefined} value={value} onChange={setValue} onSubmit={submit} onStop={() => ctl.current && ctl.current.abort()} isStopShown={busy} isDisabled={false}
             placeholder={PLACEHOLDER[answer] || 'Ask or build…'} {...(BOOT.embed && hints.length ? {placeholder: hints[hintAt % hints.length]} : {})}
-            input={<ChatComposerInput handleRef={composerInput} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
+            input={<ChatComposerInput handleRef={composerInput} triggers={SLASH} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
               if (touch && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); }
             }} />}
             headerActions={
@@ -779,12 +854,12 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   {kind: 'model', label: 'Choose AI model', text: 'Flisk Wolf is free, or use your own key.'}]}><span><DropdownMenu
                   button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
                   items={[
-                    {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: <Demo kind="dictate" />, onClick: dictate},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 52 plugins, 35 ready', icon: PhotoIcon, onClick: () => setPlugOpen(true)},
-                    {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: <Demo kind="talk" />, onClick: () => setTalk(true)},
-                    {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: <Demo kind="attach" />, onClick: () => fileIn.current && fileIn.current.click()},
-                    {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: <Demo kind="computers" />, onClick: () => setPcOpen(true)},
-                    {label: 'Choose AI model', description: 'Flisk Wolf is free; or use your own Claude, OpenAI or OpenRouter key', icon: KeyIcon, endContent: <Demo kind="model" />, onClick: () => setMdlOpen(true)},
+                    {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: kd(KEYS.dictate, <Demo kind="dictate" />), onClick: dictate},
+                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 52 plugins, 35 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => setPlugOpen(true)},
+                    {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: kd(KEYS.talk, <Demo kind="talk" />), onClick: () => setTalk(true)},
+                    {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
+                    {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: kd(KEYS.computers, <Demo kind="computers" />), onClick: () => setPcOpen(true)},
+                    {label: 'Choose AI model', description: 'Flisk Wolf is free; or use your own Claude, OpenAI or OpenRouter key', icon: KeyIcon, endContent: kd(KEYS.model, <Demo kind="model" />), onClick: () => setMdlOpen(true)},
                   ]} /></span></Tip>
                 {files.map((f, i) => <Tip key={f.name + i} title="Attached file" scene="attach" text={'Sent with your message: ' + f.name + '.'} more="Tap it to take it off again."><span><Badge label={f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))} /></span></Tip>)}
                 {dictating && <Tip title="Listening" scene="dictate" text="Stops listening and writes what you said into the box."><span><Button label="Stop and write what I said" variant="primary" size="sm" icon={<Icon icon={MicrophoneIcon} size="sm" />} onClick={dictate} /></span></Tip>}
@@ -793,7 +868,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
             footerActions={
               <HStack gap={1} align="center" wrap="wrap">
                 <AnswerBar value={answer} onChange={setAnswer} />
-                {brandOf(sel.provider) !== 'wolf' && <Tip brand={brandOf(sel.provider)} title="Which AI answers" scene="model" text="Which AI answers. Flisk Wolf is free; your own key is sent per request and never stored." more="Tap to switch, paste your key, or pick a model. Claude and OpenAI use your own key, so you pay them directly."><span><Button label={sel.name} variant="ghost" size="sm" icon={<Brand name={brandOf(sel.provider)} />} onClick={() => setMdlOpen(true)} /></span></Tip>}
+                {brandOf(sel.provider) !== 'wolf' && <Tip brand={brandOf(sel.provider)} keys={KEYS.model} title="Which AI answers" scene="model" text="Which AI answers. Flisk Wolf is free; your own key is sent per request and never stored." more="Tap to switch, paste your key, or pick a model. Claude and OpenAI use your own key, so you pay them directly."><span><Button label={sel.name} variant="ghost" size="sm" icon={<Brand name={brandOf(sel.provider)} />} onClick={() => setMdlOpen(true)} /></span></Tip>}
                 {picked.length > 0 && <Tip brand="fleet" title="Where your app runs" scene="computers" text="Where your app runs. Fleet picks the cheapest of your connected computers." more="Tap to connect Daytona, Upstash, E2B or Isorun with a key."><span><Button label={pcLabel} variant="ghost" size="sm" icon={<Brand name={picked[0] || 'fleet'} />} onClick={() => setPcOpen(true)} /></span></Tip>}
               </HStack>
             }
@@ -817,10 +892,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           )}
           {turns.map((x, i) => (
             <div key={i}>
-              <ChatMessage sender="user"><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></ChatMessage>
+              <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
               <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
                 {busy && i === turns.length - 1 && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
-                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />
+                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />
                 {x.long && <LongPill long={x.long} onSwitch={() => switchLong(i)} isLast={i === turns.length - 1} />}
               </ChatMessage>
             </div>

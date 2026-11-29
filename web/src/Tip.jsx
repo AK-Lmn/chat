@@ -1,6 +1,7 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
+import {Kbd} from '@astryxdesign/core/Kbd';
 import {Brand, BRAND_NAME} from './Brand.jsx';
 import {Demo} from './MenuDemos.jsx';
 
@@ -12,8 +13,9 @@ const HOLD_MS = 600;
 // Hover = small tooltip. Press and hold (finger or mouse) = a peek card that grows from the control, like iPhone's touch-and-hold
 // preview. In Explain mode a plain press opens the same card, so every explained control looks the same however you reach it.
 // `scene` names a live animated scene (see MenuDemos) shown inside the card; `scenes` lists several, one row each.
+// `keys` (e.g. 'mod+shift+o', see keymap.js) adds the shortcut to the tooltip as keycaps.
 // `passThrough` keeps the control working in Explain mode (the button that leaves it).
-export function Tip({text, title, brand, more, scene, scenes, passThrough, placement = 'above', children}) {
+export function Tip({text, title, brand, more, scene, scenes, passThrough, keys, placement = 'above', children}) {
   const {on, show} = useContext(ExplainContext);
   const [peek, setPeek] = useState(null);
   const timer = useRef(0), start = useRef(null), held = useRef(false), el = useRef(null);
@@ -45,7 +47,7 @@ export function Tip({text, title, brand, more, scene, scenes, passThrough, place
   };
   return (
     <>
-      <Tooltip content={text} placement={placement}>
+      <Tooltip content={keys ? <span style={{display: 'inline-flex', gap: 8, alignItems: 'center'}}>{text}<Kbd keys={keys} /></span> : text} placement={placement}>
         <span ref={el} onPointerDown={down} onPointerMove={move} onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
           onContextMenu={(e) => e.preventDefault()}
           onClickCapture={(e) => {if (held.current) {e.preventDefault(); e.stopPropagation(); held.current = false;}}}

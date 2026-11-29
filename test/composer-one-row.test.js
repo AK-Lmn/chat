@@ -32,7 +32,7 @@ test('a press in Explain mode opens the animated modal, and so does press-and-ho
 });
 
 test('the Explain button itself still works while Explain mode is on', () => {
-  expect(app).toContain('<Tip passThrough text="Explain mode');
+  expect(app).toContain('<Tip passThrough keys={KEYS.explain} text="Explain mode');
 });
 
 test('what / serves includes the modal', () => {

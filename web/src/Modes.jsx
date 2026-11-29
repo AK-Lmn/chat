@@ -68,7 +68,7 @@ export function AnswerBar({value, onChange}) {
   return (
     <HStack gap={3} vAlign="center" wrap="wrap">
       <SegmentedControl size="sm" value={value} onChange={(v) => onChange(v)} aria-label="How to answer">
-        {ANSWER_MODES.map((m) => <SegmentedControlItem key={m.id} value={m.id} label={narrow ? SHORT[m.id] : m.name} aria-label={m.name} icon={<Icon icon={m.icon} size="sm" />} />)}
+        {ANSWER_MODES.map((m) => <SegmentedControlItem key={m.id} value={m.id} label={narrow ? SHORT[m.id] : m.name} isLabelHidden={narrow && value !== m.id} aria-label={m.name} icon={<Icon icon={m.icon} size="sm" />} />)}
       </SegmentedControl>
     </HStack>
   );
@@ -81,6 +81,11 @@ export function ShortcutHints() {
       <Text type="caption" color="secondary">Shortcuts</Text>
       {ANSWER_MODES.map((m, i) => <span key={m.id} className="cmd-hint"><Kbd keys={'mod+' + (i + 1)} /><Text type="caption">{m.name}</Text></span>)}
       <span className="cmd-hint"><Kbd keys="mod+k" /><Text type="caption">Commands</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+shift+o" /><Text type="caption">New chat</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+shift+f" /><Text type="caption">Search chats</Text></span>
+      <span className="cmd-hint"><Kbd keys="alt+up" /><Kbd keys="alt+down" /><Text type="caption">Previous / next chat</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+u" /><Text type="caption">Attach</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+shift+c" /><Text type="caption">Copy last answer</Text></span>
     </div>
   );
 }

@@ -109,7 +109,12 @@ test('screen readers hear the status and the answer; errors and limits are alert
 
 test('a past chat can be deleted from the list, as on /classic (#355)', async () => {
   expect(page).toContain('Delete chat: ');
-  expect(app).toContain("actions={<Button label={'Delete chat: ' + (c.title || 'Untitled')}");
+  // The row is ChatRow.jsx now: a hover delete button and a right-click item, with no confirm box and an Undo toast instead.
+  const row = await Bun.file(new URL('../web/src/ChatRow.jsx', import.meta.url)).text();
+  expect(row).toContain("'Delete chat'");
+  expect(row).toContain("label: 'Delete'");
+  expect(app).not.toContain('confirm(');
+  expect(app).toContain('label="Undo"');
   expect(app).toMatch(/setChats\(deleteChat\(c\.id\)\);\s*if \(c\.id === chatId\) newChat\(\);/);
   const store = {chat_history_v1: JSON.stringify([{id: 'a', title: 'A'}, {id: 'b', title: 'B'}, {id: 'c', title: 'C'}])};
   const had = globalThis.localStorage;

@@ -1435,7 +1435,7 @@ describe('cogito frames on /api/run (server opt-in by Accept; the page asks by d
     expect(APP_JS).toContain(COGITO_TYPE);
     expect(APP_JS).toContain('cogito');
     expect(APP_JS).toMatch(/get\([`"]cogito[`"]\)!==[`"]0[`"]/);
-    expect(APP_JS).toMatch(/get\([`"]content-type[`"]\)\|\|[`"][`"]\)\.includes\(\w+\)/);
+    expect(APP_JS).toMatch(/get\([`"]content-type[`"]\)\|\|[`"][`"]\)\.includes\([\w$]+\)/);
   });
 
   test('cogitoStream: state frames only on change, deltas become t, done keeps ms and error', () => {
