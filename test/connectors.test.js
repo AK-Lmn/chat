@@ -51,7 +51,7 @@ describe('web search and maps (MCP over HTTP)', () => {
       { title: 'Bled Castle', url: 'https://www.example.com/castle', snippet: 'Jun 20, 2026 · The oldest castle in Slovenia …Read more' },
       { title: 'Bled Castle again', url: 'https://www.example.com/castle', snippet: 'dup' },
     ] } })));
-    expect(r.text).toContain('1. [Bled Castle](https://www.example.com/castle) · example.com\n   The oldest castle in Slovenia');
+    expect(r.text).toContain('1. [Bled Castle](https://www.example.com/castle) · example.com\n\n   The oldest castle in Slovenia');
     expect(r.text).not.toContain('Read more');
     expect(r.text).not.toContain('Jun 20');
     expect(r.text).not.toContain('again');
@@ -72,17 +72,26 @@ describe('web search and maps (MCP over HTTP)', () => {
     const r = await runConnector({ id: 'maps', cmd: 'directions', from: 'Ljubljana castle', to: 'Bled', profile: 'bike' }, ctxOf({}, async (_u, init) => { sent = JSON.parse(init.body); return mcpReply({ content: [{ type: 'text', text }] }); }));
     expect(sent.params.arguments).toEqual({ from: 'Ljubljana castle', to: 'Bled', profile: 'bike' });
     expect(r.text).toContain('**Ljubljana Castle to Bled by car: 56\\.8 km'.replace('\\.', '.'));
-    expect(r.text).toContain('1. Continue onto Road 1');
-    expect(r.text).toContain('29. Continue onto Road 29');
-    expect(r.text).not.toContain('15. Continue');
+    expect(r.text).toContain('- Continue onto Road 1 (100 m)');
+    expect(r.text).toContain('- Continue onto Road 29 (100 m)');
+    expect(r.text).not.toContain('Road 15 ');
+    expect(r.text).toContain('29 steps in all');
     expect(r.text).toContain('[Open on the map](https://maps.flisk.si/?place=1,2&name=Bled)');
   });
 
   it('leaves out the roundabout exit lines of a route', async () => {
     const text = ['A to B by car: 5 km, about 6 min.', '1. Head north (10 m)', '2. At the roundabout, take exit 1 onto X (5 m)', '3. Leave the roundabout onto X (50 m)', '4. Arrive at your destination'].join('\n');
     const r = await runConnector({ id: 'maps', cmd: 'directions', from: 'A', to: 'B' }, ctxOf({}, async () => mcpReply({ content: [{ type: 'text', text }] })));
-    expect(r.text).toContain('2. At the roundabout');
+    expect(r.text).toContain('- At the roundabout');
     expect(r.text).not.toContain('Leave the roundabout');
+  });
+
+  it('keeps the long legs of a route, so the motorway stays in', async () => {
+    const steps = ['Head north (10 m)', ...Array.from({ length: 20 }, (_, i) => `Turn onto Street ${i} (50 m)`), 'Merge onto A2 (43229 m)', 'Arrive at your destination'].map((t, i) => `${i + 1}. ${t}`);
+    const r = await runConnector({ id: 'maps', cmd: 'directions', from: 'A', to: 'B' }, ctxOf({}, async () => mcpReply({ content: [{ type: 'text', text: ['A to B by car: 50 km, about 40 min.', ...steps].join('\n') }] })));
+    expect(r.text).toContain('- Merge onto A2 (43229 m)');
+    expect(r.text).toContain('- Arrive at your destination');
+    expect(r.text).not.toContain('Street 9 ');
   });
 
   it('lists places and passes the service message through when nothing is found', async () => {

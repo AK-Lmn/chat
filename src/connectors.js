@@ -74,7 +74,7 @@ async function runSearch(req, { env, fetchImpl }) {
   const lines = rows.map((x, i) => {
     const host = hostOf(x.url);
     const note = snippetOf(x.snippet);
-    return `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${safeUrl(x.url)})${host ? ` · ${esc(host)}` : ''}${note ? `\n   ${esc(note)}` : ''}`;
+    return `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${safeUrl(x.url)})${host ? ` · ${esc(host)}` : ''}${note ? `\n\n   ${esc(note)}` : ''}`;
   });
   return ok([`**Web results for "${esc(q)}"** · search.flisk.si`, '', ...lines].join('\n'));
 }
@@ -91,10 +91,14 @@ async function runMaps(req, { env, fetchImpl }) {
     if (r.notice) return ok(esc(r.notice));
     const lines = String(r.text || '').split('\n');
     const link = safeUrl((lines.find((l) => l.startsWith('Open on the map:')) || '').replace('Open on the map:', '').trim());
-    // Roundabout lines add little ("Leave the roundabout onto ..."), so the list keeps the turns that matter.
-    let steps = lines.filter((l) => /^\d+\. /.test(l) && !/^\d+\. Leave the roundabout/.test(l));
-    if (steps.length > 12) steps = [...steps.slice(0, 8), '…', ...steps.slice(-2)];
-    return ok([`**${esc(clip(lines[0], 200))}**`, '', ...steps.map((l) => (l === '…' ? l : esc(clip(l, 200)))), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
+    // A long route has dozens of steps. Keep the first, the last and every leg of a kilometre or more (the roads that carry
+    // the trip), so the motorway stays in. Bullets, because a numbered list would renumber the steps that are kept.
+    const all = lines.filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, ''));
+    const meters = (l) => Number(/\((\d+) m\)\s*$/.exec(l)?.[1] || 0);
+    let steps = all.filter((l, i) => i === 0 || i === all.length - 1 || meters(l) >= 1000 || (all.length <= 12 && !/^Leave the roundabout/.test(l)));
+    if (steps.length > 12) steps = [...steps.slice(0, 8), '…', ...steps.slice(-3)];
+    const shown = steps.length < all.length ? [...steps, `_${all.length} steps in all; the map has every one._`] : steps;
+    return ok([`**${esc(clip(lines[0], 200))}**`, '', ...shown.map((l) => (l === '…' || l.startsWith('_') ? l : `- ${esc(clip(l, 200))}`)), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
   }
   if (req.cmd === 'find-place') {
     const q = clip(req.query, 200);
