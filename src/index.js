@@ -6,7 +6,7 @@ import { detectLang, resolveLang } from './lang.js';
 import { verifyLoginToken } from './login-token.js';
 import { githubAuthorizeUrl, githubLogin } from './auth.js';
 import { forgetGithubToken, loadGithubToken, saveGithubToken } from './github.js';
-import { forgetLinearKey, loadLinearKey, runConnector, saveLinearKey } from './connectors.js';
+import { forgetLinearKey, linearAuthorizeUrl, linearOauthDone, linearOauthOn, loadLinearKey, runConnector, saveLinearKey } from './connectors.js';
 import { THREE_SRC, TEXTURES } from './earth.js';
 import { fleetClient } from './fleet.js';
 import { BYO_STEPS, GITHUB_STEPS, cleanFiles, MAX_STEPS, MAX_TASK, runTask } from './loop.js';
@@ -582,6 +582,27 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     headers.append('set-cookie', '__Host-chat_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
     return new Response(null, { status: 303, headers });
   }
+  if (request.method === 'GET' && path === '/connect/linear/start') {
+    const have = await readSession(env, request);
+    if (!have || isAnon(have.login)) return redirect('/auth/start');
+    if (!linearOauthOn(env)) return html(messagePage('Linear is not set up', 'One-click Linear is not switched on yet. Paste a Linear API key in Settings, Connectors instead.'), 503);
+    const state = crypto.randomUUID();
+    const headers = new Headers({ location: linearAuthorizeUrl(env, origin, state) });
+    headers.append('set-cookie', `__Host-chat_linear=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
+    return new Response(null, { status: 302, headers });
+  }
+  if (request.method === 'GET' && path === '/connect/linear/callback') {
+    const have = await readSession(env, request);
+    const cookie = /(?:^|;\s*)__Host-chat_linear=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
+    const state = url.searchParams.get('state') || '';
+    const code = url.searchParams.get('code') || '';
+    if (!have || isAnon(have.login) || !code || !state || state !== cookie) return html(messagePage('Linear connect failed', 'The link expired. Start again from Settings, Connectors.'), 400);
+    const r = await linearOauthDone(env, have.login, code, origin, fetchImpl);
+    if (r.error) return html(messagePage('Linear connect failed', r.error), 400);
+    const headers = new Headers({ location: '/?linear=connected' });
+    headers.append('set-cookie', '__Host-chat_linear=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+    return new Response(null, { status: 303, headers });
+  }
   if (request.method === 'GET' && path === '/auth/signout') {
     // A link from another site must not sign the visitor out.
     if (request.headers.get('sec-fetch-site') === 'cross-site') return redirect('/');
@@ -657,6 +678,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     return json(200, {
       login: named ? session.login : '', named: !!named, stored: !!env.KEY_SECRET, limit: REVIEWS_PER_DAY,
       saved: named ? await loadSettings(env, session.login).catch(() => null) : null,
+      linearOauth: linearOauthOn(env),
       linear: named ? !!(await loadLinearKey(env, session.login).catch(() => null)) : false,
       usage: await usageToday(!!named), history: { pictures: session ? await photoHistory(env, session.login) : [] },
     });

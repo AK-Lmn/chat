@@ -192,11 +192,11 @@ function Connectors({data, reload}) {
       </Group>
       <Group title="Linear">
         <Row icon={LinkIcon} label="Linear"
-          description={!data.named ? 'Sign in with GitHub first, then add your Linear key here.' : data.linear ? <>Connected. Say <code>my issues</code>, <code>open ENG-123</code> or <code>create a linear issue for fix the login page</code>.</> : <>In Linear open Settings, Account, Security &amp; access and create a personal API key. Paste it below.</>}
-          control={!data.named ? <SignIn /> : data.linear ? <Button label="Delete my Linear key" variant="secondary" isDisabled={busy} onClick={() => post({id: 'linear', delete: true})} /> : null} />
+          description={!data.named ? 'Sign in with GitHub first, then add your Linear key here.' : data.linear ? <>Connected. Say <code>my issues</code>, <code>open ENG-123</code> or <code>create a linear issue for fix the login page</code>.</> : data.linearOauth ? <>One click: press Connect Linear and allow chat in Linear.</> : <>In Linear open Settings, Account, Security &amp; access and create a personal API key. Paste it below.</>}
+          control={!data.named ? <SignIn /> : data.linear ? <Button label="Disconnect Linear" variant="secondary" isDisabled={busy} onClick={() => post({id: 'linear', delete: true})} /> : data.linearOauth ? <Button label="Connect Linear" variant="primary" href="/connect/linear/start" /> : null} />
       </Group>
       {msg.text && <Text role={msg.bad ? 'alert' : 'status'} color={msg.bad ? 'error' : 'secondary'}>{msg.text}</Text>}
-      {data.named && !data.linear && (data.stored
+      {data.named && !data.linear && !data.linearOauth && (data.stored
         ? <form onSubmit={(e) => { e.preventDefault(); post({id: 'linear', key}); }}>
             <VStack gap={3}>
               <Group><Row icon={KeyIcon} label="Linear API key" description="Encrypted before it is stored and never shown again. Chat uses it only when you ask for Linear."

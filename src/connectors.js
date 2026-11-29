@@ -204,6 +204,7 @@ async function runGithub(req, ctx) {
 const LINEAR_TABLE = 'CREATE TABLE IF NOT EXISTS linear_tokens (login TEXT PRIMARY KEY, token_enc TEXT NOT NULL, updated TEXT NOT NULL)';
 const LINEAR_ID = /^[A-Za-z][A-Za-z0-9]{0,9}-\d{1,7}$/;
 const NO_KEY = 'Linear is not connected yet. In Linear open Settings, Account, Security & access, create a personal API key, then paste it in chat Settings, Connectors.';
+const NO_KEY_ONE_CLICK = 'Linear is not connected yet. [Connect Linear](/connect/linear/start) with one click.';
 
 export async function loadLinearKey(env, login) {
   if (!env.KEY_SECRET || !env.DB || !login) return null;
@@ -211,12 +212,46 @@ export async function loadLinearKey(env, login) {
   return row ? open(env.KEY_SECRET, row.token_enc) : null;
 }
 
+// One-click connect: Linear's OAuth. The token is stored sealed with an "oauth:" marker so it is sent as a Bearer token.
+export const linearOauthOn = (env) => !!(env.LINEAR_CLIENT_ID && env.LINEAR_CLIENT_SECRET);
+
+export function linearAuthorizeUrl(env, origin, state) {
+  const u = new URL('https://linear.app/oauth/authorize');
+  u.searchParams.set('client_id', env.LINEAR_CLIENT_ID);
+  u.searchParams.set('redirect_uri', `${origin}/connect/linear/callback`);
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('scope', 'read,write');
+  u.searchParams.set('state', state);
+  return u.href;
+}
+
+export async function linearOauthDone(env, login, code, origin, fetchImpl) {
+  if (!linearOauthOn(env) || !env.KEY_SECRET || !env.DB) return { error: 'Linear connect is not switched on yet' };
+  let res;
+  try {
+    res = await fetchImpl('https://api.linear.app/oauth/token', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: signal(),
+      body: new URLSearchParams({ code, redirect_uri: `${origin}/connect/linear/callback`, client_id: env.LINEAR_CLIENT_ID, client_secret: env.LINEAR_CLIENT_SECRET, grant_type: 'authorization_code' }).toString(),
+    });
+  } catch {
+    return { error: 'Linear did not answer' };
+  }
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j?.access_token) return { error: 'Linear did not accept the sign-in' };
+  const token = `oauth:${j.access_token}`;
+  const r = await gql(fetchImpl, token, 'query { viewer { name } }');
+  if (r.error) return { error: 'Linear did not accept the sign-in' };
+  await env.DB.prepare(LINEAR_TABLE).run();
+  await upsertSealed(env, 'linear_tokens', login, 'token_enc', token, {});
+  return { ok: true };
+}
+
 export const forgetLinearKey = (env, login) => Promise.resolve(env.DB?.prepare('DELETE FROM linear_tokens WHERE login = ?').bind(login).run()).catch(() => {});
 
 async function gql(fetchImpl, key, query, variables = {}) {
   let res;
   try {
-    res = await fetchImpl('https://api.linear.app/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: key, 'user-agent': 'flisk-chat' }, body: JSON.stringify({ query, variables }), signal: signal() });
+    res = await fetchImpl('https://api.linear.app/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: key.startsWith('oauth:') ? `Bearer ${key.slice(6)}` : key, 'user-agent': 'flisk-chat' }, body: JSON.stringify({ query, variables }), signal: signal() });
   } catch {
     return { error: 'Linear did not answer. Try again in a minute.' };
   }
@@ -243,7 +278,7 @@ const issueLine = (n) => `- [${esc(n.identifier)} ${esc(clip(n.title, 100))}](${
 
 async function runLinear(req, ctx) {
   const key = ctx.anon ? null : await loadLinearKey(ctx.env, ctx.login);
-  if (!key) return fail(ctx.anon ? 'Sign in with GitHub first, then add your Linear API key in Settings, Connectors.' : NO_KEY, { needs: 'linear' });
+  if (!key) return fail(ctx.anon ? 'Sign in with GitHub first, then add your Linear API key in Settings, Connectors.' : linearOauthOn(ctx.env) ? NO_KEY_ONE_CLICK : NO_KEY, { needs: 'linear' });
   const { fetchImpl } = ctx;
 
   if (req.cmd === 'my-issues') {

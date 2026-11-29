@@ -34,6 +34,10 @@ answers `{ ok, text }` (markdown). A coming-soon one (Slack, Drive, Notion) gets
 | GitHub | `open my pull requests`, `open pr owner/repo#12`, `show issue 7 in owner/repo` | api.github.com | the sign-in token (`public_repo`, public repositories only); a lookup that names the repo also works for guests |
 | Linear | `my issues`, `open ENG-123`, `create a linear issue [in ENG] for ...` | api.linear.app GraphQL | a personal API key saved in Settings, Connectors |
 
+One click: when the Worker has `LINEAR_CLIENT_ID` and `LINEAR_CLIENT_SECRET` (a Linear OAuth app whose redirect URL is
+`<origin>/connect/linear/callback`), Settings shows a **Connect Linear** button (`/connect/linear/start`, then `/connect/linear/callback`).
+The token is sealed in `linear_tokens` with an `oauth:` marker and sent as a Bearer token. Without those secrets the paste-a-key form stays.
+
 The Linear key is checked with Linear (`POST /api/connector-key`), sealed with `KEY_SECRET` in the `linear_tokens` table (created
 on first save, also in `schema.sql`) and deleted on sign-out or from Settings. No token or key is ever put in an answer.
 Every `/api/connector` call counts against a daily cap (`connector` in `src/limits.js`: 100 a day for a guest, per network address; 300 signed in), then answers 429.
