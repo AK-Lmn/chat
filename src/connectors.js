@@ -329,7 +329,42 @@ async function runLinear(req, ctx) {
     return n ? ok(`Created [${esc(n.identifier)} ${esc(clip(n.title, 140))}](${safeUrl(n.url)}) in ${esc(team.key)}.`) : fail('Linear did not create the issue.');
   }
 
-  return fail('Say "my issues", "open ENG-123" or "create a linear issue for ...".');
+  if (req.cmd === 'close-issue' || req.cmd === 'assign-issue') {
+    const id = String(req.key || '');
+    if (!LINEAR_ID.test(id)) return fail('Say the issue key in capitals, for example "close ENG-123".');
+    const q = await gql(fetchImpl, key, 'query($id: String!) { issue(id: $id) { id identifier title url state { type name } assignee { name } team { states { nodes { id name type } } } } }', { id });
+    if (q.error) return fail(/not found|entity/i.test(q.error) ? `Linear has no issue ${esc(id)}.` : q.error, q.needs ? { needs: q.needs } : {});
+    const n = q.data?.issue;
+    if (!n) return fail(`Linear has no issue ${esc(id)}.`);
+    const label = `[${esc(n.identifier)} ${esc(clip(n.title, 140))}](${safeUrl(n.url)})`;
+    let input;
+    if (req.cmd === 'close-issue') {
+      if (n.state?.type === 'completed') return ok(`${label} is already ${esc(n.state.name || 'done')}.`);
+      const states = n.team?.states?.nodes || [];
+      const done = states.find((x) => x.type === 'completed' && /^done$/i.test(x.name)) || states.find((x) => x.type === 'completed');
+      if (!done) return fail(`${esc(n.identifier)} has no done state in its team.`);
+      input = { stateId: done.id };
+    } else {
+      const to = clip(req.to, 60);
+      if (!to) input = { assigneeId: null };
+      else {
+        const who = /^me$/i.test(to) ? await gql(fetchImpl, key, 'query { viewer { id name } }') : await gql(fetchImpl, key, 'query($t: String!) { users(first: 6, filter: { active: { eq: true }, or: [{ name: { containsIgnoreCase: $t } }, { displayName: { containsIgnoreCase: $t } }, { email: { eq: $t } }] }) { nodes { id name } } }', { t: to });
+        if (who.error) return fail(who.error, who.needs ? { needs: who.needs } : {});
+        const people = who.data?.viewer ? [who.data.viewer] : who.data?.users?.nodes || [];
+        const exact = people.filter((x) => x.name.toLowerCase() === to.toLowerCase());
+        const one = people.length === 1 ? people[0] : exact.length === 1 ? exact[0] : null;
+        if (!one) return fail(people.length ? `More than one person matches "${esc(to)}": ${people.map((x) => esc(x.name)).join(', ')}. Use the full name.` : `Nobody in Linear matches "${esc(to)}".`);
+        input = { assigneeId: one.id, name: one.name };
+      }
+    }
+    const { name, ...fields } = input;
+    const u = await gql(fetchImpl, key, 'mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }', { id: n.id, input: fields });
+    if (u.error) return fail(u.error, u.needs ? { needs: u.needs } : {});
+    if (!u.data?.issueUpdate?.success) return fail('Linear did not change the issue.');
+    return ok(req.cmd === 'close-issue' ? `Closed ${label}.` : name ? `Assigned ${label} to ${esc(clip(name, 80))}.` : `Unassigned ${label}.`);
+  }
+
+  return fail('Say "my issues", "open ENG-123", "close ENG-123", "assign ENG-123 to me" or "create a linear issue for ...".');
 }
 
 // ---- entry point ----

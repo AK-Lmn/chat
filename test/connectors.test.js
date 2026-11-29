@@ -205,6 +205,42 @@ describe('Linear connector', () => {
     expect(JSON.stringify(r)).not.toContain(LIN_KEY);
   });
 
+  const issueQ = (state = { type: 'started', name: 'In Progress' }) => ({ issue: { id: 'uuid-1', identifier: 'ENG-7', title: 'Fix it', url: 'https://linear.app/x/issue/ENG-7', state, assignee: null, team: { states: { nodes: [{ id: 's-todo', name: 'Todo', type: 'unstarted' }, { id: 's-done', name: 'Done', type: 'completed' }, { id: 's-cancel', name: 'Canceled', type: 'canceled' }] } } } });
+
+  it('closes an issue by moving it to the done state, and says so when it is already done', async () => {
+    const { env } = await envWith({ linear: true });
+    let upd;
+    const fetchImpl = gqlReply([[/issueUpdate/, (v) => { upd = v; return { issueUpdate: { success: true } }; }], [/issue\(id/, issueQ()]]);
+    const r = await runConnector({ id: 'linear', cmd: 'close-issue', key: 'ENG-7' }, ctxOf(env, fetchImpl));
+    expect(upd).toEqual({ id: 'uuid-1', input: { stateId: 's-done' } });
+    expect(r.text).toBe('Closed [ENG-7 Fix it](https://linear.app/x/issue/ENG-7).');
+    const again = await runConnector({ id: 'linear', cmd: 'close-issue', key: 'ENG-7' }, ctxOf(env, gqlReply([[/issue\(id/, issueQ({ type: 'completed', name: 'Done' })]])));
+    expect(again.text).toContain('already Done');
+  });
+
+  it('assigns to me, to a named person, and unassigns', async () => {
+    const { env } = await envWith({ linear: true });
+    const seen = [];
+    const fetchImpl = gqlReply([
+      [/issueUpdate/, (v) => { seen.push(v.input); return { issueUpdate: { success: true } }; }],
+      [/viewer/, { viewer: { id: 'me-id', name: 'Ada' } }],
+      [/users\(/, { users: { nodes: [{ id: 'u-anna', name: 'Anna Kowalski' }] } }],
+      [/issue\(id/, issueQ()],
+    ]);
+    expect((await runConnector({ id: 'linear', cmd: 'assign-issue', key: 'ENG-7', to: 'me' }, ctxOf(env, fetchImpl))).text).toContain('Assigned [ENG-7 Fix it](https://linear.app/x/issue/ENG-7) to Ada.');
+    expect((await runConnector({ id: 'linear', cmd: 'assign-issue', key: 'ENG-7', to: 'anna' }, ctxOf(env, fetchImpl))).text).toContain('to Anna Kowalski');
+    expect((await runConnector({ id: 'linear', cmd: 'assign-issue', key: 'ENG-7', to: '' }, ctxOf(env, fetchImpl))).text).toContain('Unassigned');
+    expect(seen).toEqual([{ assigneeId: 'me-id' }, { assigneeId: 'u-anna' }, { assigneeId: null }]);
+  });
+
+  it('does not guess when several people match or nobody does', async () => {
+    const { env } = await envWith({ linear: true });
+    const many = gqlReply([[/users\(/, { users: { nodes: [{ id: '1', name: 'Anna K' }, { id: '2', name: 'Anna L' }] } }], [/issue\(id/, issueQ()]]);
+    expect((await runConnector({ id: 'linear', cmd: 'assign-issue', key: 'ENG-7', to: 'anna' }, ctxOf(env, many))).text).toContain('More than one person');
+    const none = gqlReply([[/users\(/, { users: { nodes: [] } }], [/issue\(id/, issueQ()]]);
+    expect((await runConnector({ id: 'linear', cmd: 'assign-issue', key: 'ENG-7', to: 'zed' }, ctxOf(env, none))).text).toContain('Nobody in Linear matches');
+  });
+
   it('shows one issue, and rejects a malformed key like ENG; DROP', async () => {
     const { env } = await envWith({ linear: true });
     let vars;

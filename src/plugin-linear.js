@@ -33,6 +33,27 @@ export function parseLinearCommand(text) {
     return key ? { cmd: 'get-issue', key: key[1].toUpperCase() } : null;
   }
 
+  // These two change an issue, so the key must be written in capitals (ENG-12): "close utf-8" is not a command.
+  const issueKey = (i) => {
+    if (l[i] === 'linear') i++;
+    if (l[i] === 'issue') i++;
+    return { i, key: /^[A-Z][A-Z0-9]*-\d{1,7}$/.test(w[i] || '') ? w[i] : '' };
+  };
+  if (['close', 'complete', 'finish', 'resolve'].includes(verb)) {
+    const { i, key } = issueKey(1);
+    return key && w.length === i + 1 ? { cmd: 'close-issue', key } : null;
+  }
+  if (verb === 'unassign') {
+    const { i, key } = issueKey(1);
+    return key && w.length === i + 1 ? { cmd: 'assign-issue', key, to: '' } : null;
+  }
+  if (verb === 'assign') {
+    const { i, key } = issueKey(1);
+    if (!key || l[i + 1] !== 'to') return null;
+    const to = w.slice(i + 2).join(' ').replace(/[.,!?]+$/, '').trim();
+    return to && to.length <= 60 ? { cmd: 'assign-issue', key, to } : null;
+  }
+
   if (['create', 'file', 'add'].includes(verb)) {
     let i = 1;
     if (l[i] === 'a') i++;

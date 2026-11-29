@@ -47,3 +47,26 @@ describe('parseLinearCommand', () => {
     expect(performance.now() - start).toBeLessThan(50);
   });
 });
+
+describe('close and assign commands', () => {
+  it('parses close, with or without the words linear and issue', () => {
+    expect(parseLinearCommand('close ENG-12')).toEqual({ cmd: 'close-issue', key: 'ENG-12' });
+    expect(parseLinearCommand('Please resolve linear issue ENG-12!')).toBeNull();
+    expect(parseLinearCommand('please close linear issue ENG-12')).toEqual({ cmd: 'close-issue', key: 'ENG-12' });
+    expect(parseLinearCommand('finish issue LEN-5')).toEqual({ cmd: 'close-issue', key: 'LEN-5' });
+  });
+
+  it('does not treat ordinary text as a change', () => {
+    expect(parseLinearCommand('close utf-8')).toBeNull();
+    expect(parseLinearCommand('close ENG-12 and ENG-13')).toBeNull();
+    expect(parseLinearCommand('close the door')).toBeNull();
+    expect(parseLinearCommand('assign ENG-12')).toBeNull();
+  });
+
+  it('parses assign and unassign', () => {
+    expect(parseLinearCommand('assign ENG-12 to me')).toEqual({ cmd: 'assign-issue', key: 'ENG-12', to: 'me' });
+    expect(parseLinearCommand('assign linear issue ENG-12 to Anna Kowalski.')).toEqual({ cmd: 'assign-issue', key: 'ENG-12', to: 'Anna Kowalski' });
+    expect(parseLinearCommand('unassign ENG-12')).toEqual({ cmd: 'assign-issue', key: 'ENG-12', to: '' });
+  });
+});
+
