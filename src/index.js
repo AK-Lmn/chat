@@ -431,10 +431,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
   }
   if ((request.method === 'GET' || request.method === 'HEAD') && path.startsWith('/_app/')) return appAsset(path) || new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   if (request.method === 'GET' && path === '/favicon.ico') return new Response(null, { status: 204, headers: { 'cache-control': 'public, max-age=86400' } });
-  if (request.method === 'GET' && path === '/robots.txt') return new Response('User-agent: *\nAllow: /$\nAllow: /ja/$\nAllow: /hi/$\nDisallow: /s/\nDisallow: /v/\nDisallow: /i/\nDisallow: /api/\nSitemap: https://chat.flisk.si/sitemap.xml\n', { headers: { 'content-type': 'text/plain', 'cache-control': 'public, max-age=86400' } });
+  if (request.method === 'GET' && path === '/robots.txt') return new Response('User-agent: *\nAllow: /$\nAllow: /ja/$\nAllow: /zh/$\nAllow: /hi/$\nDisallow: /s/\nDisallow: /v/\nDisallow: /i/\nDisallow: /api/\nSitemap: https://chat.flisk.si/sitemap.xml\n', { headers: { 'content-type': 'text/plain', 'cache-control': 'public, max-age=86400' } });
   if (request.method === 'GET' && path === '/llms.txt') return new Response(LLMS_TXT, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
   if (request.method === 'GET' && path === '/.well-known/security.txt') return new Response(SECURITY_TXT, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
-  if (request.method === 'GET' && path === '/sitemap.xml') return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://chat.flisk.si/</loc><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url><url><loc>https://chat.flisk.si/hi/</loc><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url><url><loc>https://chat.flisk.si/ja/</loc><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url></urlset>', { headers: { 'content-type': 'application/xml', 'cache-control': 'public, max-age=86400' } });
+  if (request.method === 'GET' && path === '/sitemap.xml') return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://chat.flisk.si/</loc><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="zh" href="https://chat.flisk.si/zh/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url><url><loc>https://chat.flisk.si/ja/</loc><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="zh" href="https://chat.flisk.si/zh/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url><url><loc>https://chat.flisk.si/zh/</loc><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="zh" href="https://chat.flisk.si/zh/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url><url><loc>https://chat.flisk.si/hi/</loc><xhtml:link rel="alternate" hreflang="en" href="https://chat.flisk.si/"/><xhtml:link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"/><xhtml:link rel="alternate" hreflang="zh" href="https://chat.flisk.si/zh/"/><xhtml:link rel="alternate" hreflang="hi" href="https://chat.flisk.si/hi/"/><xhtml:link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"/></url></urlset>', { headers: { 'content-type': 'application/xml', 'cache-control': 'public, max-age=86400' } });
 
   // Is chat able to reach what it depends on? No sign-in, no secrets, only status codes.
   // Cached for 10 seconds per isolate (#165) so repeated checks make no extra outgoing requests.
@@ -642,7 +642,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const refund = async (force = false) => chosen.free && (force || !m.answered()) && refundQuota(env, 'chat', { anon, id: await who(login) });
     return { m, refund };
   };
-  if (request.method === 'GET' && (path === '/' || path === '/ja' || path === '/hi' || path === '/next' || path === '/classic' || path === '/embed' || path === '/settings' || path === '/reviews')) {
+  if (request.method === 'GET' && (path === '/' || path === '/ja' || path === '/zh' || path === '/hi' || path === '/next' || path === '/classic' || path === '/embed' || path === '/settings' || path === '/reviews')) {
     // The new Astryx page is the home page; the previous page stays at /classic.
     const isApp = path !== '/classic';  // /settings and /reviews are the chat with the settings dialog open over it (the page script opens it)
     // /embed is the chat as a window inside grow.flisk.si: same app, no side bar, no Earth, and only Grow may frame it.
@@ -663,7 +663,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const page = (opts) => {
       const inf = inferenceOrigin(env);
       const csp = withFrame(cspWithPod(pod, origin), inf);
-      if (isApp) return html(chatPage({ ...opts, models, theme: embed ? 'system' : theme, here, pod, inf, names, embed, lang: path === '/ja' ? 'ja' : path === '/hi' ? 'hi' : 'en', geo, acceptLanguage: request.headers.get('accept-language') || '' }), 200, { 'content-security-policy': embed ? embedCsp(appCsp(csp)) : appCsp(csp) });
+      if (isApp) return html(chatPage({ ...opts, models, theme: embed ? 'system' : theme, here, pod, inf, names, embed, lang: path === '/ja' ? 'ja' : path === '/zh' ? 'zh' : path === '/hi' ? 'hi' : 'en', geo, acceptLanguage: request.headers.get('accept-language') || '' }), 200, { 'content-security-policy': embed ? embedCsp(appCsp(csp)) : appCsp(csp) });
       let body = appPage({ ...opts, models, theme, here, pod, inf, names });
       if (geo === 'UA') body = body.replace('<head>', `<head><script>window.__GEO="UA"</script>`);
       return html(body, 200, { 'content-security-policy': csp });
@@ -685,9 +685,16 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // and the pictures (counted per login in D1). The same counters the gates use, so the numbers match what will be refused.
     const usageToday = async (named) => {
       const login = session?.login || 'anon-none';
-      const id = await who(login);
-      const [tasks, computers, talk, pics] = await Promise.all([usageOf(env, 'chat', { anon: !named, id }), usageOf(env, 'computer', { anon: !named, id }), usageOf(env, 'talk', { anon: !named, id }), session ? photosUsed(env, session.login) : 0]);
-      return [{ key: 'tasks', ...tasks }, { key: 'computer', ...computers }, { key: 'pictures', used: pics, limit: PHOTOS_PER_LOGIN }, { key: 'talk', ...talk }];
+      const id = await who(login).catch(() => login);
+      // One counter failing (a slow store, a D1 hiccup) must not blank the others, so each is read on its own and a failed one is left out.
+      const safe = (key, p) => p.then((v) => ({ key, ...v })).catch(() => null);
+      const rows = await Promise.all([
+        safe('tasks', usageOf(env, 'chat', { anon: !named, id })),
+        safe('computer', usageOf(env, 'computer', { anon: !named, id })),
+        safe('pictures', (session ? photosUsed(env, session.login) : Promise.resolve(0)).then((used) => ({ used, limit: PHOTOS_PER_LOGIN }))),
+        safe('talk', usageOf(env, 'talk', { anon: !named, id })),
+      ]);
+      return rows.filter(Boolean);
     };
   if (request.method === 'GET' && path === '/settings/data') {
 

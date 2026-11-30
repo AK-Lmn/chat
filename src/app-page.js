@@ -4,9 +4,11 @@
 import { APP_CSS, APP_CSS_PATH, APP_FONTS, APP_JS, APP_JS_PATH } from './app.generated.js';
 import { EARTH_JS } from './earth.js';
 import { COMPUTERS_URL } from './settings-dialog.js';
-import { jaScript } from './i18n-ja.js';
-import { hiScript } from './i18n-hi.js';
 import { i18nScript } from './i18n.js';
+import { ZH, ZH_PATTERNS, ZH_HELPERS } from './i18n-zh.js';
+import { HI, HI_PATTERNS } from './i18n-hi.js';
+import { JA, JA_PATTERNS } from './i18n-ja.js';
+import { langScript, wantsAsian } from './i18n-script.js';
 import { CATS, ICON_HEAD, KEY_PAGES, PROVIDER_CARDS, PROVIDER_NAMES, GITHUB_APP_URL, seoHead, loginHook } from './page.js';
 
 const LS = new RegExp('[\\u2028\\u2029]', 'g');
@@ -19,11 +21,25 @@ const BAR_JS = `(function(){var r=document.documentElement,h;function find(){ret
 // The Ukrainian dictionary (about 40 KB) goes only to a visit from Ukraine or from a browser that asks for Ukrainian; everyone else keeps the small page.
 export const wantsUk = (geo, acceptLanguage) => geo === 'UA' || /(^|[,;\s])uk\b/i.test(String(acceptLanguage || ''));
 
+const TITLES = { hi: 'Flisk Chat: एक वाक्य से वेबसाइट और ऐप बनाएँ', ja: 'Flisk Chat: 一言でウェブサイトとアプリを作る', zh: 'Flisk Chat: 一句话做出网站和应用' };
+// The language script a page ships. /ja/ and /zh/ are in that language on purpose; at / the browser language (or, failing that, the
+// visitor's country) picks Ukrainian, Japanese or Chinese, and a saved "English" choice turns it off. English visitors get no dictionary.
+function pageLangScript(lang, geo, acceptLanguage) {
+  if (lang === 'ja') return `\n<script>${langScript('ja', JA, JA_PATTERNS, true)}</script>`;
+  if (lang === 'hi') return `\n<script>${langScript('hi', HI, HI_PATTERNS, true)}</script>`;
+  if (lang === 'zh') return `\n<script>${langScript('zh', ZH, ZH_PATTERNS, true, ZH_HELPERS)}</script>`;
+  const asian = wantsAsian(geo, acceptLanguage);
+  if (asian === 'ja') return `\n<script>${langScript('ja', JA, JA_PATTERNS, false)}</script>`;
+  if (asian === 'hi') return `\n<script>${langScript('hi', HI, HI_PATTERNS, false)}</script>`;
+  if (asian === 'zh') return `\n<script>${langScript('zh', ZH, ZH_PATTERNS, false, ZH_HELPERS)}</script>`;
+  return wantsUk(geo, acceptLanguage) ? `\n<script>${geo === 'UA' ? 'window.__GEO="UA";' : ''}${i18nScript()}</script>` : '';
+}
+
 export function chatPage({ login = null, anon = false, connected = [], models = [], names = {}, theme = 'earth', here = null, pod = '', inf = '', embed = false, lang = 'en', geo = '', acceptLanguage = '' } = {}) {
   const boot = { embed, login, anon, connected, models, names, theme, here, pod, inf, cats: CATS, cards: PROVIDER_CARDS, providerNames: PROVIDER_NAMES, keyPages: KEY_PAGES, appUrl: GITHUB_APP_URL, computersUrl: COMPUTERS_URL };
-  return `<!doctype html><html lang="${lang === 'ja' || lang === 'hi' ? lang : 'en'}"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="${lang === 'ja' || lang === 'zh' || lang === 'hi' ? lang : 'en'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>${lang === 'ja' ? 'Flisk Chat: 一言でウェブサイトとアプリを作る' : lang === 'hi' ? 'Flisk Chat: एक वाक्य से वेबसाइट और ऐप बनाएँ' : 'Flisk Chat'}</title>${seoHead(lang)}
+<title>${TITLES[lang] || 'Flisk Chat'}</title>${seoHead(lang)}
 ${ICON_HEAD}
 <script defer data-domain="chat.flisk.si" src="https://flisk.sh/a.js"></script>
 ${embed ? '' : `<script src="https://flisk.si/assets/bar.js" data-product="Chat" data-icon="chat" data-accent="#2F7D4A" data-free-key data-siblings="Cilytics,Ranker" data-text="Type a task and a computer does it." defer></script>`}
@@ -31,7 +47,7 @@ ${embed ? '' : `<script src="https://flisk.si/assets/bar.js" data-product="Chat"
 <style>${embed ? '' : BAR_CSS}</style></head><body>${embed ? '' : '<canvas id="earth" class="earthc" aria-hidden="true"></canvas>'}<div id="root"></div>${loginHook(login, anon)}
 <script>window.__BOOT__=${json(boot)}</script>
 <script type="module" src="${APP_JS_PATH}"></script>
-${embed ? '' : `<script>${EARTH_JS}</script>\n<script>${BAR_JS}</script>`}${lang === 'ja' ? `\n<script>${jaScript()}</script>` : lang === 'hi' ? `\n<script>${hiScript()}</script>` : (wantsUk(geo, acceptLanguage) ? `\n<script>${geo === 'UA' ? 'window.__GEO="UA";' : ''}${i18nScript()}</script>` : '')}</body></html>`;
+${embed ? '' : `<script>${EARTH_JS}</script>\n<script>${BAR_JS}</script>`}${pageLangScript(lang, geo, acceptLanguage)}</body></html>`;
 }
 
 // The embedded chat can be framed by grow.flisk.si (and analytics, as everywhere); nothing else.

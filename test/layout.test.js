@@ -71,7 +71,7 @@ test('OpenRouter login is the first, primary choice in the key panel; pasting a 
   expect(at('id="byor"')).toBeLessThan(at('id="byomodel"'));
   expect(at('id="byor"')).toBeLessThan(at('id="byokey"'));
   expect(page).toContain('or paste an API key');
-  expect(page).not.toContain('No key? Log in with OpenRouter');
+  expect(page.replace(/var D=\{.*?\},P=\[/s, '')).not.toContain('No key? Log in with OpenRouter');
 });
 
 test('every kind tile on the page tells the server what was picked, so "something cool" on Website builds a website', () => {

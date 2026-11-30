@@ -20,7 +20,7 @@ import {
 // gates enforce). A video is made as a free task, so it shows the free tasks left; there is no separate video or music counter.
 export const USAGE_TILES = [
   {key: 'pictures', id: 'image', title: 'Create image', unit: 'pictures', icon: PhotoIcon, ask: 'Draw a picture of '},
-  {key: 'tasks', id: 'video', title: 'Create video', unit: 'free tasks', icon: FilmIcon, ask: 'Make a short video about '},
+  {key: 'tasks', id: 'video', title: 'Free tasks (chat, sites, video)', unit: 'tasks', icon: FilmIcon, ask: 'Make a short video about '},
   {key: 'talk', id: 'talk', title: 'Voice talk', unit: 'chats', icon: SpeakerWaveIcon},
   {key: 'computer', id: 'computer', title: 'Computer tasks', unit: 'tasks', icon: ComputerDesktopIcon},
 ];
@@ -35,10 +35,12 @@ export function useUsage(open) {
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
-    fetch('/settings/data', {cache: 'no-store', headers: {accept: 'application/json'}})
+    // A failed read keeps the numbers already shown (and tries once more) instead of replacing them with "not available".
+    const read = (again) => fetch('/settings/data', {cache: 'no-store', headers: {accept: 'application/json'}})
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('usage ' + r.status))))
-      .then((d) => { if (live) setUsage(Array.isArray(d.usage) ? d.usage : []); })
-      .catch(() => { if (live) setUsage([]); });
+      .then((d) => { if (live && Array.isArray(d.usage) && d.usage.length) setUsage(d.usage); else if (live) setUsage((p) => p || []); })
+      .catch(() => { if (!live) return; if (again) setTimeout(() => live && read(false), 800); else setUsage((p) => p || []); });
+    read(true);
     return () => { live = false; };
   }, [open]);
   return usage;

@@ -202,7 +202,7 @@ function LimitCard({info, task, onPick}) {
   return (
     <Card role="alert"><VStack gap={2}>
       <Heading level={4}>Daily limit reached</Heading>
-      <Text color="secondary">{err} {reset ? 'It resets in ' + reset + '.' : ''} Use your own key for no limit, or wait.</Text>
+      <Text color="secondary">{err} {reset ? 'It resets at midnight UTC, in ' + reset + '.' : ''} Use your own key for no limit, or wait.</Text>
       <HStack gap={2} wrap="wrap">
         {(!BOOT.login || BOOT.anon) && <VStack gap={1}><Button label="Start free with GitHub" variant="primary" size="sm" href={HERO_SIGNIN} /><Text type="supporting">No card. Free to start.</Text></VStack>}
         <Button label="Log in with OpenRouter, free" variant={BOOT.login && !BOOT.anon ? 'primary' : 'secondary'} size="sm" onClick={() => orStartLogin(task).catch(() => {})} />

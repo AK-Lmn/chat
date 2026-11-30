@@ -518,7 +518,7 @@ test('a new model gets a "new" flag in the picker and is a normal pick', () => {
   const page = appPageUi({ login: 'ann', connected: [], models });
   expect(page).toContain('GPT-6.2 Astra');
   expect(page).toContain("node('span','price new','new')");
-  expect(page).not.toContain('coming soon');
+  expect(page.replace(/var D=\{.*?\},P=\[/s, '')).not.toContain('coming soon');
 });
 
 test('the page uses the Flisk icons and shows the four kinds of task', () => {

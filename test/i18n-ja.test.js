@@ -5,7 +5,7 @@ import { SEO_HEAD, seoHead } from '../src/page.js';
 import worker from '../src/index.js';
 
 const hreflangs = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
-const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
+const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'zh https://chat.flisk.si/zh/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
 
 test('English stays the default: / is lang en, canonical to /, with no Japanese script', () => {
   const html = chatPage({ login: 'ada' });
@@ -22,7 +22,7 @@ test('/ja/ is lang ja, canonical to itself, and lists the same hreflang set', ()
   expect(html).toContain('<link rel="canonical" href="https://chat.flisk.si/ja/">');
   expect(html).toContain('<meta property="og:locale" content="ja_JP">');
   expect(html).toMatch(/<title>[^<]*一言で/);
-  expect(html).toContain("window.__LANG='ja'");
+  expect(html).toContain('L="ja",F=true');
   expect(hreflangs(html)).toEqual(SET);
 });
 
@@ -64,4 +64,24 @@ test('the Worker serves /ja and /ja/ in Japanese and / in English, lists both in
   expect(xml).toContain('<loc>https://chat.flisk.si/ja/</loc>');
   expect(xml).toContain('hreflang="ja" href="https://chat.flisk.si/ja/"');
   expect(await robots.text()).toContain('Allow: /ja/$');
+});
+
+test('/zh/ is Chinese, and the browser language picks ja or zh at / unless English comes first', async () => {
+  const env = {};
+  const get = (p, al) => worker.fetch(new Request(`https://chat.flisk.si${p}`, { headers: al ? { 'accept-language': al } : {} }), env, { waitUntil() {} });
+  const zh = await (await get('/zh/')).text();
+  expect(zh).toContain('<html lang="zh">');
+  expect(zh).toContain('L="zh",F=true');
+  expect(await (await get('/', 'ja-JP,ja;q=0.9')).text()).toContain("L=\"ja\"");
+  expect(await (await get('/', 'zh-CN,zh;q=0.9,en;q=0.8')).text()).toContain("L=\"zh\"");
+  expect(await (await get('/', 'en-US,ja;q=0.8')).text()).not.toContain("L=\"ja\"");
+  expect(await (await get('/', 'de-DE')).text()).not.toContain('chat_lang');
+});
+
+test('the Chinese dictionary covers every key Ukrainian and Japanese have', async () => {
+  const { ZH, ZH_PATTERNS } = await import('../src/i18n-zh.js');
+  const { UK, UK_PATTERNS } = await import('../src/i18n.js');
+  expect(Object.keys(UK).filter((k) => !(k in ZH))).toEqual([]);
+  expect(Object.keys(JA).filter((k) => !(k in ZH))).toEqual([]);
+  expect(ZH_PATTERNS.length).toBeGreaterThanOrEqual(UK_PATTERNS.length);
 });

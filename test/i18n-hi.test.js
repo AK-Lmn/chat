@@ -4,18 +4,18 @@ import { chatPage } from '../src/app-page.js';
 import worker from '../src/index.js';
 
 const hreflangs = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
-const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
+const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'zh https://chat.flisk.si/zh/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
 
 test('/hi/ is lang hi, canonical to itself, lists the same hreflang set, and English at / is unchanged', () => {
   const html = chatPage({ login: 'ada', lang: 'hi' });
   expect(html).toContain('<html lang="hi">');
   expect(html).toContain('<link rel="canonical" href="https://chat.flisk.si/hi/">');
   expect(html).toContain('<meta property="og:locale" content="hi_IN">');
-  expect(html).toContain("window.__LANG='hi'");
+  expect(html).toContain('L="hi",F=true');
   expect(hreflangs(html)).toEqual(SET);
   const en = chatPage({ login: 'ada' });
   expect(en).toContain('<html lang="en">');
-  expect(en).not.toContain("window.__LANG='hi'");
+  expect(en).not.toContain('L="hi"');
   expect(hreflangs(en)).toEqual(SET);
 });
 

@@ -214,4 +214,4 @@ export const HI_PATTERNS = [
   [/^Could not read (.+)$/, (m) => `${m[1]} पढ़ नहीं सके`],
 ];
 
-export const hiScript = () => langScript('hi', HI, HI_PATTERNS);
+export const hiScript = () => langScript('hi', HI, HI_PATTERNS, true);
