@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cacheSeconds, searchWeb } from '../src/search.js';
+import { cacheSeconds, cacheTopic, searchWeb } from '../src/search.js';
 
 const internet = () => async (url) => {
   const u = new URL(url);
@@ -16,7 +16,7 @@ const memoryCache = () => {
 };
 
 describe('search cache key, lifetime and log', () => {
-  test('the same topic words in another order hit the same cache entry', async () => {
+  test('the same words in the same order hit the same cache entry', async () => {
     const cache = memoryCache();
     let calls = 0;
     const fetch = async (u, i) => { calls++; return internet()(u, i); };
@@ -24,10 +24,28 @@ describe('search cache key, lifetime and log', () => {
     expect(first.cached).toBeUndefined();
     expect(first.results.length).toBeGreaterThan(0);
     const before = calls;
-    const second = await searchWeb('bun release latest', { fetch, cache, log: () => {} });
+    const second = await searchWeb('latest bun release', { fetch, cache, log: () => {} });
     expect(second.cached).toBe(true);
     expect(calls).toBe(before);
     expect(cache.m.size).toBe(1);
+  });
+
+  test('the same words in another order are a different question', () => {
+    expect(cacheTopic('convert python to javascript')).not.toBe(cacheTopic('convert javascript to python'));
+  });
+
+  test('a rate-limited source keeps the reduced answer out of the cache', async () => {
+    const cache = memoryCache();
+    const fetch = async (u, i) => (new URL(u).host === 'hn.algolia.com' ? new Response('slow down', { status: 429 }) : internet()(u, i));
+    const r = await searchWeb('latest bun release', { fetch, cache, log: () => {} });
+    expect(r.results.length).toBeGreaterThan(0);
+    expect(cache.m.size).toBe(0);
+  });
+
+  test('the log never carries the search text', async () => {
+    const events = [];
+    await searchWeb('my private question', { fetch: internet(), cache: memoryCache(), log: (e) => events.push(e) });
+    expect(JSON.stringify(events)).not.toContain('private');
   });
 
   test('cacheSeconds: ten minutes for latest/release questions, a day for plain facts', () => {

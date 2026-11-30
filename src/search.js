@@ -176,16 +176,17 @@ export function bm25Rank(query, docs) {
 const sameUrl = (u) => String(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 
 // ---- cache: the Cache API of the Worker's data centre (free, no binding, nothing to create) ----
-// The key is the question's topic words, sorted: "latest bun release" and "bun release latest" share one entry (a cheap
-// stand-in for a semantic cache, no embeddings). The lifetime follows how fast the answer goes stale.
+// The key is the question's words in the order typed: word order can change the question ("convert python to javascript"
+// is not "convert javascript to python"), so only the same words in the same order share an entry. The lifetime follows
+// how fast the answer goes stale.
 const FRESH_Q = /\b(latest|today|now|current|currently|news|price|prices|score|scores|weather|tonight|breaking|recent|new in)\b/i;
 export const CACHE_FRESH_SECONDS = 600; // recency-sensitive questions: 10 minutes
 export const CACHE_STABLE_SECONDS = 86400; // plain facts: a day
 export const cacheSeconds = (q) => (FRESH_Q.test(q) || RELEASE_Q.test(q) ? CACHE_FRESH_SECONDS : CACHE_STABLE_SECONDS);
-// The words as typed, lowercased and sorted: digits, one-letter words and symbols stay ("python 2" != "python 3",
+// The words as typed, lowercased, in order: digits, one-letter words and symbols stay ("python 2" != "python 3",
 // "c++" != "c#"). The freshness flag is part of the key, so a plain question and a "latest" one never share an entry.
 export const cacheTopic = (q) => {
-  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean).join(' ');
   return `${cacheSeconds(q) === CACHE_FRESH_SECONDS ? 'fresh' : 'stable'}|${words}`;
 };
 const cacheKey = (q) => new Request(`https://search.chat.flisk.si/v5?q=${encodeURIComponent(cacheTopic(q))}`);
@@ -210,13 +211,19 @@ export async function searchWeb(query, { fetch = globalThis.fetch, only = null, 
   const t0 = Date.now();
   const saved = await cacheGet(cache, q);
   if (saved?.length) {
-    try { log({ event: 'search', q, cached: true, results: saved.length, ms: Date.now() - t0 }); } catch {}
+    try { log({ event: 'search', cached: true, results: saved.length, ms: Date.now() - t0 }); } catch {}
     return { results: saved, cached: true };
   }
   const timed = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   const names = (only || Object.keys(SOURCES)).filter((n) => SOURCES[n]);
   const failed = [];
-  const live = await Promise.all(names.map((n) => SOURCES[n](q, timed).then((rs) => rs.filter((x) => x.url && x.title).map((x) => ({ ...x, source: n }))).catch(() => { failed.push(n); return []; })));
+  // A blocked or rate-limited source (429, 403...) answers without throwing and its adapter returns nothing: count that as a failure too.
+  const sourceFetch = (n) => async (url, init) => {
+    const r = await timed(url, init);
+    if (!r.ok && !failed.includes(n)) failed.push(n);
+    return r;
+  };
+  const live = await Promise.all(names.map((n) => SOURCES[n](q, sourceFetch(n)).then((rs) => rs.filter((x) => x.url && x.title).map((x) => ({ ...x, source: n }))).catch(() => { if (!failed.includes(n)) failed.push(n); return []; })));
   const seen = new Set();
   const merged = live.flat().filter((r) => {
     const k = sameUrl(r.url);
@@ -227,7 +234,7 @@ export async function searchWeb(query, { fetch = globalThis.fetch, only = null, 
   // Every source but a real search engine (DuckDuckGo) answers with its closest items, right or wrong: an item is kept only
   // when a topic word is in its title.
   const ranked = bm25Rank(q, merged.filter((r) => r.source === 'duckduckgo' || titled(q, r))).slice(0, MAX_RESULTS);
-  const note = (extra) => { try { log({ event: 'search', q, cached: false, ms: Date.now() - t0, failed, perSource: Object.fromEntries(names.map((n, i) => [n, live[i].length])), ...extra }); } catch {} };
+  const note = (extra) => { try { log({ event: 'search', cached: false, ms: Date.now() - t0, failed, perSource: Object.fromEntries(names.map((n, i) => [n, live[i].length])), ...extra }); } catch {} };
   if (!ranked.length) { note({ results: 0 }); return { error: `no web results for "${q}"` }; }
   const results = ranked.map(({ title, url, snippet, source }) => ({ title, url, snippet, source }));
   // A search snippet is a fragment ("The 2022 FIFA World Cup was the 22nd..."); the answer is in the page's opening
