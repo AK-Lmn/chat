@@ -70,7 +70,7 @@ export function PlusHeader({usage, named, onPick, onAsk}) {
         <Text type="supporting" color="secondary">{named ? 'Free plan · resets at midnight UTC' : 'Guest · sign in for more'}</Text>
       </HStack>
       {rows.length
-        ? <div style={{display: 'flex', flexWrap: 'wrap', gap: compact ? 8 : 0}}>{rows.map(([t, u]) => <Tile key={t.id} tile={t} u={u} compact={compact} onPick={onPick} />)}</div>
+        ? <div style={compact ? {display: 'flex', flexWrap: 'wrap', gap: 8} : {display: 'flex', flexDirection: 'column'}}>{rows.map(([t, u]) => <Tile key={t.id} tile={t} u={u} compact={compact} onPick={onPick} />)}</div>
         : <Text type="supporting" color="secondary" style={{padding: '0 4px'}}>{usage === null ? 'Checking what is left…' : 'Usage is not available right now.'}</Text>}
       <Text type="supporting" weight="semibold" color="secondary" style={{padding: '0 4px'}}>ASK IT TO</Text>
       <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
@@ -83,14 +83,17 @@ export function PlusHeader({usage, named, onPick, onAsk}) {
 }
 
 // Three equal icon buttons with a short label under each (as on a phone dock), so they fit a 320px bottom sheet. The title holds the
-// keyboard shortcut for a desktop hover; the badge says the free AI answers.
+// keyboard shortcut for a desktop hover; the badge says the free AI answers. The label and the space around the icon press it too,
+// not only the icon (the icon is the one real button, so a keyboard still reaches it).
 function Tool({label, icon, onClick, hint, badge}) {
+  // A plain div takes the press: the Astryx stack does not pass onClick to the page. The icon Button handles its own press.
   return (
-    <VStack gap={0} align="center" title={hint} style={{flex: '1 1 0', minWidth: 0, position: 'relative'}}>
+    <div title={hint} onClick={(e) => { if (!e.target.closest('button')) onClick(); }}
+      style={{flex: '1 1 0', minWidth: 0, position: 'relative', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '2px 0'}}>
       <Button label={label} isIconOnly variant="ghost" size="md" icon={<Icon icon={icon} size="md" />} onClick={onClick} />
       <Text type="supporting" color="secondary">{label}</Text>
       {badge && <span style={{position: 'absolute', top: -6, right: 'calc(50% - 58px)'}}><Badge label={badge} /></span>}
-    </VStack>
+    </div>
   );
 }
 
