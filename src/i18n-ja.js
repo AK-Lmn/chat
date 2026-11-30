@@ -334,12 +334,12 @@ export const JA_PATTERNS = [
   [/^OpenRouter login failed: (.+)$/, (m) => `OpenRouter へのログインに失敗しました: ${m[1]}`],
 ];
 
-// Plain JS for the browser, sent only with /ja/. No template placeholders inside: the dictionary is JSON and the patterns are
+// Plain JS for the browser, sent only with a translated page (/ja/, /hi/). No template placeholders inside: the dictionary is JSON and the patterns are
 // rebuilt from their source. It also adds a small "English" link back to / and sets window.__LANG and window.__t for the app.
-export const jaScript = () => {
-  const pats = JA_PATTERNS.map(([re, fn]) => `[${re.toString()},${fn.toString()}]`).join(',');
-  return `(function(){var D=${JSON.stringify(JA).replace(/</g, '\\u003c')},P=[${pats}];
-window.__LANG='ja';
+export const langScript = (code, dict, patterns) => {
+  const pats = patterns.map(([re, fn]) => `[${re.toString()},${fn.toString()}]`).join(',');
+  return `(function(){var D=${JSON.stringify(dict).replace(/</g, '\\u003c')},P=[${pats}];
+window.__LANG='${code}';
 var SKIP=['SCRIPT','STYLE','TEXTAREA','INPUT','CODE','PRE','SVG'],busy=false,ATTRS=['placeholder','title','aria-label'];
 function tr(s){var k=s.trim();if(!k)return s;var v=D[k];if(v===undefined){for(var i=0;i<P.length;i++){var m=P[i][0].exec(k);if(m){v=P[i][1](m);break;}}}
   return v===undefined?s:s.replace(k,v);}
@@ -355,7 +355,7 @@ function fix(root){if(busy)return;busy=true;try{
     else if(n.nodeType===1&&!skip(n,1)){for(var i=0;i<3;i++){var a=n.getAttribute(ATTRS[i]);if(a){var t3=tr(a);if(t3!==a)n.setAttribute(ATTRS[i],t3);}}}
     n=w.nextNode();}
 }finally{busy=false;}}
-function start(){document.documentElement.lang='ja';fix(document.body);
+function start(){document.documentElement.lang='${code}';fix(document.body);
   new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='characterData')fix(m.target);else if(m.type==='attributes')fix(m.target);else m.addedNodes.forEach(fix);});})
     .observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});
   var a=document.createElement('a');a.href='/';a.id='langsw';a.lang='en';a.hreflang='en';a.textContent='English';
@@ -363,3 +363,4 @@ function start(){document.documentElement.lang='ja';fix(document.body);
   a.onclick=function(){try{localStorage.setItem('chat_lang','en');}catch(e){}};document.body.appendChild(a);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();})();`;
 };
+export const jaScript = () => langScript('ja', JA, JA_PATTERNS);

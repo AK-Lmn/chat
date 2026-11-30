@@ -5,7 +5,7 @@ import { SEO_HEAD, seoHead } from '../src/page.js';
 import worker from '../src/index.js';
 
 const hreflangs = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
-const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'x-default https://chat.flisk.si/'];
+const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
 
 test('English stays the default: / is lang en, canonical to /, with no Japanese script', () => {
   const html = chatPage({ login: 'ada' });

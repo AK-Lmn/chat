@@ -554,14 +554,18 @@ export const KEYBOARD_FIT = "(function(){var v=window.visualViewport,r=document.
 
 // What search engines and link previews read about the home page. /classic and the new page at / both use it (#350).
 const DESC_JA = 'Flisk Chat: ウェブサイト、アプリ、複数サービスのシステム、またはタスクを説明するだけ。本物のコンピューターで実行し、結果と公開リンクをお届けします。無料モデル、ログイン不要。';
-// The home page in English (at /) and in Japanese (at /ja/). Each carries the same hreflang set, and its own canonical link:
+const DESC_HI = 'Flisk Chat: वेबसाइट, ऐप, कई सेवाओं वाला सिस्टम या कोई कार्य बताइए। यह असली कंप्यूटर पर चलता है और आपको नतीजा और सार्वजनिक लिंक देता है। मुफ़्त मॉडल, साइन-इन की ज़रूरत नहीं।';
+// The home page in English (at /), Japanese (/ja/) and Hindi (/hi/). Each carries the same hreflang set, and its own canonical link:
 // English stays the default (x-default), and nobody is redirected by language.
+const SEO_LANGS = { en: { url: 'https://chat.flisk.si/', desc: DESC, locale: 'en_US', alt: 'Flisk Chat: open a browser, type, it gets done' },
+  ja: { url: 'https://chat.flisk.si/ja/', desc: DESC_JA, locale: 'ja_JP', alt: 'Flisk Chat: ブラウザーを開いて、入力するだけで完了' },
+  hi: { url: 'https://chat.flisk.si/hi/', desc: DESC_HI, locale: 'hi_IN', alt: 'Flisk Chat: ब्राउज़र खोलें, लिखें, काम हो जाता है' } };
 export const seoHead = (lang = 'en') => {
-  const ja = lang === 'ja';
-  const url = ja ? 'https://chat.flisk.si/ja/' : 'https://chat.flisk.si/';
-  const desc = ja ? DESC_JA : DESC;
-  const alt = ja ? 'Flisk Chat: ブラウザーを開いて、入力するだけで完了' : 'Flisk Chat: open a browser, type, it gets done';
-  return `<meta name="robots" content="index,follow"><link rel="canonical" href="${url}"><link rel="alternate" hreflang="en" href="https://chat.flisk.si/"><link rel="alternate" hreflang="ja" href="https://chat.flisk.si/ja/"><link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/"><meta property="og:title" content="Flisk Chat"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:type" content="website"><meta property="og:locale" content="${ja ? 'ja_JP' : 'en_US'}"><meta property="og:locale:alternate" content="${ja ? 'en_US' : 'ja_JP'}"><meta property="og:image" content="https://chat.flisk.si/og.png?v=1"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${alt}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Flisk Chat"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="https://chat.flisk.si/og.png?v=1"><meta name="description" content="${desc}">`;
+  const cur = SEO_LANGS[lang] || SEO_LANGS.en;
+  const { url, desc, alt } = cur;
+  const alts = Object.entries(SEO_LANGS).filter(([, v]) => v !== cur).map(([, v]) => `<meta property="og:locale:alternate" content="${v.locale}">`).join('');
+  const links = Object.entries(SEO_LANGS).map(([k, v]) => `<link rel="alternate" hreflang="${k}" href="${v.url}">`).join('') + `<link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/">`;
+  return `<meta name="robots" content="index,follow"><link rel="canonical" href="${url}">${links}<meta property="og:title" content="Flisk Chat"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:type" content="website"><meta property="og:locale" content="${cur.locale}">${alts}<meta property="og:image" content="https://chat.flisk.si/og.png?v=1"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${alt}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Flisk Chat"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="https://chat.flisk.si/og.png?v=1"><meta name="description" content="${desc}">`;
 };
 export const SEO_HEAD = seoHead('en');
 export const ICON_HEAD = `<link rel="icon" href="${FAVICON}"><link rel="apple-touch-icon" href="/apple-touch-icon.png">`;
