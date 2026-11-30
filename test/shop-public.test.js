@@ -136,6 +136,78 @@ describe('who may set the store', () => {
   });
 });
 
+describe('an owner detaches the public store', () => {
+  const detach = async (env, login, shop, extra = {}) => handle(new Request(`${ORIGIN}/api/shop-store`, { method: 'POST', headers: { cookie: await cookieOf(env, login), origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ shop, detach: true, ...extra }) }), env, {});
+  const rowOf = async (env, id) => JSON.parse((await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first()).html);
+  test('detach removes publicStore, sets the source back to preview, and the shop answers 409 on the cart again', async () => {
+    const { env, id } = await liveShop();
+    expect((await rowOf(env, id)).publicStore).toEqual(STORE);
+    const r = await detach(env, 'ada', id);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, source: 'preview', changed: true, grant: false, store: null });
+    const spec = await rowOf(env, id);
+    expect(spec.publicStore).toBeUndefined();
+    expect(spec.source).toBe('preview');
+    expect(spec.name).toBe('Hearth');
+    const f = thorFake();
+    expect((await post(env, `/shop/${id}/api/cart-create`, {}, f)).status).toBe(409);
+    expect(f.calls.length).toBe(0);
+    // it can be attached again, and detaching a shop with no store is fine
+    expect((await attach(env, 'ada', id, STORE)).status).toBe(200);
+    expect((await detach(env, 'ada', id)).status).toBe(200);
+    expect((await detach(env, 'ada', id)).status).toBe(200);
+  });
+  test('detaching a shop with no public store changes nothing and says so; a granted store keeps its thor source', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Plain', collections: [{ name: 'C' }] }), ORIGIN)).url);
+    const before = (await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first()).html;
+    const r = await detach(env, 'ada', id);
+    expect(await r.json()).toEqual({ ok: true, source: 'preview', changed: false, grant: false, store: null });
+    expect((await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first()).html).toBe(before);
+    // a shop on the older granted-store path (spec.store, source thor)
+    const granted = cleanShop({ name: 'Granted', collections: [{ name: 'C' }], source: 'thor', store: { slug: 'acme', storeId: 'st_9' } }, 60000, { trusted: true });
+    expect(granted.source).toBe('thor');
+    await env.DB.prepare('UPDATE sites SET html = ? WHERE id = ?').bind(JSON.stringify(granted), `shop-${id}`).run();
+    const g = await detach(env, 'ada', id);
+    expect(await g.json()).toEqual({ ok: true, source: 'thor', changed: false, grant: true, store: null });
+    expect(await rowOf(env, id)).toEqual(granted);
+    // attach on top, then detach: the public store goes, the grant and thor stay
+    expect((await attach(env, 'ada', id, STORE)).status).toBe(200);
+    const d = await detach(env, 'ada', id);
+    expect(await d.json()).toEqual({ ok: true, source: 'thor', changed: true, grant: true, store: null });
+    const spec = await rowOf(env, id);
+    expect(spec.publicStore).toBeUndefined();
+    expect(spec.store).toEqual(granted.store);
+    expect(spec.source).toBe('thor');
+  });
+  test('status reads what is attached, writes nothing, is owner-only and does not use up the daily attaches', async () => {
+    const { env, id } = await liveShop();
+    const status = async (login, shop) => handle(new Request(`${ORIGIN}/api/shop-store`, { method: 'POST', headers: { cookie: await cookieOf(env, login), origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ shop, status: true }) }), env, {});
+    const before = (await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first()).html;
+    for (let i = 0; i < 30; i++) expect((await status('ada', id)).status).toBe(200);
+    expect(await (await status('ada', id)).json()).toEqual({ ok: true, source: 'thor', changed: false, grant: false, store: { slug: 'hearth-demo', country: 'DE', currency: 'EUR' } });
+    expect((await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first()).html).toBe(before);
+    expect((await status('eve', id)).status).toBe(404);
+    expect((await status('ada', 'nothex')).status).toBe(400);
+    expect((await detach(env, 'ada', id)).status).toBe(200);
+  });
+  test('only the owner may detach; a store: null alone is not a detach; anonymous gets 403', async () => {
+    const { env, id } = await liveShop();
+    expect((await detach(env, 'eve', id)).status).toBe(404);
+    expect((await attach(env, 'ada', id, null)).status).toBe(400);
+    expect((await rowOf(env, id)).publicStore).toEqual(STORE);
+    expect((await detach(env, 'anon-0123456789abcdef', id)).status).toBe(403);
+    expect((await detach(env, 'ada', 'nothex')).status).toBe(400);
+    expect((await rowOf(env, id)).publicStore).toEqual(STORE);
+  });
+  test('detach counts against the same daily quota as attach', async () => {
+    const { env, id } = await liveShop();
+    let last = 0;
+    for (let i = 0; i < 25 && last !== 429; i++) last = (await detach(env, 'ada', id)).status;
+    expect(last).toBe(429);
+  });
+});
+
 describe('publicThorSource', () => {
   test('refuses a bad store or slug without calling out, and allows only its own documents', async () => {
     for (const slug of ['a/../b', 'Evil', 'x.y', 'a@b']) {
