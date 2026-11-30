@@ -3,7 +3,8 @@
 //   1. a fan-out to free public APIs that do not block Workers (Wikipedia, Hacker News, GitHub, Stack Overflow, arXiv,
 //      DuckDuckGo's page as one best-effort source);
 //   2. our own bm25 ranking over all of it, with junk dropped (a result must match the question), dedupe by address;
-//   3. the answer is kept for an hour in the Cache API (free, no database, no KV), so a repeated question costs nothing.
+//   3. the answer is kept in the Cache API (free, no database, no KV): 10 minutes for "latest"/news questions, a day for plain
+//      facts, keyed by the question's sorted topic words, so a repeated question costs nothing.
 // Serverless and free-plan friendly: no D1, no KV writes, no hosted service.
 
 export const MODES = ['chat', 'build', 'create', 'search', 'computer'];
@@ -175,8 +176,19 @@ export function bm25Rank(query, docs) {
 const sameUrl = (u) => String(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 
 // ---- cache: the Cache API of the Worker's data centre (free, no binding, nothing to create) ----
-const CACHE_SECONDS = 3600;
-const cacheKey = (q) => new Request(`https://search.chat.flisk.si/v3?q=${encodeURIComponent(q.toLowerCase())}`);
+// The key is the question's topic words, sorted: "latest bun release" and "bun release latest" share one entry (a cheap
+// stand-in for a semantic cache, no embeddings). The lifetime follows how fast the answer goes stale.
+const FRESH_Q = /\b(latest|today|now|current|currently|news|price|prices|score|scores|weather|tonight|breaking|recent|new in)\b/i;
+export const CACHE_FRESH_SECONDS = 600; // recency-sensitive questions: 10 minutes
+export const CACHE_STABLE_SECONDS = 86400; // plain facts: a day
+export const cacheSeconds = (q) => (FRESH_Q.test(q) || RELEASE_Q.test(q) ? CACHE_FRESH_SECONDS : CACHE_STABLE_SECONDS);
+// The words as typed, lowercased and sorted: digits, one-letter words and symbols stay ("python 2" != "python 3",
+// "c++" != "c#"). The freshness flag is part of the key, so a plain question and a "latest" one never share an entry.
+export const cacheTopic = (q) => {
+  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+  return `${cacheSeconds(q) === CACHE_FRESH_SECONDS ? 'fresh' : 'stable'}|${words}`;
+};
+const cacheKey = (q) => new Request(`https://search.chat.flisk.si/v5?q=${encodeURIComponent(cacheTopic(q))}`);
 async function cacheGet(cache, q) {
   try {
     const hit = await cache?.match(cacheKey(q));
@@ -187,19 +199,24 @@ async function cacheGet(cache, q) {
 }
 async function cachePut(cache, q, results) {
   try {
-    await cache?.put(cacheKey(q), new Response(JSON.stringify(results), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${CACHE_SECONDS}` } }));
+    await cache?.put(cacheKey(q), new Response(JSON.stringify(results), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${cacheSeconds(q)}` } }));
   } catch {}
 }
 
 // Returns { results: [{ title, url, snippet, source }] } or { error }. `cache` defaults to the data centre's Cache API.
-export async function searchWeb(query, { fetch = globalThis.fetch, only = null, cache = globalThis.caches?.default } = {}) {
+export async function searchWeb(query, { fetch = globalThis.fetch, only = null, cache = globalThis.caches?.default, log = (e) => console.log(JSON.stringify(e)) } = {}) {
   const q = cleanQuery(query);
   if (!q) return { error: 'the search needs words to look for' };
+  const t0 = Date.now();
   const saved = await cacheGet(cache, q);
-  if (saved?.length) return { results: saved, cached: true };
+  if (saved?.length) {
+    try { log({ event: 'search', q, cached: true, results: saved.length, ms: Date.now() - t0 }); } catch {}
+    return { results: saved, cached: true };
+  }
   const timed = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   const names = (only || Object.keys(SOURCES)).filter((n) => SOURCES[n]);
-  const live = await Promise.all(names.map((n) => SOURCES[n](q, timed).then((rs) => rs.filter((x) => x.url && x.title).map((x) => ({ ...x, source: n }))).catch(() => [])));
+  const failed = [];
+  const live = await Promise.all(names.map((n) => SOURCES[n](q, timed).then((rs) => rs.filter((x) => x.url && x.title).map((x) => ({ ...x, source: n }))).catch(() => { failed.push(n); return []; })));
   const seen = new Set();
   const merged = live.flat().filter((r) => {
     const k = sameUrl(r.url);
@@ -210,7 +227,8 @@ export async function searchWeb(query, { fetch = globalThis.fetch, only = null, 
   // Every source but a real search engine (DuckDuckGo) answers with its closest items, right or wrong: an item is kept only
   // when a topic word is in its title.
   const ranked = bm25Rank(q, merged.filter((r) => r.source === 'duckduckgo' || titled(q, r))).slice(0, MAX_RESULTS);
-  if (!ranked.length) return { error: `no web results for "${q}"` };
+  const note = (extra) => { try { log({ event: 'search', q, cached: false, ms: Date.now() - t0, failed, perSource: Object.fromEntries(names.map((n, i) => [n, live[i].length])), ...extra }); } catch {} };
+  if (!ranked.length) { note({ results: 0 }); return { error: `no web results for "${q}"` }; }
   const results = ranked.map(({ title, url, snippet, source }) => ({ title, url, snippet, source }));
   // A search snippet is a fragment ("The 2022 FIFA World Cup was the 22nd..."); the answer is in the page's opening
   // paragraph. Read it for the best three Wikipedia pages (Wikipedia's summary API: free, no key).
@@ -220,7 +238,9 @@ export async function searchWeb(query, { fetch = globalThis.fetch, only = null, 
     const extract = text(j?.extract, 600);
     if (extract.length > r.snippet.length) r.snippet = extract;
   }));
-  await cachePut(cache, q, results);
+  // A partial answer (a source timed out or failed) is not kept: the next try gets the full set.
+  if (!failed.length) await cachePut(cache, q, results);
+  note({ results: results.length });
   return { results };
 }
 
