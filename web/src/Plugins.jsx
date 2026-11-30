@@ -51,10 +51,10 @@ function Tile({p}) {
   );
 }
 
-export function PluginsDialog({open, onClose, onStudio, onIcons, onReadAloud, onAltText, onVoiceCommands, onHistorySearch, onSignPdf, onHeic, onOcr}) {
+export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcons, onReadAloud, onAltText, onVoiceCommands, onHistorySearch, onSignPdf, onHeic, onOcr}) {
   const [q, setQ] = useState('');
   const [tab, setTab] = useState('all');
-  useEffect(() => { if (open) { setQ(''); setTab('all'); } }, [open]);
+  useEffect(() => { if (open) { setQ(''); setTab(startTab); } }, [open, startTab]);
   // GitHub and Linear are the connectors that hold a sign-in, so their rows show Connect or Disconnect.
   const [acct, setAcct] = useState(null);
   const [busy, setBusy] = useState('');

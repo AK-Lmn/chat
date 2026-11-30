@@ -14,8 +14,20 @@ test('the page always sends ask: the Jev router decides, there is no mode picker
   expect(app).not.toMatch(/chat_mode\b/);
 });
 
-test('every extra control lives in the + menu, each row with a live demo', () => {
-  for (const kind of ['dictate', 'talk', 'attach', 'computers', 'model']) expect(app).toContain(`<Demo kind="${kind}" />`);
+test('every extra control lives in the + menu: rows with a live demo, and a fixed icon footer; Voice talk sits with the counters', () => {
+  expect(app).toContain('<Demo kind="attach" />');
+  // Dictate, Computers and AI model are the fixed footer; the Tip still explains all five with its scenes.
+  expect(app).toContain('footer={<PlusFooter');
+  for (const kind of ['dictate', 'talk', 'attach', 'computers', 'model']) expect(app).toContain(`{kind: '${kind}'`);
+  expect(app).toContain("label: 'Connectors'");
+});
+
+test('the + menu header shows what is left today from the same counters the gates use', () => {
+  const plus = readFileSync(new URL('../web/src/PlusMenu.jsx', import.meta.url), 'utf8');
+  expect(app).toContain('header={<PlusHeader');
+  expect(plus).toContain("fetch('/settings/data'");
+  for (const key of ['tasks', 'pictures', 'talk', 'computer']) expect(plus).toContain(`key: '${key}'`);
+  expect(plus).not.toContain('Wolf');
 });
 
 test('the text area keeps the pill colour and + , text, send share one 32px row', () => {
