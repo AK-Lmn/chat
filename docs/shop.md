@@ -80,7 +80,8 @@ Nobody is asked for a token, in chat or anywhere. The Thor Storefront token has 
 - flisk-sh/login accepts only `connect=github-read` and `src/grant.js` there is GitHub-specific. There is no `connect=commerce-storefront` and no `/commerce/` allow-list proxy.
 - Fleet's vault holds sandbox-provider ids only.
 - How a merchant hands the token over (a login-hosted form, or a Thor OAuth flow if there is one) is undecided.
-- It is unconfirmed whether a Thor Storefront token is public by design or secret. That decides whether login must hold it.
+- Thor's docs (docs.thorcommerce.io, concepts/api/authentication) settle most of this: a *public* Storefront project allows anonymous requests, so it needs no token, only ids (project slug, store id, price channel, country, currency; the store id is not the slug). A *protected* project needs `X-Thor-Storefront-Token`, which stays secret and server-side. Only protected stores need a home for a secret.
+- A store can be created by the visitor with Thor's own `npx create-thor-store` onboarding (browser steps done by the person; it ends with slug, token, channel, market, currency). Running it on a fleet computer so the values never pass through chat is an idea, not built or confirmed.
 
 Until then the shop stays in preview. `capabilities/commerce.json`, flisk-sh/connectors `connectors/commerce.json` and login's future
 allow list must change together; the sync script and tests pin only the first two, and the chat copy is a manual copy for now.
@@ -103,6 +104,8 @@ allow list must change together; the sync script and tests pin only the first tw
 - **Categories vs collections.** See above.
 - **Shop requests are previews only.** 'a shop' was taken out of the app-path prompt rules. Restore it, or limit the shop action to requests that name Thor or a connected store, if a working but plain app shop matters more than the Thor preview.
 - **Numbers are proposals, not agreed:** `SHOPS_PER_LOGIN` = 2, `SHOP_QUOTA` = 600 store calls per visitor address per day (`src/limits.js`), at most 24 products shown per page (`MAX_PAGE_ITEMS`; Thor decides the page, because the reference grid operation takes no page-size variable), a 32 KB spec.
-- **Public or secret token.** Decides where the grant lives.
+- **Public stores first.** Since a public Thor project needs no token, `source: thor` could be switched on for public stores with ids only, before login grows `commerce-storefront`. Protected stores wait for login. Not built.
+- **Request context.** Thor requires one context from product pages to the cart: `storeId`, price channel, `priceCurrency`/`priceCountry` (cart: `currency`/`countryCode`), optional locale. Keep a server-side market-to-ids map; the browser may only pick a market. An existing cart keeps its own context, so changing market means a new cart. Cache keys must include market, locale, filters, sort and page. Optional B2B `THOR_COMPANY_LOCATION_ID` gives buyer prices; not supported here.
+- **Collections.** Thor has real collections (Admin side); whether the Storefront API lists them is unchecked, so categories still stand in.
 - **Is a preview enough** for the owner to see a real shop? A product decision.
 - **Name.** The connector is `commerce`, with Thor behind it; renaming it would touch both repos.
