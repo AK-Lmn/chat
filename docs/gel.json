@@ -33,7 +33,8 @@
     "env-example-parity": "report",
     "seo-meta": "report",
     "site-files": "report",
-    "legal-pages": "report"
+    "legal-pages": "report",
+    "repeat-fix": "report"
   },
   "north_star": {
     "metric": "bounce rate of chat.flisk.si visits (last 7 days, Flisk Analytics)",
