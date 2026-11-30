@@ -35,10 +35,12 @@ const EARLY_EVENTS = new Set(['delta', 'thinking', 'sources']);
 import { placeFrom, warmWeather, weatherNote } from './weather.js';
 import { ALEXA_PER_DAY, MAX_VOICE, alexaHandle, sign as alexaSign } from './alexa.js';
 import { withSecurityHeaders } from './security-headers.js';
+import { handleShop } from './shop-route.js';
+import { MAX_SHOP_BYTES } from './shop.js';
 import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, transcribe } from './voice.js';
 export * from './voice.js';
 import { runEvents, sendTrace } from './trace.js';
-import { usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
+import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 export * from './limits.js';
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
@@ -244,8 +246,20 @@ export async function publishSite(env, login, content, origin, limit = MAX_SITE_
   if (bytes > limit) return { error: `the page is ${bytes} bytes; the limit is ${limit}` };
   const id = hex(8);
   await env.DB.prepare('INSERT INTO sites (id, login, html, created) VALUES (?, ?, ?, ?)').bind(id, login, content, new Date().toISOString()).run();
-  await env.DB.prepare('DELETE FROM sites WHERE login = ? AND id NOT IN (SELECT id FROM sites WHERE login = ? ORDER BY created DESC LIMIT ?)').bind(login, login, SITES_PER_LOGIN).run();
+  // Shops share the table (ids "shop-..."); they are counted and dropped on their own, never here.
+  await env.DB.prepare("DELETE FROM sites WHERE login = ? AND id NOT LIKE 'shop-%' AND id NOT IN (SELECT id FROM sites WHERE login = ? AND id NOT LIKE 'shop-%' ORDER BY created DESC LIMIT ?)").bind(login, login, SITES_PER_LOGIN).run();
   return { url: `${(env.APP_ORIGIN || origin).replace(/\/$/, '')}/s/${id}` };
+}
+
+// A shop (src/shop.js): the cleaned spec as JSON in the sites table under the id "shop-<hex>", so there is no new table. Kept 7 days
+// (an open decision, see docs/shop.md), the oldest dropped over SHOPS_PER_LOGIN. The link is /shop/<hex>.
+export async function publishShop(env, login, spec, origin) {
+  const body = JSON.stringify(spec);
+  if (new TextEncoder().encode(body).length > MAX_SHOP_BYTES) return { error: 'that shop is too big' };
+  const id = hex(8);
+  await env.DB.prepare('INSERT INTO sites (id, login, html, created) VALUES (?, ?, ?, ?)').bind(`shop-${id}`, login, body, new Date().toISOString()).run();
+  await env.DB.prepare("DELETE FROM sites WHERE login = ? AND id LIKE 'shop-%' AND id NOT IN (SELECT id FROM sites WHERE login = ? AND id LIKE 'shop-%' ORDER BY created DESC LIMIT ?)").bind(login, login, SHOPS_PER_LOGIN).run();
+  return { url: `${(env.APP_ORIGIN || origin).replace(/\/$/, '')}/shop/${id}` };
 }
 
 // A video a task made: kept as base64 parts in D1 (a row holds at most 2 MB), linked by an unguessable id, 7 days,
@@ -386,7 +400,7 @@ export async function handle(request, env = {}, opts = {}) {
   return handleRequest(request, env, opts);
 }
 
-async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil = null, socketPair = null, now = Date.now() } = {}) {
+async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil = null, socketPair = null, now = Date.now(), commerceConn = null } = {}) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const origin = env.PUBLIC_ORIGIN || url.origin;
@@ -517,9 +531,14 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
   // The app kit (Astryx look) as a stylesheet, for pages and apps that are not published as one file.
   if (request.method === 'GET' && path === '/_kit/astryx.css') return new Response(KIT_CSS, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } });
 
+  if (path.startsWith('/shop/')) {
+    const shop = await handleShop(request, env, { fetchImpl, commerceConn, now });
+    return shop || html(notFoundPage('Shop not found', 'This shop expired or never existed.'), 404, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'", 'x-robots-tag': 'noindex' });
+  }
+
   const sm = /^\/s\/([a-f0-9]{16})$/.exec(path);
   if (sm && request.method === 'GET') {
-    const row = await env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(sm[1]).first();
+    const row = await env.DB.prepare("SELECT * FROM sites WHERE id = ? AND id NOT LIKE 'shop-%'").bind(sm[1]).first();
     if (!row || Date.now() - Date.parse(row.created) > SITE_DAYS * 86400_000) return html(notFoundPage('Page not found', 'This page expired or never existed.'), 404);
     return siteResponse(row);
   }
@@ -759,7 +778,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       overQuota(env, 'computer', { anon, id: await who(login) }).catch(() => {}); // counted for Usage today, never refused
       return { model: m.ask, settle: () => refund(), maxSteps: chosen.free ? MAX_STEPS : BYO_STEPS, vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen) };
     };
-    const job = runOverSocket(server, { lookupFacts: (q) => lookup(q), gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
+    const job = runOverSocket(server, { lookupFacts: (q) => lookup(q), gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
     if (waitUntil) waitUntil(job);
     return socketPair ? json(200, { socket: true }) : new Response(null, { status: 101, webSocket: client });
   }
@@ -785,7 +804,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const body = await readJson(request);
       if (!body || typeof body !== 'object' || typeof body.id !== 'string') return json(400, { error: 'say which connector' });
       if (await overQuota(env, 'connector', { anon, id: await who(login) })) return json(429, { error: 'connector limit for today' });
-      return json(200, await runConnector(body, { env, login, anon, origin, fetchImpl }));
+      return json(200, await runConnector(body, { env, login, anon, origin, fetchImpl, commerce: commerceConn && !anon ? await commerceConn({ login }, env).catch(() => null) : null }));
     }
 
     // Linear needs the visitor's own API key. It is checked with Linear, sealed with KEY_SECRET and never shown again.
@@ -946,7 +965,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const decision = await (decide(env)?.(task, { needLang: !detectLang(task) }) ?? null);
       const turnLang = decision?.lang && !detectLang(task) ? decision.lang : heuristicLang;
       if (decision?.lang && heuristicLang && decision.lang !== heuristicLang) await sendTrace(env, { route: '/api/run', kind: 'unexpected', why: `Jev says ${decision.lang}, word lists say ${heuristicLang}`, lang: turnLang }, fetchImpl);
-      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), lookupFacts: (q) => lookup(q), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
+      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), lookupFacts: (q) => lookup(q), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
         .then(async (r) => {
           if (needPod) return;
           for (const e of buffered) send(e);
@@ -973,7 +992,7 @@ export default {
   fetch: async (request, env, ectx) =>
     withSecurityHeaders(
       await handle(request, env, { waitUntil: ectx?.waitUntil ? (p) => ectx.waitUntil(p) : null }).catch((e) => (console.error('chat failed', e), json(500, { error: 'chat failed' }))),
-      { permissionsPolicy: 'camera=(), microphone=(self), geolocation=()' },
+      { permissionsPolicy: 'camera=(), microphone=(self), geolocation=()', path: new URL(request.url).pathname },
     ),
   // Hourly (wrangler.toml [triggers]): delete computers that are past their time.
   scheduled: (event, env, ectx) => {

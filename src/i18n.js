@@ -239,6 +239,8 @@ export const UK = {
   'not a picture': 'це не картинка',
   'pick one of the listed AI models': 'оберіть одну з моделей зі списку',
   'videos are not set up here': 'відео тут не налаштовано',
+  'shops are not set up here': 'магазини тут не налаштовано',
+  'that shop is too big': 'цей магазин завеликий',
   'that file is not text': 'цей файл не є текстом',
   'Copy my task': 'Скопіювати моє завдання',
   'Copied': 'Скопійовано',

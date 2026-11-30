@@ -1,8 +1,9 @@
 // Connectors in plugins/catalog.json (group "Connectors"). A typed or spoken request for one is answered by chat itself, never
 // by the model, so it cannot pretend to post to Slack or read Linear:
 //   ready ones (GitHub, Linear, web search, maps) are run by the server, POST /api/connector (src/connectors.js);
-//   coming-soon ones (Slack, Drive, Notion) get a plain "not connected yet".
+//   coming-soon ones (Slack, Drive, Notion, Thor commerce) get a plain "not connected yet".
 import catalog from '../../plugins/catalog.json';
+import { parseCommerceCommand } from '../../src/plugin-commerce.js';
 import { parseGdriveCommand } from '../../src/plugin-gdrive.js';
 import { parseGithubPluginCommand } from '../../src/plugin-github.js';
 import { parseLinearCommand } from '../../src/plugin-linear.js';
@@ -12,7 +13,7 @@ import { parseSearchCommand } from '../../src/plugin-search.js';
 import { parseSlackCommand } from '../../src/plugin-slack.js';
 
 // Each connector's own parser, keyed by its catalog id. A match means the person asked that connector to do something.
-const PARSERS = { slack: parseSlackCommand, linear: parseLinearCommand, github: parseGithubPluginCommand, 'google-drive': parseGdriveCommand, notion: parseNotionCommand, search: parseSearchCommand, maps: parseMapsCommand };
+const PARSERS = { slack: parseSlackCommand, linear: parseLinearCommand, github: parseGithubPluginCommand, 'google-drive': parseGdriveCommand, notion: parseNotionCommand, search: parseSearchCommand, maps: parseMapsCommand, commerce: parseCommerceCommand };
 
 export const CONNECTORS = catalog.plugins.filter((p) => p.group === 'Connectors');
 export const SOON_CONNECTORS = CONNECTORS.filter((p) => p.status === 'soon');

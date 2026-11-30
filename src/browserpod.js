@@ -80,7 +80,7 @@ export function browserComputer(send, { callMs = CALL_MS, wait = (ms) => new Pro
 // One task over one socket. The first message is the task ({ task, history, files, ai, pod: { engine, python } }); after that the page only sends
 // pod_reply messages. gate(body) -> { refuse: { status, ... } } or { model, maxSteps, modelName, vision }.
 // socket: { send(text), close(), addEventListener('message' | 'close' | 'error', fn) }.
-export function runOverSocket(socket, { gate, origin, publish, photo, saveImage = null, saveVideo, fetchImpl = fetch, callMs, wait, run = runTask, lookupFacts = null }) {
+export function runOverSocket(socket, { gate, origin, publish, publishShop = null, photo, saveImage = null, saveVideo, fetchImpl = fetch, callMs, wait, run = runTask, lookupFacts = null }) {
   const send = (e) => {
     try {
       socket.send(JSON.stringify(e));
@@ -126,7 +126,7 @@ export function runOverSocket(socket, { gate, origin, publish, photo, saveImage 
       }
       // A closed tab cannot run anything: stop asking the model too.
       const model = async (messages) => (pod.closed ? { error: 'the browser tab closed', kind: 'other' } : ok.model(messages));
-      const r = await run({ mode: cleanMode(msg.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), lookupFacts, task, history: msg.history, origin, model, maxSteps: ok.maxSteps, computer: pod.computer, fetchImpl, files: cleanFiles(msg.files), vision: ok.vision, modelName: ok.modelName, note: noteFor(msg.pod), publish, photo, saveImage, saveVideo, emit: send, ...(wait ? { wait } : {}) });
+      const r = await run({ mode: cleanMode(msg.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), lookupFacts, task, history: msg.history, origin, model, maxSteps: ok.maxSteps, computer: pod.computer, fetchImpl, files: cleanFiles(msg.files), vision: ok.vision, modelName: ok.modelName, note: noteFor(msg.pod), publish, publishShop, photo, saveImage, saveVideo, emit: send, ...(wait ? { wait } : {}) });
       send({ type: 'done', ms: r.ms, error: r.error });
     } catch (e) {
       send({ type: 'error', error: String(e?.message || e).slice(0, 200) });

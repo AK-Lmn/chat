@@ -287,3 +287,26 @@ describe('Linear connector', () => {
     expect((await saveLinearKey({}, 'ada', LIN_KEY, fetch)).error).toContain('not switched on');
   });
 });
+
+describe('Thor commerce connector', () => {
+  it('answers "not connected" with no store grant and calls nothing', async () => {
+    let called = 0;
+    const { env } = await envWith();
+    const r = await runConnector({ id: 'commerce', cmd: 'products' }, { env, login: 'ada', fetchImpl: async () => (called++, new Response('{}')) });
+    expect(r).toMatchObject({ ok: false });
+    expect(r.text).toMatch(/No Thor store is connected/);
+    expect(called).toBe(0);
+  });
+  it('with a grant reads through login.flisk.si only and never puts the grant in the answer', async () => {
+    const urls = [];
+    const { env } = await envWith();
+    const fetchImpl = async (url, init) => {
+      urls.push(String(url));
+      return Response.json({ data: { products: { nodes: [{ id: 'p1', name: 'Mug', variants: { nodes: [] } }], pageInfo: {} } } });
+    };
+    const r = await runConnector({ id: 'commerce', cmd: 'products' }, { env, login: 'ada', fetchImpl, commerce: { base: 'https://login.test/commerce', grant: 'grant_abc_secret', store: {} } });
+    expect(r.ok).toBe(true);
+    expect(urls).toEqual(['https://login.test/commerce/storefront/graphql']);
+    expect(r.text).not.toContain('grant_abc_secret');
+  });
+});

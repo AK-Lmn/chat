@@ -4,12 +4,12 @@ import { CONNECTORS, SOON_CONNECTORS, connectorReply, parseConnectorCommand, run
 
 describe('connector commands', () => {
   it('every connector in the catalog answers its own voice phrases', () => {
-    expect(CONNECTORS.map((p) => p.id).sort()).toEqual(['github', 'google-drive', 'linear', 'maps', 'notion', 'search', 'slack']);
+    expect(CONNECTORS.map((p) => p.id).sort()).toEqual(['commerce', 'github', 'google-drive', 'linear', 'maps', 'notion', 'search', 'slack']);
     for (const p of CONNECTORS) for (const v of p.voice) expect(parseConnectorCommand(v)?.id).toBe(p.id);
   });
 
   it('GitHub, Linear, web search and maps are live; Slack, Drive and Notion are not connected yet', () => {
-    expect(SOON_CONNECTORS.map((p) => p.id).sort()).toEqual(['google-drive', 'notion', 'slack']);
+    expect(SOON_CONNECTORS.map((p) => p.id).sort()).toEqual(['commerce', 'google-drive', 'notion', 'slack']);
     for (const id of ['github', 'linear', 'search', 'maps']) expect(catalog.plugins.find((p) => p.id === id).status).toBe('ready');
     expect(parseConnectorCommand('my issues')).toMatchObject({ id: 'linear', live: true, args: { cmd: 'my-issues' } });
     expect(parseConnectorCommand('search the web for Cheap Flights')).toMatchObject({ id: 'search', live: true, args: { cmd: 'web-search', query: 'Cheap Flights' } });
@@ -23,6 +23,13 @@ describe('connector commands', () => {
   it('leaves ordinary requests to the model', () => {
     for (const t of ['how do I post to slack', 'build me a slack clone', 'my issues with css grid are', 'mystery novel ideas', 'open my drawer', 'search for cheap flights', 'directions please', 'what is the weather in Bled', ''])
       expect(parseConnectorCommand(t)).toBeNull();
+  });
+
+  it('Thor commerce is read only and not connected yet: its commands never run on the server', () => {
+    expect(parseConnectorCommand('show shop products')).toMatchObject({ id: 'commerce', live: false, action: 'products' });
+    expect(parseConnectorCommand('open product p-1')).toMatchObject({ id: 'commerce', live: false, action: 'get-product', args: { handle: 'p-1' } });
+    expect(connectorReply(parseConnectorCommand('list shop collections'))).toContain('not connected');
+    for (const t of ['add product p-1 to cart', 'pay for my cart', 'order product p-1']) expect(parseConnectorCommand(t)).toBeNull();
   });
 
   it('the coming-soon reply says nothing was sent', () => {

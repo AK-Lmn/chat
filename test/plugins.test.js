@@ -1,12 +1,12 @@
-// The plugin catalog: 52 plugins, each either ready or coming soon, so the picker never offers something that is not there.
+// The plugin catalog: 53 plugins, each either ready or coming soon, so the picker never offers something that is not there.
 import { describe, expect, test } from 'bun:test';
 import catalog from '../plugins/catalog.json';
 
 const list = catalog.plugins;
 describe('plugin catalog', () => {
-  test('has 52 plugins with unique ids', () => {
-    expect(list).toHaveLength(52);
-    expect(new Set(list.map((p) => p.id)).size).toBe(52);
+  test('has 53 plugins with unique ids', () => {
+    expect(list).toHaveLength(53);
+    expect(new Set(list.map((p) => p.id)).size).toBe(53);
   });
   test('every plugin has a title, a group, a status, an owner and a voice phrase', () => {
     for (const p of list) {
@@ -23,6 +23,12 @@ describe('plugin catalog', () => {
   test('the Studio tools are ready', () => {
     for (const id of ['remove-background', 'crop', 'rotate-flip', 'adjust', 'resize', 'text', 'photo-batch', 'merge-pdf', 'shrink-pdf', 'watermark-pdf', 'social-sizes', 'meme', 'sign-pdf', 'heic', 'ocr'])
       expect(list.find((p) => p.id === 'studio.' + id).status).toBe('ready');
+  });
+});
+
+describe('the Thor commerce connector in the catalog', () => {
+  test('is a coming-soon connector until login can connect a store', () => {
+    expect(list.find((p) => p.id === 'commerce')).toMatchObject({ title: 'Thor commerce', group: 'Connectors', status: 'soon', owner: 'flisk' });
   });
 });
 

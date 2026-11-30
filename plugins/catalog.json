@@ -486,6 +486,16 @@
       ]
     },
     {
+      "id": "commerce",
+      "title": "Thor commerce",
+      "group": "Connectors",
+      "status": "soon",
+      "owner": "flisk",
+      "voice": [
+        "show shop products"
+      ]
+    },
+    {
       "id": "slack",
       "title": "Slack",
       "group": "Connectors",

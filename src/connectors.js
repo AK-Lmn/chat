@@ -4,10 +4,13 @@
 //   search, maps  search.flisk.si and maps.flisk.si over MCP (read only, no account).
 //   github        api.github.com as the signed-in visitor, with the token from sign-in (src/github.js, public repos only).
 //   linear        api.linear.app with a personal API key the visitor saved in Settings, sealed with KEY_SECRET in D1.
+//   commerce      a Thor store read only (products, collections), through a grant from login.flisk.si. Login cannot hand one out yet,
+//                 so it answers "not connected" (docs/shop.md). It never adds to a cart, pays or shows a price we worked out.
 // Nothing here puts a token in an answer. Text that comes from other people (titles, bodies, snippets) is escaped so it can
 // never become markup.
 import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
+import { thorSource } from './shop-source.js';
 
 const TIMEOUT_MS = 12000;
 const signal = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined);
@@ -369,6 +372,39 @@ async function runLinear(req, ctx) {
 
 // ---- entry point ----
 // req comes from the page, so every field is checked above before it is used. ctx: { env, login, anon, origin, fetchImpl }.
+// ---- Thor commerce (read only) ----
+// ctx.commerce is the injected store grant { base, grant, store, shopUrl? } or nothing. Nothing provides one yet.
+const NO_STORE = 'No Thor store is connected to chat yet, so there is nothing to show. Login does not hand out store access yet; see docs/shop.md in flisk-sh/chat.';
+async function runCommerce(req, ctx) {
+  if (!ctx.commerce) return fail(NO_STORE);
+  const source = thorSource({ fetchImpl: ctx.fetchImpl, conn: ctx.commerce });
+  const shop = safeUrl(ctx.commerce.shopUrl).replace(/\/$/, '');
+  const link = (p) => (shop ? `[${esc(clip(p.name, 100))}](${safeUrl(`${shop}/products/${encodeURIComponent(p.handle)}`)})` : esc(clip(p.name, 100)));
+  const line = (p) => `- ${link(p)}${p.priceText ? ` · ${esc(clip(p.priceText, 40))}` : ''}`;
+  if (req.cmd === 'products') {
+    const r = await source.products({});
+    if (r.error) return fail(esc(r.error));
+    if (!r.products.length) return ok('The store has no products to show right now.');
+    return ok(['**Products** · prices as Thor gives them', '', ...r.products.slice(0, 12).map(line), ...(r.pageInfo.hasNext ? ['', '_There are more; open the shop to see them all._'] : [])].join('\n'));
+  }
+  if (req.cmd === 'collections') {
+    const r = await source.products({});
+    if (r.error) return fail(esc(r.error));
+    const seen = new Map();
+    for (const p of r.products) for (const c of p.categories || []) seen.set(c.id, c.name);
+    if (!seen.size) return ok('The store has no categories to show right now.');
+    return ok(['**Collections** · the store\'s categories', '', ...[...seen.values()].slice(0, 20).map((n) => `- ${esc(clip(n, 60))}`)].join('\n'));
+  }
+  if (req.cmd === 'get-product') {
+    const r = await source.product(String(req.handle || ''));
+    if (r.error) return fail(esc(r.error));
+    const p = r.product;
+    const vs = (p.variants || []).slice(0, 8).map((v) => `- ${esc(clip(v.name, 80))}${v.priceText ? ` · ${esc(clip(v.priceText, 40))}` : ''}${v.available === false ? ' · not available' : ''}`);
+    return ok([`**${esc(clip(p.name, 120))}**${p.priceText ? ` · ${esc(clip(p.priceText, 40))}` : ''}`, ...(p.description ? ['', esc(clip(p.description, 400))] : []), ...(vs.length ? ['', ...vs] : []), ...(shop ? ['', `[Open in the shop](${safeUrl(`${shop}/products/${encodeURIComponent(p.handle)}`)})`] : [])].join('\n'));
+  }
+  return fail('Say "show shop products", "list shop collections" or "open product <handle>".');
+}
+
 export async function runConnector(req, ctx) {
   const r = req && typeof req === 'object' ? req : {};
   const c = { ...ctx, fetchImpl: ctx.fetchImpl || fetch };
@@ -377,6 +413,7 @@ export async function runConnector(req, ctx) {
     if (r.id === 'maps') return await runMaps(r, c);
     if (r.id === 'github') return await runGithub(r, c);
     if (r.id === 'linear') return await runLinear(r, c);
+    if (r.id === 'commerce') return await runCommerce(r, c);
   } catch (e) {
     return fail(`That did not work: ${esc(clip(e?.message, 120))}`);
   }

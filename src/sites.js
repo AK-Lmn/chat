@@ -42,10 +42,10 @@ Extra fields per layout (all optional, short words, only what the user gave or p
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi;
 const PHONEISH = /\+?\(?\d[\d\s().-]{7,}\d/g;
 // A run of digits is a phone number when it has 9 or more digits and is not a date or a time range.
-const noContacts = (s) =>
+export const noContacts = (s) =>
   s.replace(EMAIL, '').replace(PHONEISH, (m) => (m.replace(/\D/g, '').length >= 9 && !/^\d{4}-\d{2}-\d{2}/.test(m.trim()) ? '' : m));
 
-const str = (v, max = 160) => {
+export const str = (v, max = 160) => {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
   return noContacts(String(v)).replace(/\s+/g, ' ').trim().slice(0, max);
 };
@@ -207,7 +207,7 @@ const MONOS = '"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace';
 // A fine grain over the page, drawn by an SVG noise filter: no image file.
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.55'/%3E%3C/svg%3E")`;
 
-function cinematicCss(s, hasPhoto) {
+export function cinematicCss(s, hasPhoto) {
   const [acc, accInk, , onAcc, bg] = ACCENTS[s.accent];
   const glow = `radial-gradient(60% 70% at 78% 38%,${rgba(acc, 0.32)},transparent 70%),radial-gradient(40% 50% at 95% 90%,${rgba(acc, 0.18)},transparent 70%),radial-gradient(50% 60% at 60% 0%,rgba(255,255,255,.06),transparent 70%)`;
   return `${FONTS('cinematic')}
@@ -251,7 +251,7 @@ footer{border-top:1px solid var(--line);padding:36px 0 56px;font-size:14px;color
 .r,.contact .rows .r{grid-template-columns:1fr;gap:4px}.facts li{padding-right:16px;margin-right:16px;letter-spacing:.1em;font-size:12px}.band{aspect-ratio:4/3}}`;
 }
 
-function editorialCss(s) {
+export function editorialCss(s) {
   const [acc, , accPaper, onAcc] = ACCENTS[s.accent];
   return `${FONTS('editorial')}
 :root{--bg:#EEECE5;--sf:#F6F4EE;--ink:#121212;--dim:#6B6A5F;--line:rgba(18,18,18,.82);--soft:rgba(18,18,18,.14);--acc:${acc};--accp:${accPaper};--on:${onAcc}}

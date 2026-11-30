@@ -7,6 +7,7 @@ import { parseWidget } from './widgets.js';
 import { cleanVideo, makeVideo } from './video.js';
 import { cleanSystem, makeSystem } from './system.js';
 import { cleanShare, KEEP_DAYS, shareApp } from './share.js';
+import { cleanShop } from './shop.js';
 import { cleanSite, LAYOUTS, photoPrompt, renderSite } from './sites.js';
 import { scrub, setupGithub } from './github.js';
 import { searchWords, sourcesNote, splitPoints, wantsLookup, withSources } from './lookup.js';
@@ -141,9 +142,9 @@ export function homePath(path) {
 
 // Some models write a function call, {"name": "say", "text": "..."} or {"name": "widget": {...}} (not even valid JSON), instead of
 // {"say": "..."}. Rewrites that to the one shape every other part of the loop reads; any other text comes back unchanged.
-const ACTION_NAMES = 'say|run|write|read|publish|worker|image|site|video|system|share|search|widget';
+const ACTION_NAMES = 'say|run|write|read|publish|worker|image|site|shop|video|system|share|search|widget';
 const NAME_WRAPPER = new RegExp(`^(\\s*(?:\`\`\`(?:json)?\\s*)?)\\{\\s*"name"\\s*:\\s*"(${ACTION_NAMES})"\\s*([,:])`);
-const NAME_PAYLOAD = { say: ['text', 'content', 'message', 'say'], run: ['command', 'run'], read: ['path', 'read'], publish: ['path', 'publish'], worker: ['path', 'worker'], search: ['query', 'search'] };
+const NAME_PAYLOAD = { say: ['text', 'content', 'message', 'say'], run: ['command', 'run'], read: ['path', 'read'], publish: ['path', 'publish'], worker: ['path', 'worker'], search: ['query', 'search'], shop: ['shop'] };
 export function unwrapName(text) {
   const s = String(text ?? '');
   const m = NAME_WRAPPER.exec(s);
@@ -245,6 +246,11 @@ export function parseAction(text) {
         if (spec) return { type: 'site', spec };
         return { type: 'bad', text: s, why: `A "site" needs "layout" (one of ${LAYOUTS.join(', ')}) and a "title". Send it again with both, or write and publish an index.html if no layout fits.` };
       }
+      if (a?.shop) {
+        const spec = cleanShop(a.shop);
+        if (spec) return { type: 'shop', spec };
+        return { type: 'bad', text: s, why: 'A "shop" needs a "name" (and "collections": [{"name": "", "blurb": ""}]). Words only: no products, prices or links. Send it again with the name.' };
+      }
       if (a?.image) {
         const spec = cleanImage(a.image);
         if (spec) return { type: 'image', spec };
@@ -268,7 +274,7 @@ export function parseAction(text) {
   }
   // An action that starts but never closes (the answer was cut off at the length limit, often a long file with no } in
   // it) is a bad reply to retry, never an answer to show.
-  if (start >= 0 && /^\s*\{\s*"(run|write|read|publish|worker|image|site|video|system|share|search|widget)"\s*:/.test(s.slice(start))) return { type: 'bad', text: s };
+  if (start >= 0 && /^\s*\{\s*"(run|write|read|publish|worker|image|site|shop|video|system|share|search|widget)"\s*:/.test(s.slice(start))) return { type: 'bad', text: s };
 
   // If it still looks like a tool call or XML, force a retry.
   if (/DSML|<invoke|<parameter|tool_call|function_call/i.test(String(text))) {
@@ -285,7 +291,7 @@ export function parseAction(text) {
 
 // The last guard before a person reads an answer. Cuts model plumbing out of the text: a leftover {"say": ...} wrapper (also two of
 // them, or one nested in another), other action JSON (no words in it), and tool tags. Returns { text, changed, empty }.
-const PLUMBING_START = /^\s*(?:```(?:json)?\s*)?\{\s*"(say|run|write|read|publish|worker|image|site|video|system|share|search|widget)"/;
+const PLUMBING_START = /^\s*(?:```(?:json)?\s*)?\{\s*"(say|run|write|read|publish|worker|image|site|shop|video|system|share|search|widget)"/;
 const TOOL_TAGS = /<\|DSML\|>[\s\S]*?<\|\/DSML\|>|<\/?(?:invoke|parameter|tool_call|function_call)[^>]*>|<\|[^|]+\|>/gi;
 export function guardAnswer(text) {
   const orig = String(text ?? '');
@@ -484,7 +490,7 @@ const SCAFFOLD = /\bflisk\s+create\b|flisk\.sh\/install\.sh/;
 
 // Kinds picked in the chat that make something other than a picture: the name is what the model is told.
 export const BUILD_KINDS = { website: 'a website to build', build: 'a website, app or system to build', app: 'a small app to build', system: 'a system to build' };
-export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, publishShop = null, photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const wantsOcr = (plugin === 'studio.ocr' || !!parseOcrCommand(task)) && files.some((f) => f.image || isPdfFile(f));
   const where = files.length ? `\n\nThe user attached ${files.length} file(s), already on the computer in the current folder: ${files.map((f) => f.path).join(', ')}. Use them.` : '';
   // A model that sees images gets the attached pictures themselves, not only the file on the computer.
@@ -909,7 +915,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         continue;
       }
       // A layout page is made on the Worker: it needs no computer.
-      if (!podId && action.type !== 'site' && action.type !== 'image') {
+      if (!podId && action.type !== 'site' && action.type !== 'shop' && action.type !== 'image') {
         emit({ type: 'pod_starting' });
         const podT0 = Date.now();
         const made = await computer.start(order);
@@ -1027,6 +1033,16 @@ export async function runTask({ grade = null, stream = false, decision = null, c
             : `it works until ${new Date(r.expiresAt).toUTCString()} (about ${mins > 90 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`}), when ${provider || 'the provider'} ends the computer${r.wakesOnVisit ? ' (until then it sleeps when idle and a visit wakes it)' : ''}; tell the user how long it lasts`;
           shown = { live: r.url, note: `This is the running app (website and API), kept running after you answer; ${lasts}. Say this link first.` };
         }
+      } else if (action.type === 'shop' && !ranApp) {
+        // A shop is drawn on the Worker from words only (src/shop.js) and starts as a preview: no prices, checkout off.
+        stats.copy = true;
+        emit({ type: 'shop', title: action.spec.name });
+        const made = publishShop ? await publishShop(action.spec) : { error: 'shops are not set up here' };
+        if (made.error) shown = { error: made.error };
+        else {
+          links.push(made.url);
+          shown = { published: made.url, shopNote: action.spec.source === 'thor' ? 'This shop reads its products and prices from the connected store. Say this link first.' : 'This shop is a preview, checkout is off: it shows placeholder tiles and no prices until a store is connected. Say this link first and say plainly: preview, checkout is off.' };
+        }
       } else if (action.type === 'site' && !ranApp) {
         stats.copy = true;
         emit({ type: 'site', layout: action.spec.layout, title: action.spec.title });
@@ -1039,7 +1055,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           links.push(made.url);
           shown = { published: made.url };
         }
-      } else if ((action.type === 'publish' || action.type === 'site') && ranApp) {
+      } else if ((action.type === 'publish' || action.type === 'site' || action.type === 'shop') && ranApp) {
         // An app with a running API is never shipped as a page: a copy of it cannot save anything.
         ours = true;
         shown = { error: shareRefused
@@ -1092,7 +1108,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         : shown.live
           ? `Shared. The running app's public link is ${shown.live}. ${shown.note}`
         : shown.published
-          ? `Published. The live link is ${shown.published}`
+          ? `Published. The live link is ${shown.published}${shown.shopNote ? ` ${shown.shopNote}` : ''}`
           : shown.video
             ? `The video is ready. Its link is ${shown.video}`
           : shown.exitCode !== undefined
