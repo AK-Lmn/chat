@@ -2,6 +2,7 @@
 // request (the parsers are src/plugin-*.js, the wiring is web/src/connector-commands.js). Every function returns
 // { ok, text } where text is markdown for the answer, so the page only has to show it.
 //   search, maps  search.flisk.si and maps.flisk.si over MCP (read only, no account).
+//   weather       Open-Meteo geocoding and forecast (read only, no key, no account).
 //   github        api.github.com as the signed-in visitor, with the token from sign-in (src/github.js, public repos only).
 //   linear        api.linear.app with a personal API key the visitor saved in Settings, sealed with KEY_SECRET in D1.
 //   commerce      a Thor store read only (products, collections), through a grant from login.flisk.si. Login cannot hand one out yet,
@@ -114,6 +115,50 @@ async function runMaps(req, { env, fetchImpl }) {
     return ok(places.map((p, i) => `${i + 1}. **${esc(clip(p.name, 100))}**${p.address ? ' — ' + esc(clip(p.address, 160)) : ''}${p.kind ? ` (${esc(clip(p.kind, 40))})` : ''}${safeUrl(p.map_url) ? ` · [map](${safeUrl(p.map_url)})` : ''}`).join('\n'));
   }
   return fail('Say "directions from A to B" or "find place ...".');
+}
+
+// ---- Open-Meteo: weather for a place, no key ----
+// WMO weather codes, in words.
+const WMO = { 0: 'clear sky', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains', 80: 'light showers', 81: 'showers', 82: 'heavy showers', 85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail' };
+const sky = (c) => WMO[c] || 'unsettled';
+const deg = (n) => (Number.isFinite(Number(n)) && n !== null ? `${Math.round(Number(n))}°C` : '?');
+
+async function omGet(fetchImpl, url) {
+  try {
+    const res = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'flisk-chat' }, signal: signal() });
+    if (!res.ok) return { error: `HTTP ${res.status}` };
+    return { data: await res.json().catch(() => null) };
+  } catch {
+    return { error: 'no answer' };
+  }
+}
+
+async function runWeather(req, { env, fetchImpl }) {
+  if (req.cmd !== 'forecast') return fail('Say "what\'s the weather in Bled".');
+  const place = clip(req.place, 120);
+  if (!place) return fail('Say where: "what\'s the weather in Bled".');
+  const geo = await omGet(fetchImpl, `${env.GEOCODING_URL || 'https://geocoding-api.open-meteo.com'}/v1/search?name=${encodeURIComponent(place)}&count=1&language=en&format=json`);
+  if (geo.error || !geo.data) return fail(`Open-Meteo could not look up that place just now (${geo.error || 'unreadable answer'}). Try again in a minute.`);
+  const hit = geo.data.results?.[0];
+  const lat = Number(hit?.latitude);
+  const lon = Number(hit?.longitude);
+  if (!hit || !Number.isFinite(lat) || !Number.isFinite(lon)) return ok(`No place found for "${esc(place)}".`);
+  const q = `latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3`;
+  const f = await omGet(fetchImpl, `${env.WEATHER_URL || 'https://api.open-meteo.com'}/v1/forecast?${q}`);
+  const cur = f.data?.current;
+  if (f.error || !cur) return fail(`Open-Meteo could not give the weather just now (${f.error || 'unreadable answer'}). Try again in a minute.`);
+  const name = [hit.name, hit.admin1 && hit.admin1 !== hit.name ? hit.admin1 : '', hit.country].filter(Boolean).map((x) => clip(x, 60)).join(', ');
+  const d = f.data.daily || {};
+  const days = (d.time || []).slice(0, 3).map((t, i) => {
+    const rain = d.precipitation_probability_max?.[i];
+    return `- ${esc(day(t))}: ${esc(sky(d.weather_code?.[i]))}, ${deg(d.temperature_2m_min?.[i])} to ${deg(d.temperature_2m_max?.[i])}${Number.isFinite(rain) ? `, ${rain}% chance of rain` : ''}`;
+  });
+  return ok([
+    `**Weather in ${esc(name)}** · Open-Meteo`,
+    '',
+    `Now: ${esc(sky(cur.weather_code))}, ${deg(cur.temperature_2m)} (feels like ${deg(cur.apparent_temperature)}), wind ${Number.isFinite(cur.wind_speed_10m) ? Math.round(cur.wind_speed_10m) : '?'} km/h`,
+    ...(days.length ? ['', ...days] : []),
+  ].join('\n'));
 }
 
 // ---- GitHub ----
@@ -411,6 +456,7 @@ export async function runConnector(req, ctx) {
   try {
     if (r.id === 'search') return await runSearch(r, c);
     if (r.id === 'maps') return await runMaps(r, c);
+    if (r.id === 'weather') return await runWeather(r, c);
     if (r.id === 'github') return await runGithub(r, c);
     if (r.id === 'linear') return await runLinear(r, c);
     if (r.id === 'commerce') return await runCommerce(r, c);

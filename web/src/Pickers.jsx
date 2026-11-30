@@ -17,7 +17,7 @@ const SUGG = {
   anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
   openai: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o', 'o4-mini'],
 };
-const PROVIDER_CHIPS = [['', 'All'], ['flisk', 'Flisk Wolf'], ['anthropic', 'Claude'], ['openai', 'OpenAI'], ['openrouter', 'OpenRouter']];
+const PROVIDER_CHIPS = [['', 'All'], ['flisk', 'The free AI'], ['anthropic', 'Claude'], ['openai', 'OpenAI'], ['openrouter', 'OpenRouter']];
 
 // Re-render once the encrypted key vault has loaded (keys appear a moment after the page).
 export function useVault() {
@@ -137,7 +137,7 @@ export function ModelDialog({open, onClose, models, value, onUse}) {
           {!draft.free && <Badge label="Your key" variant="info" />}
         </HStack>
         {draft.free ? (
-          <Text color="secondary">Flisk Wolf is free: a daily limit of tasks, and no key to paste. Pick a model with your own key for no limit and bigger models.</Text>
+          <Text color="secondary">The free AI has a daily limit of tasks and needs no key. Pick a model with your own key for no limit and bigger models.</Text>
         ) : (
           <VStack gap={3}>
             {(needsModelName || needsOrModel) && (

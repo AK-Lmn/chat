@@ -95,6 +95,7 @@ test('runEvents sees a slow computer start, a refusal and a reply that only desc
   expect(ref.some((e) => /refused the model once/.test(e.why))).toBe(true);
   const empty = runEvents({ ...base, answer: 'Flisk Wolf, a free model hosted by Flisk, is answering your questions.', stats: {} }, null);
   expect(empty.some((e) => /says nothing useful/.test(e.why))).toBe(true);
+  expect(runEvents({ ...base, answer: 'The free AI, hosted by Flisk, is here.', stats: {} }, null).some((e) => /says nothing useful/.test(e.why))).toBe(true);
   expect(runEvents({ ...base, answer: 'Four.', stats: {} }, null)).toEqual([]);
 });
 

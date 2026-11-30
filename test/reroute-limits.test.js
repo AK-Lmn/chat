@@ -52,7 +52,7 @@ test('a resting Wolf is told once as resting, never also as "busy"', async () =>
   const notes = [];
   const r = await m(msgs, { onReroute: (x) => notes.push(x) });
   expect(r.text).toBe('workers answer');
-  expect(notes).toEqual(['Flisk Wolf is resting after a limit, using Mistral Small 3.1 on Cloudflare']);
+  expect(notes).toEqual(['The free AI is resting after a limit, using Mistral Small 3.1 on Cloudflare']);
 });
 
 test('out of subrequests: no more backups are tried and the reason is said, not "busy"', async () => {
@@ -73,14 +73,14 @@ test('the same reroute row shows once per run, and running out of calls is not r
   let calls = 0;
   const model = async (_m, o) => {
     calls++;
-    o.onReroute('Flisk Wolf is resting after a limit, using Mistral Small 3.1 on Cloudflare');
+    o.onReroute('The free AI is resting after a limit, using Mistral Small 3.1 on Cloudflare');
     if (calls < 3) return { text: '{"widget":{"kind":"web","url":"https://example.com/"}}' };
     return { error: SUBREQUESTS_USED, kind: 'subrequests' };
   };
   const r = await runTask({ task: 'chart it', model, computer: {}, fetchImpl: async () => new Response('<p>hi</p>'), emit: (e) => events.push(e), wait: async (ms) => { waits.push(ms); } });
   expect(r.error).toBe(SUBREQUESTS_USED);
   expect(waits).toEqual([]);
-  expect(events.filter((e) => e.type === 'reroute').map((e) => e.text)).toEqual(['Flisk Wolf is resting after a limit, using Mistral Small 3.1 on Cloudflare']);
+  expect(events.filter((e) => e.type === 'reroute').map((e) => e.text)).toEqual(['The free AI is resting after a limit, using Mistral Small 3.1 on Cloudflare']);
 });
 
 test('the web widget reads 6 pages at most per run, then the model is told to answer', async () => {
@@ -112,7 +112,7 @@ test('the first Wolf reroute also says once how to skip the wait with your own k
   const events = [];
   let calls = 0;
   const model = async (_m, o) => {
-    if (!calls++) { o.onReroute('Flisk Wolf is resting after a limit, using Mistral Small 3.1 on Cloudflare'); o.onReroute('Mistral Small 3.1 on Cloudflare is busy, switching to Pollinations'); }
+    if (!calls++) { o.onReroute('The free AI is resting after a limit, using Mistral Small 3.1 on Cloudflare'); o.onReroute('Mistral Small 3.1 on Cloudflare is busy, switching to Pollinations'); }
     return { text: '{"say":"hi"}', by: 'x' };
   };
   await runTask({ task: 'hi', model, computer: {}, publish: async () => ({}), emit: (e) => events.push(e) });

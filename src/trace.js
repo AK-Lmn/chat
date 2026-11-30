@@ -51,7 +51,7 @@ export function runEvents(result, problem, route = '/api/run', lang = '') {
   if (result.stats?.guarded) out.push({ route, kind: 'unexpected', why: `last guard cut model plumbing from the answer (${result.stats.guarded}x)`, detail, ms });
   if (result.stats?.bad >= 2) out.push({ route, kind: 'unexpected', why: `model sent ${result.stats.bad} unusable replies in one task`, detail, ms });
   if (result.stats?.refused === 1) out.push({ route, kind: 'unexpected', why: `chat refused the model once: ${result.stats.refusedWhy}`.slice(0, 200), detail, ms });
-  if (/^\s*Flisk Wolf, a free model[^.]*\.?\s*$/i.test(result.answer || '')) out.push({ route, kind: 'unexpected', why: 'the answer says nothing useful', detail, ms });
+  if (/^\s*(?:Flisk Wolf|the free AI), (?:a free model|hosted by Flisk)[^.]*\.?\s*$/i.test(result.answer || '')) out.push({ route, kind: 'unexpected', why: 'the answer says nothing useful', detail, ms });
   // One step or none is a plain answer: 30 s is already slow. Only longer tasks (a site, a computer) get the per-step allowance.
   const slow = steps > 1 ? ms / steps > SLOW_STEP_MS : ms > SLOW_ASK_MS;
   if (slow) out.push({ route, kind: 'slow', why: steps ? `a step took ${Math.round(ms / steps / 1000)} s on average` : `answered in ${Math.round(ms / 1000)} s`, detail, ms });

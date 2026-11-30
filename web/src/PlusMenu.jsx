@@ -9,8 +9,11 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {useCompact} from './ChatRow.jsx';
+import {Tip} from './Tip.jsx';
+import {KEYS} from './keymap.js';
+import {STARTERS} from './plus-starters.js';
 import {
-  PhotoIcon, SpeakerWaveIcon, FilmIcon, ComputerDesktopIcon, MicrophoneIcon, KeyIcon, GlobeAltIcon, MagnifyingGlassIcon, MapPinIcon,
+  PhotoIcon, SpeakerWaveIcon, FilmIcon, ComputerDesktopIcon, MicrophoneIcon, KeyIcon, GlobeAltIcon, MagnifyingGlassIcon, MapPinIcon, CloudIcon,
 } from '@heroicons/react/24/outline';
 
 // What the header lists, in the order a person cares about. The numbers are the counters /settings/data returns (the same ones the
@@ -74,24 +77,28 @@ export function PlusHeader({usage, named, onPick, onAsk}) {
         : <Text type="supporting" color="secondary" style={{padding: '0 4px'}}>{usage === null ? 'Checking what is left…' : 'Usage is not available right now.'}</Text>}
       <Text type="supporting" weight="semibold" color="secondary" style={{padding: '0 4px'}}>ASK IT TO</Text>
       <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
-        <Button label="Website" variant="secondary" size="sm" icon={<Icon icon={GlobeAltIcon} size="sm" />} onClick={() => onAsk('Make me a website about ')} />
-        <Button label="Search" variant="secondary" size="sm" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} onClick={() => onAsk('Search the web for ')} />
-        <Button label="Maps" variant="secondary" size="sm" icon={<Icon icon={MapPinIcon} size="sm" />} onClick={() => onAsk('Directions from here to ')} />
+        <Button label="Website" variant="secondary" size="sm" icon={<Icon icon={GlobeAltIcon} size="sm" />} onClick={() => onAsk(STARTERS.website)} />
+        <Button label="Search" variant="secondary" size="sm" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} onClick={() => onAsk(STARTERS.search)} />
+        <Button label="Maps" variant="secondary" size="sm" icon={<Icon icon={MapPinIcon} size="sm" />} onClick={() => onAsk(STARTERS.maps)} />
+        <Button label="Weather" variant="secondary" size="sm" icon={<Icon icon={CloudIcon} size="sm" />} onClick={() => onAsk(STARTERS.weather)} />
       </div>
     </VStack>
   );
 }
 
-// Three equal icon buttons with a short label under each (as on a phone dock), so they fit a 320px bottom sheet. The title holds the
-// keyboard shortcut for a desktop hover; the badge says the free AI answers. The label and the space around the icon press it too,
-// not only the icon (the icon is the one real button, so a keyboard still reaches it).
-function Tool({label, icon, onClick, hint, badge}) {
-  // A plain div takes the press: the Astryx stack does not pass onClick to the page. The icon Button handles its own press.
+// Three equal icon buttons with a short label under each (as on a phone dock), so they fit a 320px bottom sheet. Each button is a Tip:
+// on desktop hovering or focusing it shows the name and the shortcut as keycaps, and in Explain mode (or a press and hold on a phone)
+// it opens the animated card for that tool. The badge says the free AI answers.
+function Tool({label, icon, onClick, tip, badge}) {
+  // A plain div takes the press (the Astryx stack does not pass onClick to the page), so the label and the space around the icon press
+  // the tool too. The icon Button handles its own press, so a keyboard still reaches it.
   return (
-    <div title={hint} onClick={(e) => { if (!e.target.closest('button')) onClick(); }}
+    <div onClick={(e) => { if (!e.target.closest('button')) onClick(); }}
       style={{flex: '1 1 0', minWidth: 0, position: 'relative', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '2px 0'}}>
-      <Button label={label} isIconOnly variant="ghost" size="md" icon={<Icon icon={icon} size="md" />} onClick={onClick} />
-      <Text type="supporting" color="secondary">{label}</Text>
+      <Tip title={tip.title} scene={tip.scene} keys={tip.keys} text={tip.text} placement="above">
+        <Button label={label} isIconOnly variant="ghost" size="md" icon={<Icon icon={icon} size="md" />} onClick={onClick} />
+      </Tip>
+      <Text type="supporting" color="secondary" style={{maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>{label}</Text>
       {badge && <span style={{position: 'absolute', top: -6, right: 'calc(50% - 58px)'}}><Badge label={badge} /></span>}
     </div>
   );
@@ -100,9 +107,12 @@ function Tool({label, icon, onClick, hint, badge}) {
 export function PlusFooter({free, onDictate, onComputers, onModel}) {
   return (
     <HStack gap={1} role="group" aria-label="Quick tools" style={{padding: 'var(--space-1, 4px) var(--space-2, 8px)'}}>
-      <Tool label="Dictate" icon={MicrophoneIcon} onClick={onDictate} hint="Dictate (Cmd+Shift+D)" />
-      <Tool label="Computers" icon={ComputerDesktopIcon} onClick={onComputers} hint="Choose computers (Cmd+Shift+K)" />
-      <Tool label="AI model" icon={KeyIcon} onClick={onModel} hint="Choose AI model: free, or your own key (Cmd+Shift+M)" badge={free ? 'Free' : undefined} />
+      <Tool label="Dictate" icon={MicrophoneIcon} onClick={onDictate}
+        tip={{title: 'Dictate', scene: 'dictate', keys: KEYS.dictate, text: 'Dictate: speak your task and it turns into text.'}} />
+      <Tool label="Computers" icon={ComputerDesktopIcon} onClick={onComputers}
+        tip={{title: 'Computers', scene: 'computers', keys: KEYS.computers, text: 'Choose computers: where your app runs.'}} />
+      <Tool label="AI model" icon={KeyIcon} onClick={onModel} badge={free ? 'Free' : undefined}
+        tip={{title: 'AI model', scene: 'model', keys: KEYS.model, text: 'Choose AI model: free, or your own key.'}} />
     </HStack>
   );
 }

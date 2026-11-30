@@ -903,7 +903,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
           if (r.error) { emit({ error: r.error, kind: r.kind }); return; }
           const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages);
           if (!text) { emit({ error: 'the model sent an empty answer' }); return; }
-          // A model that streamed has said all but its last words; one that cannot (Flisk Wolf) sends the whole answer now.
+          // A model that streamed has said all but its last words; one that cannot (the free AI) sends the whole answer now.
           const rest = deltas && split.live && !build ? split.flush().map(spokenReply).filter(Boolean).slice(0, Math.max(0, MAX_TALK_SENTENCES - saidCount)) : splitReply(text);
           for (const s of rest) emit({ say: s });
           emit({ done: true, text, ...(build ? { build } : {}), timing: timing.join(', ') });

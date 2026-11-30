@@ -1,12 +1,12 @@
-// The plugin catalog: 53 plugins, each either ready or coming soon, so the picker never offers something that is not there.
+// The plugin catalog: 54 plugins, each either ready or coming soon, so the picker never offers something that is not there.
 import { describe, expect, test } from 'bun:test';
 import catalog from '../plugins/catalog.json';
 
 const list = catalog.plugins;
 describe('plugin catalog', () => {
-  test('has 53 plugins with unique ids', () => {
-    expect(list).toHaveLength(53);
-    expect(new Set(list.map((p) => p.id)).size).toBe(53);
+  test('has 54 plugins with unique ids', () => {
+    expect(list).toHaveLength(54);
+    expect(new Set(list.map((p) => p.id)).size).toBe(54);
   });
   test('every plugin has a title, a group, a status, an owner and a voice phrase', () => {
     for (const p of list) {

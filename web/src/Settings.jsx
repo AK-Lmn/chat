@@ -32,7 +32,7 @@ const COMMANDS = [
   ['@flisk-chat review run', "The same, and also runs the project's lint and tests on one of your computers. The results are posted when it finishes."],
   ['@flisk-chat auto on', 'Reviews every new pull request in this repo by itself. Write @flisk-chat auto off to stop.'],
 ];
-const USAGE = {tasks: ['Free tasks', 'Questions, pages and apps on the free Flisk Wolf model.'], computer: ['Free computer tasks', 'Tasks that ran on a computer, in this tab or in the cloud.'], pictures: ['Pictures', 'Photos and drawings made for you.'], talk: ['Voice chats', 'Talking with chat out loud.']};
+const USAGE = {tasks: ['Free tasks', 'Questions, pages and apps on the free AI.'], computer: ['Free computer tasks', 'Tasks that ran on a computer, in this tab or in the cloud.'], pictures: ['Pictures', 'Photos and drawings made for you.'], talk: ['Voice chats', 'Talking with chat out loud.']};
 
 const ic = (I) => <Icon icon={I} size="sm" />;
 
@@ -75,7 +75,7 @@ function Profile({scheme, setScheme, explain, onExplain, onModel, onClose, data}
           control={<Switch label="Explain mode" isLabelHidden value={!!explain} onChange={() => onExplain()} />} />
       </Group>
       <Group title="AI">
-        <Row icon={SparklesIcon} label="AI model and keys" description="Flisk Wolf is free, or add your own key." control={<Button label="Choose the AI" variant="secondary" onClick={() => { onClose(); onModel(); }} />} />
+        <Row icon={SparklesIcon} label="AI model and keys" description="Use the free AI, or add your own key." control={<Button label="Choose the AI" variant="secondary" onClick={() => { onClose(); onModel(); }} />} />
       </Group>
     </VStack>
   );
@@ -112,7 +112,7 @@ function Reviews({data, reload}) {
       const r = await fetch(path, {method: 'POST', headers: {accept: 'application/json'}, body});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setMsg({text: 'Not saved: ' + (j.error || 'try again'), bad: true});
-      else { setMsg({text: j.flash === 'deleted' ? 'Deleted. Reviews use the free Flisk Wolf model again.' : 'Saved. Your next review uses this AI.', bad: false}); setKey(''); reload(); }
+      else { setMsg({text: j.flash === 'deleted' ? 'Deleted. Reviews use the free AI again.' : 'Saved. Your next review uses this AI.', bad: false}); setKey(''); reload(); }
     } catch (_) { setMsg({text: 'Could not reach the server. Try again.', bad: true}); }
     setBusy(false);
   }, [reload]);
@@ -120,7 +120,7 @@ function Reviews({data, reload}) {
   if (!data.named) return <Group><Row icon={SparklesIcon} label="Your own AI" description="Sign in with GitHub to choose your own AI for reviews." control={<SignIn />} /></Group>;
   const current = data.saved
     ? <>Reviews for <b>@{data.login}</b> use <b>{data.saved.model}</b> ({data.saved.ai}) with your key. You pay your provider; no daily limit.</>
-    : <>Reviews for <b>@{data.login}</b> use the free Flisk Wolf model: {data.limit} a day, and only the first part of a big diff.</>;
+    : <>Reviews for <b>@{data.login}</b> use the free AI: {data.limit} a day, and only the first part of a big diff.</>;
   const opts = Object.entries(keyPages).map(([v, [n]]) => ({value: v, label: n}));
   const link = keyPages[ai];
   return (
@@ -140,7 +140,7 @@ function Reviews({data, reload}) {
             </VStack>
           </form>
         : <Text color="secondary">Saving a key is not switched on yet.</Text>}
-      {data.saved && <Group><Row icon={KeyIcon} label="Delete my saved key" description="Deleting the key puts reviews back on the free Flisk Wolf model." control={<Button label="Delete my saved key" variant="secondary" isDisabled={busy} onClick={() => post('/reviews/delete', new FormData())} />} /></Group>}
+      {data.saved && <Group><Row icon={KeyIcon} label="Delete my saved key" description="Deleting the key puts reviews back on the free AI." control={<Button label="Delete my saved key" variant="secondary" isDisabled={busy} onClick={() => post('/reviews/delete', new FormData())} />} /></Group>}
     </VStack>
   );
 }

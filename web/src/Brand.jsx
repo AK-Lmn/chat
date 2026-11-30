@@ -7,7 +7,7 @@ import fleet from '../public/fleet.svg?inline';
 import flisk from '../public/flisk-cli.svg?inline';
 
 const IMG = {wolf, fleet, flisk, claude: LOGOS.anthropic, openai: LOGOS.openai, openrouter: LOGOS.openrouter, upstash: LOGOS.upstash, e2b: LOGOS.e2b, daytona: LOGOS.daytona, isorun: LOGOS.isorun};
-export const BRAND_NAME = {wolf: 'Flisk Wolf', claude: 'Claude', openai: 'OpenAI', openrouter: 'OpenRouter', fleet: 'Fleet', upstash: 'Upstash', e2b: 'E2B', daytona: 'Daytona', isorun: 'Isorun', flisk: 'Flisk'};
+export const BRAND_NAME = {wolf: 'The free AI', claude: 'Claude', openai: 'OpenAI', openrouter: 'OpenRouter', fleet: 'Fleet', upstash: 'Upstash', e2b: 'E2B', daytona: 'Daytona', isorun: 'Isorun', flisk: 'Flisk'};
 // Marks that are dark glyphs on a transparent background need a light plate to stay visible in dark mode.
 const PLATE = {claude: '#d97757', openai: '#fff', openrouter: '#fff', upstash: '#fff', isorun: '#fff'};
 

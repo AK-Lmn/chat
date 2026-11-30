@@ -1,5 +1,5 @@
 
-test('Flisk Wolf is asked at low reasoning effort for chat and medium for a task', async () => {
+test('The free AI is asked at low reasoning effort for chat and medium for a task', async () => {
   const { modelFrom } = await import('../src/model.js');
   const { answeredModel } = await import('../src/limits.js');
   const sent = [];

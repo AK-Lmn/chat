@@ -92,7 +92,7 @@ describe('@flisk-chat review webhook', () => {
     const r = reviewOf(w.calls);
     expect(r.event).toBe('REQUEST_CHANGES');
     expect(r.body).toContain('Adds eval.');
-    expect(r.body).toContain('Flisk Wolf (free)');
+    expect(r.body).toContain('The free AI');
     expect(r.comments).toHaveLength(1);
     expect(r.comments[0].body).toMatch(/^\*\*\[P0\]\*\* ICE 648 /);
     expect(r.body).toContain('**Priorities:** P0 x1');
@@ -323,7 +323,7 @@ describe('review analytics', () => {
     const w = await setup();
     await w.send(event());
     const row = w.env.DB.raw.query('SELECT * FROM review_runs').get();
-    expect(row).toMatchObject({ repo: 'o/r', pr: 5, sender: 'odykyi', auto: 0, status: 'posted', ai: 'Flisk Wolf (free)', verdict: 'request_changes', error: null });
+    expect(row).toMatchObject({ repo: 'o/r', pr: 5, sender: 'odykyi', auto: 0, status: 'posted', ai: 'The free AI', verdict: 'request_changes', error: null });
     expect(row.finished).toBeTruthy();
   });
 
@@ -335,9 +335,9 @@ describe('review analytics', () => {
     const body = JSON.stringify(event());
     const sig = await sign('whs', body);
     await handle(new Request('https://chat.test/github/webhook', { method: 'POST', body, headers: { 'x-hub-signature-256': sig, 'x-github-event': 'issue_comment' } }), w.env, { fetchImpl });
-    expect(orig.raw.query('SELECT status, error, ai FROM review_runs').get()).toEqual({ status: 'failed', error: 'diff 502', ai: 'Flisk Wolf (free)' });
+    expect(orig.raw.query('SELECT status, error, ai FROM review_runs').get()).toEqual({ status: 'failed', error: 'diff 502', ai: 'The free AI' });
     expect(w.calls.some((c) => c.path === '/repos/o/r/issues/5/comments' && c.body.body.includes('did not give the diff'))).toBe(true);
-    expect(w.calls.some((c) => c.host === 'discord.test' && c.body.content.includes('diff 502') && c.body.content.includes('Flisk Wolf (free)'))).toBe(true);
+    expect(w.calls.some((c) => c.host === 'discord.test' && c.body.content.includes('diff 502') && c.body.content.includes('The free AI'))).toBe(true);
   });
 
   test('a review the Worker stopped is reported once by the hourly check', async () => {

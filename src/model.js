@@ -1,6 +1,6 @@
 import { readAiStream } from './say-stream.js';
 import { fence } from './safety.js';
-// Calling a model: which provider a choice means (the free Flisk Wolf, or the visitor's own key), the free fallback
+// Calling a model: which provider a choice means (the free AI, or the visitor's own key), the free fallback
 // chain behind Wolf (OpenRouter, Workers AI, Pollinations), and how a failed call is explained. loop.js only asks.
 // Who answers. "wolf" is Flisk Inference (free, shared, answers capped at 2048 tokens). The others use the visitor's own API key,
 // sent with the request and never stored; only these three addresses are allowed, so a key can't be sent anywhere else.
@@ -12,7 +12,7 @@ export const BYO = {
 
 // choice: undefined or { ai: 'wolf' } or { ai: 'anthropic'|'openai'|'openrouter', key, model }. Returns { error } for a bad choice.
 // What to call the chosen AI when the user asks "which model are you".
-export const modelLabel = (chosen) => (chosen?.free ? 'Flisk Wolf, a free model hosted by Flisk (a smaller backup model answers when it is busy)' : `${chosen?.model || ''} (through the visitor's own ${String(chosen?.ai || '')} key)`.trim());
+export const modelLabel = (chosen) => (chosen?.free ? 'the free AI, hosted by Flisk (a smaller backup model answers when it is busy)' : `${chosen?.model || ''} (through the visitor's own ${String(chosen?.ai || '')} key)`.trim());
 
 export function resolveModel(choice) {
   const ai = choice?.ai || 'wolf';
@@ -49,9 +49,9 @@ export function explainModelError(body, status, chosen = {}) {
   else if (code === 404 || code === 400 && /model/.test(hay) || /no endpoints|not a valid model|model.*not (found|exist)|does not exist|unknown model/.test(hay)) kind = 'model';
   else if (code >= 500 || /provider returned error|overloaded|timeout/.test(hay)) kind = 'provider';
   const head = {
-    key: `Your ${chosen.free ? 'Flisk Wolf' : chosen.ai || 'provider'} API key was refused`,
+    key: chosen.free ? 'The free AI refused the request' : `Your ${chosen.ai || 'provider'} API key was refused`,
     limit: 'Out of credit or rate limited',
-    model: `The model "${chosen.free ? 'Flisk Wolf' : chosen.model || 'you chose'}" is not available`,
+    model: `The model "${chosen.free ? 'The free AI' : chosen.model || 'you chose'}" is not available`,
     setting: `The AI refused a setting Flisk Chat sent (HTTP ${code || 'unknown'})`,
     provider: `The model provider${who} had a problem (HTTP ${code || 'unknown'})`,
     other: `The model answered with an error (HTTP ${code || 'unknown'})`,
@@ -102,7 +102,7 @@ function oneModel(env = {}, fetchImpl = fetch, chosen = { ai: 'wolf', free: true
   const call = chosen.free && env.INFERENCE ? (u, init) => env.INFERENCE.fetch(u, init) : fetchImpl;
   return async (messages, o = {}) => {
     if (!key) return { error: 'chat has no model key yet (INFERENCE_KEY)' };
-    // Voice talk and the chat page show the answer while it is still being written. Flisk Wolf streams too since
+    // Voice talk and the chat page show the answer while it is still being written. The free AI streams too since
     // flisk-inference#74 (before that it answered 400 to stream: true).
     const stream = typeof o.onDelta === 'function';
     // Newer models refuse settings other models take: Claude 4.7 and later answer 400 to any `temperature` below 1, and
@@ -153,7 +153,7 @@ function oneModel(env = {}, fetchImpl = fetch, chosen = { ai: 'wolf', free: true
   };
 }
 
-// The free choice never shows a budget or rate-limit error. Flisk Wolf answers first; when it cannot (its shared daily
+// The free choice never shows a budget or rate-limit error. The free AI answers first; when it cannot (its shared daily
 // budget is used up, or it fails), the same messages go to OpenRouter's free models (with OPENROUTER_KEY), then to a
 // small Workers AI model on our own account (capped per day). Only when every one fails does the visitor see an error,
 // and it says the free AI is busy, not why.
@@ -393,11 +393,11 @@ export function modelFrom(env = {}, fetchImpl = fetch, chosen = { ai: 'wolf', fr
     // Whether wolf was skipped is decided once, before anything runs, so a pause that ends mid-request cannot change the story.
     const skipped = now() < wolfOutUntil;
     const rest = skipped ? Math.max(1, Math.ceil((wolfOutUntil - now()) / 60000)) : 0;
-    // The page shows each switch while it happens ("Flisk Wolf is busy, switching to ..."), so a slow free answer is never a silent wait.
+    // The page shows each switch while it happens ("The free AI is busy, switching to ..."), so a slow free answer is never a silent wait.
     const say = (text) => { try { o.onReroute?.(text); } catch {} };
     // A skipped Wolf was not asked, so the first switch says it is resting, not "busy" (it said both, on every step).
-    let prev = skipped ? '' : 'Flisk Wolf';
-    const switchTo = (name) => { say(prev ? `${prev} is busy, switching to ${name}` : `Flisk Wolf is resting after a limit, using ${name}`); prev = name; };
+    let prev = skipped ? '' : 'The free AI';
+    const switchTo = (name) => { say(prev ? `${prev} is busy, switching to ${name}` : `The free AI is resting after a limit, using ${name}`); prev = name; };
     // Out of subrequests: no backup can be reached either, and the trace call itself is a subrequest, so stop here.
     const outOfCalls = (r) => SUBREQUESTS_RE.test(String(r?.error || ''));
     const noCalls = () => { log(tried); return { error: SUBREQUESTS_USED, kind: 'subrequests' }; };

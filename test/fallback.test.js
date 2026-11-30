@@ -297,7 +297,7 @@ test('each switch to a backup is told to the page while it happens', async () =>
   const notes = [];
   const r = await modelFrom(w.env, w.fetchImpl)(msgs, { onReroute: (t) => notes.push(t) });
   expect(r.text).toBe('gemma here');
-  expect(notes).toEqual(['Flisk Wolf is busy, switching to nemotron-3.5-lightning (OpenRouter, free)', 'nemotron-3.5-lightning (OpenRouter, free) is busy, switching to gemma-4-31b-it (OpenRouter, free)']);
+  expect(notes).toEqual(['The free AI is busy, switching to nemotron-3.5-lightning (OpenRouter, free)', 'nemotron-3.5-lightning (OpenRouter, free) is busy, switching to gemma-4-31b-it (OpenRouter, free)']);
   expect(modelShown(r.by)).toBe('gemma-4-31b-it (OpenRouter, free)');
 });
 

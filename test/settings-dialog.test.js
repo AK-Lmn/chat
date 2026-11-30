@@ -68,7 +68,7 @@ describe('the panel', () => {
     expect(SRC).toContain('[data-sd-go]');
   });
   test('AI for reviews: the free model line, the saved one, the form and the provider key links', () => {
-    expect(panel()).toContain('free Flisk Wolf model: 5 a day');
+    expect(panel()).toContain('free AI: 5 a day');
     const saved = panel({ saved: { ai: 'openai', model: 'gpt-x' } });
     expect(saved).toContain('<b>gpt-x</b>');
     expect(saved).toContain('<option value="openai" selected>');
@@ -145,7 +145,7 @@ describe('the routes', () => {
     expect((await post(e, '/reviews/save', form({ ai: 'openai', model: 'gpt-x', key: 'sk-12345678' }), '')).status).toBe(403);
     const del = await post(e, '/reviews/delete', undefined, cookie);
     expect(await del.json()).toEqual({ ok: true, flash: 'deleted' });
-    expect((await (await get(e, '/settings/panel?section=ai', cookie)).text())).toContain('free Flisk Wolf model');
+    expect((await (await get(e, '/settings/panel?section=ai', cookie)).text())).toContain('free AI');
   });
   test('/settings and /reviews are the chat with the dialog script in it, so both direct links and the old one work', async () => {
     const e = env();

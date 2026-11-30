@@ -85,7 +85,7 @@ describe('a task over the socket', () => {
   test('a plain question in the tab is looked up too: the answer ends with its sources', async () => {
     const t = tab();
     const s = fakeSocket(t.page);
-    const gate = async () => ({ model: scripted(['{"say":"It came out in 2010."}']), maxSteps: 8, modelName: 'Flisk Wolf', vision: false });
+    const gate = async () => ({ model: scripted(['{"say":"It came out in 2010."}']), maxSteps: 8, modelName: 'The free AI', vision: false });
     const asked = [];
     const lookupFacts = async (q) => (asked.push(q), [{ title: 'Inception', url: 'https://en.wikipedia.org/wiki/Inception', text: 'Inception is a 2010 film.' }]);
     const job = runOverSocket(s, { gate, origin: ORIGIN, publish: async () => ({ error: 'no' }), lookupFacts });
@@ -102,7 +102,7 @@ describe('a task over the socket', () => {
     const published = [];
     const seen = [];
     const model = scripted(['{"write":{"path":"site/index.html","content":"<h1>Moon Roast</h1>"}}', '{"publish":"site/index.html"}', '{"say":"Your coffee site is live."}']);
-    const gate = async () => ({ model: (m) => (seen.push(m), model()), maxSteps: 8, modelName: 'Flisk Wolf', vision: false });
+    const gate = async () => ({ model: (m) => (seen.push(m), model()), maxSteps: 8, modelName: 'The free AI', vision: false });
     const job = runOverSocket(s, { gate, origin: ORIGIN, publish: async (html) => (published.push(html), { url: `${ORIGIN}/s/abc` }) });
     s.say({ type: 'task', task: 'make website coffee', history: [], files: [] });
     await job;
@@ -126,7 +126,7 @@ describe('a task over the socket', () => {
     const s = fakeSocket(t.page);
     const seen = [];
     const model = scripted(['{"say":"ok"}']);
-    const gate = async () => ({ model: (m) => (seen.push(m), model()), maxSteps: 4, modelName: 'Flisk Wolf', vision: false });
+    const gate = async () => ({ model: (m) => (seen.push(m), model()), maxSteps: 4, modelName: 'The free AI', vision: false });
     const job = runOverSocket(s, { gate, origin: ORIGIN, publish: async () => ({ error: 'no' }) });
     s.say({ type: 'task', task: 'simulate 1000 dice rolls', history: [], files: [], pod: { engine: 'unkernel', python: true } });
     await job;

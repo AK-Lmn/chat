@@ -13,7 +13,7 @@ describe('build analytics', () => {
     const r = await runTask({ task: 'build me a CRM', model: scripted('{"run": "ls", oops}', '{"run":"ls"}', '{"say":"done"}'), computer: pod });
     expect(r.stats).toMatchObject({ big: true, bad: 1, errors: 1, system: false, shared: false, firstAction: 'run' });
     const DB = fakeD1(SCHEMA);
-    await recordRun({ DB }, { task: 'build me a CRM', ai: 'Flisk Wolf', free: true, anon: false, result: r });
+    await recordRun({ DB }, { task: 'build me a CRM', ai: 'The free AI', free: true, anon: false, result: r });
     const row = DB.raw.query('SELECT * FROM task_runs').get();
     expect(row).toMatchObject({ who: 'user', big: 1, system: 0, bad_json: 1, errors: 1, steps: 1, first_action: 'run', answer: 'done' });
   });

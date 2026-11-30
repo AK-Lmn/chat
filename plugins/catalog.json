@@ -535,6 +535,16 @@
         "directions from Ljubljana to Bled",
         "find place pharmacy"
       ]
+    },
+    {
+      "id": "weather",
+      "title": "Weather",
+      "group": "Connectors",
+      "status": "ready",
+      "owner": "flisk",
+      "voice": [
+        "what's the weather in Bled"
+      ]
     }
   ]
 }

@@ -102,7 +102,7 @@ test('phone sheet: kinds in two columns, everything else behind one collapsed Se
 });
 
 test('phone sheet uses plain labels, brand names only as the second line', () => {
-  expect(page).toContain('<b>AI model</b><small class="phv"><span class="pv1">Free model</span> <span class="pv2">Flisk Wolf</span>');
+  expect(page).toContain('<b>AI model</b><small class="phv"><span class="pv1">Free model</span> <span class="pv2">The free AI</span>');
   expect(page).toContain('<b>Computers</b><small id="sbsum2">Cheapest first</small>');
   expect(page).not.toContain('Fleet, automatic</');
 });

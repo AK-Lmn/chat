@@ -275,7 +275,7 @@ describe('the two pickers', () => {
   const body = (extra) => ({ task: 'make a site', ...extra });
   const script = ['{"run":"true"}', '{"say":"ok"}'];
 
-  test('default: free Wolf, and fleet picks (no order sent)', async () => {
+  test('default: the free AI, and fleet picks (no order sent)', async () => {
     const e = env();
     const w = world({ replies: [...script] });
     await (await post(e, w, '/api/run', body({}), await authed(e))).text();
@@ -486,7 +486,7 @@ import { loadCatalog } from '../src/index.js';
 
 test('model picker keeps only catalogue entries chat can call, and falls back without a free model', () => {
   const got = cleanModels([
-    { id: 'flisk-wolf-chat', name: 'Flisk Wolf', provider: 'flisk', providerName: 'Flisk', key: '', model: 'flisk-wolf-chat' },
+    { id: 'flisk-wolf-chat', name: 'The free AI', provider: 'flisk', providerName: 'Flisk', key: '', model: 'flisk-wolf-chat' },
     { id: 'x', name: 'Evil', key: 'evilcorp', model: 'x' },
     { id: 'c', name: 'Claude', key: 'anthropic', model: 'a b;rm' },
   ]);
@@ -498,7 +498,7 @@ test('model picker keeps only catalogue entries chat can call, and falls back wi
 
 test('the page reads its models from inference /v1/catalog through the binding', async () => {
   const calls = [];
-  const env = { INFERENCE_URL: 'https://inf.test/v1/chat/completions', INFERENCE: { fetch: async (u) => { calls.push(u); return Response.json({ data: [{ id: 'flisk-wolf-chat', name: 'Flisk Wolf', provider: 'flisk', providerName: 'Flisk', key: '', model: 'flisk-wolf-chat' }, { id: 'new-one', name: 'New One', provider: 'openrouter', providerName: 'OpenRouter', key: 'openrouter', model: 'some/model' }] }); } } };
+  const env = { INFERENCE_URL: 'https://inf.test/v1/chat/completions', INFERENCE: { fetch: async (u) => { calls.push(u); return Response.json({ data: [{ id: 'flisk-wolf-chat', name: 'The free AI', provider: 'flisk', providerName: 'Flisk', key: '', model: 'flisk-wolf-chat' }, { id: 'new-one', name: 'New One', provider: 'openrouter', providerName: 'OpenRouter', key: 'openrouter', model: 'some/model' }] }); } } };
   const models = await loadCatalog(env, 1e13);
   expect(calls).toEqual(['https://inf.test/v1/catalog']);
   expect(models.map((m) => m.id)).toEqual(['flisk-wolf-chat', 'new-one']);
@@ -510,7 +510,7 @@ test('the page reads its models from inference /v1/catalog through the binding',
 
 test('a new model gets a "new" flag in the picker and is a normal pick', () => {
   const models = cleanModels([
-    { id: 'flisk-wolf-chat', name: 'Flisk Wolf', provider: 'flisk', providerName: 'Flisk', key: '', model: 'flisk-wolf-chat' },
+    { id: 'flisk-wolf-chat', name: 'The free AI', provider: 'flisk', providerName: 'Flisk', key: '', model: 'flisk-wolf-chat' },
     { id: 'gpt-6-2-astra', name: 'GPT-6.2 Astra', provider: 'openai', providerName: 'OpenAI', key: 'openai', model: 'gpt-6.2-astra', new: true },
   ]);
   expect(models[1].new).toBe(true);
@@ -721,7 +721,7 @@ describe('attached files', () => {
 
 test('the model button names the chosen model even after a logo replaces the icon', () => {
   const page = appPageUi({ login: 'ann', connected: [] });
-  expect(page).toContain('<span class="mpname">Flisk Wolf</span>');
+  expect(page).toContain('<span class="mpname">The free AI</span>');
   expect(page).toContain("mpBtn.querySelector('.mpname').textContent=m.name");
 });
 
@@ -746,7 +746,7 @@ test('OpenRouter models are real rows in the model list: name, id, price, free b
 });
 
 test('a free-model error never prints an empty model name', () => {
-  expect(explainModelError({ error: { code: 404, message: 'x' } }, 200, { free: true, model: '' }).error).toContain('Flisk Wolf');
+  expect(explainModelError({ error: { code: 404, message: 'x' } }, 200, { free: true, model: '' }).error).toContain('free AI');
 });
 
 test('API keys are encrypted in the browser, never kept as plain text in localStorage', () => {
@@ -1080,7 +1080,7 @@ describe('the model knows its own name', () => {
   };
   test('the prompt names the picked model, and says nothing when there is no name', async () => {
     expect(await sysOf(modelLabel(resolveModel({ ai: 'anthropic', key: 'sk-ant-12345678', model: 'claude-sonnet-5-5' })))).toContain('The AI model behind you is claude-sonnet-5-5');
-    expect(await sysOf(modelLabel(resolveModel(undefined)))).toContain('Flisk Wolf');
+    expect(await sysOf(modelLabel(resolveModel(undefined)))).toContain('free AI');
     expect(await sysOf('')).not.toContain('The AI model behind you');
   });
 });

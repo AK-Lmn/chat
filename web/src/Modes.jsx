@@ -95,6 +95,26 @@ export function focusComposer() {
   if (el) el.focus();
 }
 
+// Puts the cursor after the last character of a message box (a textarea or a contenteditable), so a starter sentence can be finished.
+export function caretToEnd(el, doc = typeof document === 'undefined' ? null : document) {
+  if (!el) return;
+  if (typeof el.setSelectionRange === 'function') { const n = String(el.value || '').length; el.setSelectionRange(n, n); return; }
+  const sel = doc && doc.getSelection && doc.getSelection();
+  if (!sel || !doc.createRange) return;
+  const r = doc.createRange();
+  r.selectNodeContents(el);
+  r.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+// Focus the message box with the cursor at the end. The box takes the new text on the next render, so it is placed twice.
+export function focusComposerEnd() {
+  const go = () => { focusComposer(); caretToEnd(document.querySelector('.astryx-chat-composer-input [contenteditable], .astryx-chat-composer-input textarea')); };
+  setTimeout(go, 0);
+  setTimeout(go, 80);
+}
+
 // ⌘K: the composer grows upward (its drawer). A filter box, then "How to answer" and "Chat" choices as a listbox.
 // `actions` is [{id, label, run}]. Arrows move, Enter runs, Esc closes; focus goes back to the message box.
 export function AnswerMenu({onClose, onPick, actions = []}) {

@@ -112,7 +112,7 @@ export async function reviewPullRequest(env, event, { fetchImpl = fetch, overLim
   const saved = await loadSettings(env, sender, { withKey: true }).catch(() => null);
   const chosen = saved ? resolveModel(saved) : { ai: 'wolf', free: true };
   // The AI label goes into every result, so analytics and alerts show which model a failed review used.
-  const who = chosen.free ? 'Flisk Wolf (free)' : String(chosen.model || saved?.model || saved?.ai || 'own key');
+  const who = chosen.free ? 'The free AI' : String(chosen.model || saved?.model || saved?.ai || 'own key');
   if (chosen.error) {
     await say(`@${sender} the review could not start: ${chosen.error}. Check your AI at ${env.PUBLIC_ORIGIN}/reviews.`);
     return { error: chosen.error, ai: who };

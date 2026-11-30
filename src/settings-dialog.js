@@ -63,12 +63,12 @@ export function settingsPanel({ login = '', anon = false, saved = null, stored =
       : irow('github', t('Not signed in'), t('Signing in with GitHub is optional. It keeps your chats and unlocks reviews of your pull requests.'), '<a class="sd-btn go" href="/auth/start">' + t('Sign in with GitHub') + '</a>'))) +
     card(t('Free allowance'),
       irow('usage', t('Free tasks'), t('Counts reset every day at midnight UTC.'), `<button type="button" class="sd-btn" data-sd-go="usage">${t('See usage')}</button>`) +
-      irow('ai', t('AI model and keys'), t('Flisk Wolf is free, or add your own key.'), `<button type="button" class="sd-btn" data-sd-model>${t('Choose the AI')}</button>`));
+      irow('ai', t('AI model and keys'), t('Use the free AI, or add your own key.'), `<button type="button" class="sd-btn" data-sd-model>${t('Choose the AI')}</button>`));
 
   const keyLinks = Object.entries(keyPages).map(([v, [n, u]]) => `<a class="sd-keylink" href="${esc(u)}" target="_blank" rel="noopener" data-for="${v}"${(form.ai || saved?.ai || 'openrouter') === v ? '' : ' hidden'}>${t('Get your {name} key').replace('{name}', esc(n))}</a>`).join('');
   const curLine = saved
     ? t('Reviews for {login} use {model} ({ai}) with your key. You pay your provider; no daily limit.').replace('{login}', who).replace('{model}', `<b>${esc(saved.model)}</b>`).replace('{ai}', esc(saved.ai))
-    : t('Reviews for {login} use the free Flisk Wolf model: {n} a day, and only the first part of a big diff.').replace('{login}', who).replace('{n}', String(limit));
+    : t('Reviews for {login} use the free AI: {n} a day, and only the first part of a big diff.').replace('{login}', who).replace('{n}', String(limit));
   const aiBody = !named
     ? group('', row(t('Your own AI'), t('Sign in with GitHub to choose your own AI for reviews.'), '<a class="sd-btn go" href="/auth/start">' + t('Sign in with GitHub') + '</a>'))
     : group(t('Current AI'), `<p class="sd-cur">${curLine}</p>`) +
@@ -79,7 +79,7 @@ ${row(t('Model name'), t('For example anthropic/claude-sonnet-5.5'), `<input cla
 ${row(t('API key'), t('The key is encrypted before it is stored and never shown again.'), '<input class="sd-in" id="sd-key" name="key" type="password" required minlength="8" maxlength="300" autocomplete="off">', 'sd-key')}
 <div class="sd-actions"><button class="sd-btn go" type="submit">${t('Save for reviews')}</button></div></form>`)
         : group('', `<p class="sd-hint">${t('Saving a key is not switched on yet.')}</p>`)) +
-      (saved ? group('', `<form method="post" action="/reviews/delete" data-sd-form>${row(t('Delete my saved key'), t('Deleting the key puts reviews back on the free Flisk Wolf model.'), `<button class="sd-btn" type="submit">${t('Delete my saved key')}</button>`)}</form>`) : '');
+      (saved ? group('', `<form method="post" action="/reviews/delete" data-sd-form>${row(t('Delete my saved key'), t('Deleting the key puts reviews back on the free AI.'), `<button class="sd-btn" type="submit">${t('Delete my saved key')}</button>`)}</form>`) : '');
 
   const cmds = COMMANDS.map(([c, d]) => `<li class="sd-cmd"><code>${esc(c)}</code><button type="button" class="sd-btn" data-sd-copy="${esc(c)}" aria-label="${esc(t('Copy') + ' ' + c)}">${t('Copy')}</button><span>${t(d)}</span></li>`).join('');
   const github = group('', `<p class="sd-lead">${t('Chat reads your pull request and writes a review on GitHub: a summary, comments on the exact lines, one-click fixes and a verdict. You ask for it by writing a comment.')}</p>`) +
@@ -92,7 +92,7 @@ ${row(t('API key'), t('The key is encrypted before it is stored and never shown 
 
   // What is left of today's free allowance. The numbers come from the same counters the gates use; the counters are not exact across data
   // centres, so "about" is honest. Everything resets at midnight UTC.
-  const USAGE_NAMES = { tasks: ['Free tasks', 'Questions, pages and apps on the free Flisk Wolf model.'], computer: ['Free computer tasks', 'Tasks that ran on a computer, in this tab or in the cloud.'], pictures: ['Pictures', 'Photos and drawings made for you.'], talk: ['Voice chats', 'Talking with chat out loud.'] };
+  const USAGE_NAMES = { tasks: ['Free tasks', 'Questions, pages and apps on the free AI.'], computer: ['Free computer tasks', 'Tasks that ran on a computer, in this tab or in the cloud.'], pictures: ['Pictures', 'Photos and drawings made for you.'], talk: ['Voice chats', 'Talking with chat out loud.'] };
   // A ring: the share of today's allowance used. Green while there is room, red when it is used up.
   const ring = (u) => {
     const frac = u.limit ? Math.min(1, u.used / u.limit) : 0, C = 2 * Math.PI * 26;
@@ -117,10 +117,10 @@ ${row(t('API key'), t('The key is encrypted before it is stored and never shown 
   const usagePane = (usage.length ? `<div class="sd-tiles">${usage.map(tile).join('')}</div>${chart}` : group('', `<p class="sd-hint">${t('Usage is not available right now.')}</p>`)) +
     `<p class="sd-hint sd-note">${t('Counts reset every day at midnight UTC.')} ${named ? '' : t('Signing in with GitHub gives more free tasks, and keeps your chats.')}</p>` +
     (named ? '' : group('', row(t('More free tasks'), t('No card. Keeps your chats too.'), '<a class="sd-btn go" href="/auth/start">' + t('Sign in with GitHub') + '</a>'))) +
-    group('', row(t('AI model and keys'), t('Flisk Wolf is free, or add your own key.'), `<button type="button" class="sd-btn" data-sd-model>${t('Choose the AI')}</button>`));
+    group('', row(t('AI model and keys'), t('Use the free AI, or add your own key.'), `<button type="button" class="sd-btn" data-sd-model>${t('Choose the AI')}</button>`));
 
   const bodies = { account, usage: usagePane, ai: aiBody, github, computers };
-  const msg = error ? `<p class="sd-flash sd-bad" role="alert">${esc(t('Not saved: {why}').replace('{why}', error))}</p>` : flash === 'saved' ? `<p class="sd-flash" role="status">${t('Saved. Your next review uses this AI.')}</p>` : flash === 'deleted' ? `<p class="sd-flash" role="status">${t('Deleted. Reviews use the free Flisk Wolf model again.')}</p>` : '';
+  const msg = error ? `<p class="sd-flash sd-bad" role="alert">${esc(t('Not saved: {why}').replace('{why}', error))}</p>` : flash === 'saved' ? `<p class="sd-flash" role="status">${t('Saved. Your next review uses this AI.')}</p>` : flash === 'deleted' ? `<p class="sd-flash" role="status">${t('Deleted. Reviews use the free AI again.')}</p>` : '';
   const tab = (id) => `<button type="button" role="tab" class="sd-tab" id="sd-t-${id}" aria-controls="sd-p-${id}" aria-selected="${id === cur}" tabindex="${id === cur ? 0 : -1}" data-sec="${id}" data-kw="${esc((NAMES[id] + ' ' + t(NAMES[id]) + ' ' + WORDS[id]).toLowerCase())}">${icon(id)}<span>${t(NAMES[id])}</span></button>`;
   const tabs = GROUPS.map(([g, ids]) => `<div class="sd-g"><p class="sd-gl">${t(g)}</p>${ids.map(tab).join('')}</div>`).join('');
   const panes = SETTINGS_SECTIONS.map((id) => `<section role="tabpanel" class="sd-pane" id="sd-p-${id}" aria-labelledby="sd-t-${id}" tabindex="0"${id === cur ? '' : ' hidden'}><h3>${t(NAMES[id])}</h3>${id === cur || (error && id === 'ai') ? msg : ''}<div class="sd-err" role="alert" hidden></div>${bodies[id]}</section>`).join('');

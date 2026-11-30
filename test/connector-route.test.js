@@ -50,3 +50,12 @@ test('a guest cannot disconnect GitHub, and a signed-in visitor can', async () =
   const named = (await makeSession(e, 'octocat')).split(';')[0];
   expect((await call(e, named, '/api/connector-key', { id: 'github', delete: true })).status).toBe(200);
 });
+
+test('a guest can ask the weather through the connector, counted like the other connectors', async () => {
+  const e = env();
+  const fetchImpl = async (u) => new Response(JSON.stringify(String(u).includes('geocoding') ? { results: [{ name: 'Bled', country: 'Slovenia', latitude: 46.37, longitude: 14.11 }] } : { current: { temperature_2m: 10, apparent_temperature: 9, weather_code: 0, wind_speed_10m: 3 }, daily: {} }));
+  const cookie = await guest(e);
+  const res = await handle(new Request(`${ORIGIN}/api/connector`, { method: 'POST', headers: { cookie, origin: ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': '7.7.7.7' }, body: JSON.stringify({ id: 'weather', cmd: 'forecast', place: 'Bled' }) }), e, { fetchImpl });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ ok: true, text: expect.stringContaining('**Weather in Bled, Slovenia**') });
+});

@@ -4,13 +4,13 @@ import { CONNECTORS, SOON_CONNECTORS, connectorReply, parseConnectorCommand, run
 
 describe('connector commands', () => {
   it('every connector in the catalog answers its own voice phrases', () => {
-    expect(CONNECTORS.map((p) => p.id).sort()).toEqual(['commerce', 'github', 'google-drive', 'linear', 'maps', 'notion', 'search', 'slack']);
+    expect(CONNECTORS.map((p) => p.id).sort()).toEqual(['commerce', 'github', 'google-drive', 'linear', 'maps', 'notion', 'search', 'slack', 'weather']);
     for (const p of CONNECTORS) for (const v of p.voice) expect(parseConnectorCommand(v)?.id).toBe(p.id);
   });
 
   it('GitHub, Linear, web search and maps are live; Slack, Drive and Notion are not connected yet', () => {
     expect(SOON_CONNECTORS.map((p) => p.id).sort()).toEqual(['commerce', 'google-drive', 'notion', 'slack']);
-    for (const id of ['github', 'linear', 'search', 'maps']) expect(catalog.plugins.find((p) => p.id === id).status).toBe('ready');
+    for (const id of ['github', 'linear', 'search', 'maps', 'weather']) expect(catalog.plugins.find((p) => p.id === id).status).toBe('ready');
     expect(parseConnectorCommand('my issues')).toMatchObject({ id: 'linear', live: true, args: { cmd: 'my-issues' } });
     expect(parseConnectorCommand('search the web for Cheap Flights')).toMatchObject({ id: 'search', live: true, args: { cmd: 'web-search', query: 'Cheap Flights' } });
     expect(parseConnectorCommand('directions from Ljubljana to Bled by bike')).toMatchObject({ id: 'maps', live: true, args: { cmd: 'directions', profile: 'bike' } });
@@ -21,7 +21,7 @@ describe('connector commands', () => {
   });
 
   it('leaves ordinary requests to the model', () => {
-    for (const t of ['how do I post to slack', 'build me a slack clone', 'my issues with css grid are', 'mystery novel ideas', 'open my drawer', 'search for cheap flights', 'directions please', 'what is the weather in Bled', ''])
+    for (const t of ['how do I post to slack', 'build me a slack clone', 'my issues with css grid are', 'mystery novel ideas', 'open my drawer', 'search for cheap flights', 'directions please', 'what is the weather like', 'weather app ideas', ''])
       expect(parseConnectorCommand(t)).toBeNull();
   });
 
