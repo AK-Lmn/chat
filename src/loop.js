@@ -168,6 +168,7 @@ export function unwrapName(text) {
 // anything can share a reply; any other mix returns null and the loop falls back to one action per reply.
 const BATCH_TYPES = new Set(['run', 'read', 'search', 'widget']);
 export const MAX_PARALLEL = 4;
+export const BYOK_NOTE = 'Flisk Wolf has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.';
 // A shell command that only looks at the network (no redirect, no second command), so running it beside others changes nothing.
 const PROBE_START = /^\s*(?:curl|dig|nslookup|host|whois)\s/;
 const WRITES = /\s(?:-[a-zA-Z]*[oOdFTXKu]\b|--(?:output|remote-name|data[\w-]*|form|upload-file|request|config|json)\b)/; // curl flags that save a file or send a body
@@ -574,7 +575,14 @@ export async function runTask({ grade = null, stream = false, decision = null, c
   const webSeen = new Set(); // the same address is read once per task: a repeat gives the model nothing new
   // Each reroute row once per run: the same "Flisk Wolf is resting" on every step filled the page with copies.
   const rerouteSeen = new Set();
-  const reroute = (text) => { if (rerouteSeen.has(text)) return; rerouteSeen.add(text); emit({ type: 'reroute', text }); };
+  let byokShown = false;
+  const reroute = (text) => {
+    if (rerouteSeen.has(text)) return;
+    rerouteSeen.add(text);
+    emit({ type: 'reroute', text });
+    // Wolf's free share for the day is shared by everyone and runs out: say once what skips the wait.
+    if (!byokShown && text.startsWith('Flisk Wolf is')) { byokShown = true; emit({ type: 'note', text: BYOK_NOTE }); }
+  };
   // Draws the picture and keeps it at its own link (saveImage), so the chat history holds a short link, not the picture.
   const drawImage = async (spec) => {
     emit({ type: 'image_start', prompt: spec.prompt });

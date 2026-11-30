@@ -4,6 +4,7 @@
 
 export const UK = {
   'Flisk Chat': 'Flisk Chat',
+  'Flisk Wolf has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.': 'Безкоштовна частка Flisk Wolf тимчасово вичерпана, тож відповідає безкоштовна резервна модель. Щоб не чекати, використайте власний ключ (Claude, OpenAI або OpenRouter): Оберіть ШІ, потім Додати мій API-ключ.',
   'Flisk Wolf is resting after a limit, using a free backup model': 'Flisk Wolf відпочиває після ліміту, відповідає безкоштовна резервна модель',
   'New': 'Новий',
   'Say what you want. A computer builds it.': 'Скажіть, що хочете. Комп’ютер це створить.',

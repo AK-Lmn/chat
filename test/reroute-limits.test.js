@@ -107,3 +107,16 @@ test('a web read that runs out of subrequests ends the run with the reason', asy
   expect(r.error).toBe(SUBREQUESTS_USED);
   expect(events.find((e) => e.type === 'error')).toMatchObject({ kind: 'subrequests' });
 });
+
+test('the first Wolf reroute also says once how to skip the wait with your own key', async () => {
+  const events = [];
+  let calls = 0;
+  const model = async (_m, o) => {
+    if (!calls++) { o.onReroute('Flisk Wolf is resting after a limit, using Mistral Small 3.1 on Cloudflare'); o.onReroute('Mistral Small 3.1 on Cloudflare is busy, switching to Pollinations'); }
+    return { text: '{"say":"hi"}', by: 'x' };
+  };
+  await runTask({ task: 'hi', model, computer: {}, publish: async () => ({}), emit: (e) => events.push(e) });
+  const notes = events.filter((e) => e.type === 'note' && /own key/.test(e.text));
+  expect(notes).toHaveLength(1);
+  expect(notes[0].text).toContain('Add my API key');
+});
