@@ -163,6 +163,43 @@ export function unwrapName(text) {
   return payload === undefined ? s : `${pre}${JSON.stringify({ [name]: payload })}`;
 }
 
+// Independent lookups in ONE reply: {"parallel": [{"search": ...}, {"run": "curl ..."}]} (or the objects one after another). Each model
+// round trip costs seconds, so five curl probes one per step was the slowest part of a task. Only actions that read and never change
+// anything can share a reply; any other mix returns null and the loop falls back to one action per reply.
+const BATCH_TYPES = new Set(['run', 'read', 'search', 'widget']);
+export const MAX_PARALLEL = 4;
+// A shell command that only looks at the network (no redirect, no second command), so running it beside others changes nothing.
+const PROBE_START = /^\s*(?:curl|dig|nslookup|host|whois)\s/;
+const WRITES = /\s(?:-[a-zA-Z]*[oOdFTXKu]\b|--(?:output|remote-name|data[\w-]*|form|upload-file|request|config|json)\b)/; // curl flags that save a file or send a body
+const PIPE_OK = /^\s*(?:head|tail|grep|wc|sort|uniq|jq|cut|tr)\b/;
+export function isProbe(command) {
+  const c = String(command ?? '').replace(/2>&1|>\s*\/dev\/null/g, '');
+  if (!PROBE_START.test(c) || /[<>;&`\n]|\$\(/.test(c) || WRITES.test(c)) return false;
+  return c.split('|').slice(1).every((part) => PIPE_OK.test(part));
+}
+export function parseBatch(text) {
+  const s = unwrapName(String(text ?? '').trim());
+  const start = s.indexOf('{');
+  if (start < 0) return null;
+  let objs = null;
+  try {
+    const whole = JSON.parse(s.slice(start, s.lastIndexOf('}') + 1));
+    if (Array.isArray(whole?.parallel)) objs = whole.parallel;
+  } catch { /* several objects, or not a batch at all */ }
+  if (!objs) {
+    objs = [];
+    for (let at = start; at >= 0 && objs.length <= MAX_PARALLEL; at = s.indexOf('{', at)) {
+      const o = firstObject(s, at);
+      if (!o) return null;
+      try { objs.push(JSON.parse(o)); } catch { return null; }
+      at += o.length;
+    }
+  }
+  if (objs.length < 2 || objs.length > MAX_PARALLEL) return null;
+  const actions = objs.map((o) => (o && typeof o === 'object' ? parseAction(JSON.stringify(o)) : { type: 'bad' }));
+  return actions.every((a) => BATCH_TYPES.has(a.type)) ? actions : null;
+}
+
 export function parseAction(text) {
   let s = unwrapName(String(text ?? '').trim()).trim();
 
@@ -650,7 +687,76 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         return await finish(null, reply.error);
       }
       messages.push({ role: 'assistant', content: reply.text });
-      const action = parseAction(reply.text);
+      // Several independent lookups in one reply run side by side, so the task waits for the slowest, not for the sum, and the model
+      // is asked once instead of once per lookup. Anything not clearly read-only falls back to the first action alone.
+      const batch = last ? null : parseBatch(reply.text);
+      const parallelOk = batch && batch.every((a) =>
+        a.type === 'search' ? mode === 'search'
+          : a.type === 'widget' ? !!parseWidget(a.raw).widget && !parseWidget(a.raw).widget.needsComputer
+            : !!podId && (a.type === 'read' || (isProbe(a.command) && !IMAGE_SITE.test(a.command) && (building || !SCAFFOLD.test(a.command)))));
+      if (parallelOk) {
+        let searchLeft = MAX_SEARCHES - searches;
+        let readLeft = MAX_WEB_READS - webReads;
+        const jobs = [];
+        const notes = [];
+        for (const a of batch) {
+          if (a.type === 'search') {
+            if (searchLeft-- <= 0) { notes.push(`Skipped search "${a.query}": that is ${MAX_SEARCHES} searches.`); continue; }
+            searches++;
+            emit({ type: 'search', query: a.query });
+            jobs.push(Promise.resolve().then(() => (search ? search(a.query) : searchWeb(a.query, { fetch: fetchImpl }))).catch((e) => ({ error: String(e?.message || e) })).then((found) => {
+              if (found.error) { emit({ type: 'output', error: found.error }); steps.push({ action: a, error: found.error }); return `Error searching "${a.query}": ${found.error}`; }
+              emit({ type: 'websources', query: a.query, results: found.results });
+              steps.push({ action: a, sources: found.results.length });
+              return `Web results for "${a.query}":\n\n${formatResults(found.results)}`;
+            }));
+          } else if (a.type === 'widget') {
+            const w = parseWidget(a.raw);
+            if (w.widget.id === 'web') {
+              const key = webKey(w.input.url);
+              if (webSeen.has(key)) { notes.push(`Already read ${w.input.url}: its text is above.`); continue; }
+              if (readLeft-- <= 0) { notes.push(`Skipped ${w.input.url}: that is ${MAX_WEB_READS} pages read, the most one request can read.`); continue; }
+              webSeen.add(key);
+              webReads++;
+            }
+            jobs.push(Promise.resolve().then(() => w.widget.run(w.input, { fetch: fetchImpl, citable, maps })).catch((e) => ({ error: String(e?.message || e) })).then((r) => {
+              if (r.error) { emit({ type: 'output', error: r.error }); steps.push({ action: a, error: r.error }); return { error: r.error, text: `Error: ${r.error}` }; }
+              emit({ type: 'widget', kind: w.widget.id, data: r.data });
+              steps.push({ action: a, widget: w.widget.id });
+              return r.summary;
+            }));
+          } else if (a.type === 'run') {
+            emit({ type: 'run', command: a.command });
+            jobs.push(Promise.resolve().then(() => computer.run(podId, a.command)).catch((e) => ({ error: String(e?.message || e) })).then((r) => {
+              const shown = r.error ? { error: scrub(r.error, token) } : { exitCode: r.data.exitCode, stdout: clip(scrub(r.data.stdout, token)), stderr: clip(scrub(r.data.stderr, token), 600) };
+              if (shown.error || shown.exitCode > 0) stats.errors++;
+              steps.push({ action: a, ...shown });
+              emit({ type: 'output', ...shown });
+              return shown.error ? `$ ${a.command}\nError: ${shown.error}` : `$ ${a.command}\nExit code ${shown.exitCode}\nstdout:\n${shown.stdout || '(empty)'}${shown.stderr ? `\nstderr:\n${shown.stderr}` : ''}`;
+            }));
+          } else {
+            emit({ type: 'read', path: homePath(a.path) });
+            jobs.push(Promise.resolve().then(() => computer.read(podId, homePath(a.path))).catch((e) => ({ error: String(e?.message || e) })).then((r) => {
+              const shown = r.error ? { error: scrub(r.error, token) } : { content: clip(scrub(r.data.content, token)) };
+              if (shown.error) stats.errors++;
+              steps.push({ action: a, ...shown });
+              emit({ type: 'output', ...shown });
+              return shown.error ? `Error reading ${a.path}: ${shown.error}` : `Content of ${a.path}:\n${shown.content}`;
+            }));
+          }
+        }
+        stats.parallel = (stats.parallel || 0) + jobs.length;
+        const done = await Promise.all(jobs);
+        const failed = done.find((d) => d && typeof d === 'object' && SUBREQUESTS_RE.test(d.error || ''));
+        if (failed) {
+          emit({ type: 'error', error: SUBREQUESTS_USED, kind: 'subrequests' });
+          return await finish(null, SUBREQUESTS_USED);
+        }
+        const body = [...done.map((d) => (typeof d === 'object' ? d.text : d)), ...notes].map((t, i, all) => fence(`Result ${i + 1} of ${all.length}:\n${t}`, 'tool_output')).join('\n\n');
+        messages.push({ role: 'user', content: `${body}\n\nNext action as JSON only (usually "say").` });
+        continue;
+      }
+      const action = batch ? batch[0] : parseAction(reply.text);
       if (typeof action.path === 'string') action.path = homePath(action.path);
       if (action.type === 'bad') stats.bad++;
       if (action.salvaged) stats.salvaged++;
