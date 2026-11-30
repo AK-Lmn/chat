@@ -35,7 +35,7 @@ const EARLY_EVENTS = new Set(['delta', 'thinking', 'sources']);
 import { placeFrom, warmWeather, weatherNote } from './weather.js';
 import { ALEXA_PER_DAY, MAX_VOICE, alexaHandle, sign as alexaSign } from './alexa.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { attachPublicStore, handleShop } from './shop-route.js';
+import { askedShop, attachPublicStore, handleShop } from './shop-route.js';
 import { MAX_SHOP_BYTES } from './shop.js';
 import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, transcribe } from './voice.js';
 export * from './voice.js';
@@ -801,6 +801,20 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       return json(r.status, r.ok ? { ok: true, source: r.source, changed: r.changed, grant: r.grant, store: r.store } : { error: r.error });
     }
 
+    // "Ask first": the owner answered chat's question about a Thor store. Creates the shop in one step, already attached when a public
+    // store came with it, else a preview. The spec is cleaned again and only this route may add a store; no token is asked for.
+    if (path === '/api/shop-create') {
+      const body = await readJson(request);
+      if (!body || typeof body !== 'object') return json(400, { error: 'send the store ids' });
+      const built = askedShop(body.spec, body.store);
+      if (!built.ok) return json(built.status, { error: built.error });
+      if (built.spec.publicStore && anon) return json(403, { error: 'attaching a store needs GitHub sign-in' });
+      if (built.spec.publicStore && await overQuota(env, 'shop-store', { anon, id: await who(login) })) return json(429, { error: 'store limit for today' });
+      const made = await publishShop(env, login, built.spec, origin);
+      if (made.error) return json(400, { error: made.error });
+      return json(200, { ok: true, url: made.url, source: built.spec.source });
+    }
+
     if (path === '/api/review-ai') {
       if (anon) return json(403, { error: 'PR reviews need GitHub sign-in' });
       const body = (await readJson(request)) || {};
@@ -977,7 +991,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const decision = await (decide(env)?.(task, { needLang: !detectLang(task) }) ?? null);
       const turnLang = decision?.lang && !detectLang(task) ? decision.lang : heuristicLang;
       if (decision?.lang && heuristicLang && decision.lang !== heuristicLang) await sendTrace(env, { route: '/api/run', kind: 'unexpected', why: `Jev says ${decision.lang}, word lists say ${heuristicLang}`, lang: turnLang }, fetchImpl);
-      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), lookupFacts: (q) => lookup(q), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
+      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), lookupFacts: (q) => lookup(q), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
         .then(async (r) => {
           if (needPod) return;
           for (const e of buffered) send(e);

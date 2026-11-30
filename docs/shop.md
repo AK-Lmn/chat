@@ -3,7 +3,7 @@
 A shop is not a one-page site. It has a home page, collection pages, product pages and a cart, and it ends at Thor's own hosted
 checkout. The model sends words only; chat draws every page on the Worker. Prices always come from Thor, never from us.
 
-Say "make me an online shop for candles" and the model sends one `shop` action. A "site" (`src/sites.js`) stays the one-page
+Say "make me an online shop for candles" and the model sends one `shop` action; chat then asks about a Thor store first (see Ask first). A "site" (`src/sites.js`) stays the one-page
 website that only shows things.
 
 ## The spec
@@ -54,6 +54,21 @@ Collections are the shop's own named collections matched by name to Thor's categ
 A collection named without Latin letters or digits (Cyrillic, CJK) gets the generated slug `c<position>`; its name is kept for display.
 
 Who may set the store: the model sends words only. `cleanShop` ignores any `store` or `source` in model input, so a model-made shop is always a preview. Only `loadShop` reads back stored store ids (`{ trusted: true }`), and when a shop is live the grant answer `commerceConn({ login, spec })` is the only source of store ids: `spec.store` is never merged in. A real `commerceConn` must return a grant that belongs to `login`, the shop's owner, and must not look one up from `spec.store`; the grant is spent on behalf of every anonymous visitor, so it must never be someone else's.
+
+## Ask first: connect a Thor store or make a preview
+
+Asking chat for a shop no longer publishes a placeholder at once, for a page that says it can draw the buttons. The page sends `askShop: true` and `shopState` ('made' once an assistant message holds a shop link of this site, 'asked' once the question was put), both computed over the **whole** chat, because the server only sees the last 6 messages. Other clients (`/classic`, `/embed`, the browser-pod socket, voice) never send `askShop`, so they keep the old direct preview.
+
+When the model sends a `shop` action and `shouldAskShop` (`src/shop.js`) says yes, the loop (`src/loop.js`) builds **nothing**: it emits a `shopask` event carrying the cleaned spec and answers with `SHOP_ASK`: make a preview first (sample products, no prices, checkout off), or connect a Thor store (what Thor is; the store has to be public; protected stores are not supported); never paste a token. The page (`web/src/App.jsx`) draws two buttons under it:
+
+- **Connect now** (owners) opens the ids dialog in create mode: slug, store id, price channel id, country, currency. **Make my shop with this store** calls `POST /api/shop-create` with `{ spec, store }`. A guest sees **Sign in to connect** instead, since connecting needs GitHub sign-in.
+- **Make a preview** calls the same route with `{ spec }`.
+
+`POST /api/shop-create` (`askedShop` in `src/shop-route.js`) is the only place the owner can create and attach in one step. Same-origin and a session are required. The spec is run through `cleanShop` again, so `price`, `source`, `store`, `publicStore` and anything else the page sends are dropped; the ids go through `cleanPublicStore`. A store with an anonymous session is 403 (a guest can still make a preview). Only a call that attaches a store counts toward the 20-per-day `shop-store` limit; previews never use it. No new table: it is the same `sites` row `publishShop` writes. The route does not check that the store exists or has products: the shop shows the preview until Thor answers, and the copy says so.
+
+Asked once per chat: a shop link (assistant message) or the question itself in the chat, or `shopState`, means a later `shop` action is built directly. So a typed answer ("preview", "yes", "make it with candles") builds the preview instead of asking again, and a new message removes the old buttons. When the shop is made the question text is replaced by the link card. The ask is a UX step, not a gate: a client can claim `shopState: 'made'` and get a preview, never a store.
+
+Known limits: the spec lives in the page between the question and the choice; signing in with GitHub reloads the page and loses the pending buttons (a typed answer still builds the preview); a chat reopened from the list shows the question without buttons.
 
 ## Behaviour change: shop requests are previews
 

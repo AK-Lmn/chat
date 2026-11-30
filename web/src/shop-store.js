@@ -48,6 +48,29 @@ export async function sendStore(body, fetchImpl = fetch) {
     return { error: j.error || 'The store could not be saved. Try again.' };
   } catch { return { error: 'Could not reach Chat. Check your connection and try again.' }; }
 }
+
+// POST /api/shop-create: the "ask first" flow. Makes the shop from the spec chat showed in the question, already attached when `store`
+// is given (a public Thor store, ids only), else a preview. Resolves { ok, url, source } or { error }. Never throws; never sends a token.
+export async function createShop(spec, store, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl('/api/shop-create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(store ? { spec, store } : { spec }) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.ok && typeof j.url === 'string') return { ok: true, url: j.url, source: j.source };
+    return { error: j.error || 'The shop could not be made. Try again.' };
+  } catch { return { error: 'Could not reach Chat. Check your connection and try again.' }; }
+}
+// What the whole chat (not only the last 6 messages the server sees) says about the shop: 'made' once an assistant message holds a
+// shop link of this site, 'asked' once the store question was put, else ''.
+export function shopStateOf(msgs, origin = '') {
+  let state = '';
+  for (const m of Array.isArray(msgs) ? msgs : []) {
+    if (!m || m.role !== 'assistant') continue;
+    const c = String(m.content || '');
+    if (/\/shop\/[a-f0-9]{16}(?![a-f0-9])/.test(c) && (!origin || c.includes(origin + '/shop/'))) return 'made';
+    if (/^No store yet\? Make a preview first/.test(c)) state = 'asked';
+  }
+  return state;
+}
 export const attachStore = (shop, store, fetchImpl) => sendStore({ shop, store }, fetchImpl);
 export const detachStore = (shop, fetchImpl) => sendStore({ shop, detach: true }, fetchImpl);
 export const storeStatus = (shop, fetchImpl) => sendStore({ shop, status: true }, fetchImpl);
@@ -60,6 +83,7 @@ export const MSG = {
   preview: 'Preview only: this shop shows sample products and cannot check out.',
   grant: 'This shop already has a store connection of its own. A public store you connect here is used instead of it.',
   checking: 'Checking what is connected…',
+  pending: 'Your shop is made now and uses this store if it is public. If the store is protected or an id is wrong, the shop shows the preview.',
 };
 
 // The dialog's state is one object, changed only through `reduce`, so it is the same in the page and in the tests.
@@ -102,5 +126,16 @@ export async function disconnect({ shop, dispatch, current = () => shop, fetchIm
 export async function load({ shop, dispatch, current = () => shop, fetchImpl }) {
   const r = await storeStatus(shop, fetchImpl);
   if (current() === shop && r.ok) dispatch({ type: 'status', status: statusOf(r) });
+  return r;
+}
+
+// "Connect now" from chat's question: validate, then make the shop already attached (no preview step). `onCreated` gets { url, source }.
+export async function create({ spec, state, dispatch, onCreated, fetchImpl }) {
+  const v = validateStore(state.f);
+  dispatch({ type: 'invalid', errors: v.errors });
+  if (!v.store) return { invalid: Object.keys(v.errors)[0] };
+  dispatch({ type: 'busy' });
+  const r = await createShop(spec, v.store, fetchImpl);
+  if (r.ok) { dispatch({ type: 'reset' }); if (onCreated) onCreated(r); } else dispatch({ type: 'failed', error: r.error });
   return r;
 }

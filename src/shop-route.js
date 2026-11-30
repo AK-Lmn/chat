@@ -51,6 +51,19 @@ export async function attachPublicStore(env, login, shopId, raw, { detach = fals
   return view(clean, true);
 }
 
+// The "ask first" flow (POST /api/shop-create, src/index.js): the spec the person saw in chat comes back from the page and the shop is
+// created in one step, ALREADY attached when a public store is sent (no preview step), else as a preview. The words go through
+// cleanShop again (price, source and store are dropped), the ids through cleanPublicStore; only this owner-only route may add a store.
+export function askedShop(rawSpec, rawStore) {
+  const base = cleanShop(rawSpec);
+  if (!base) return { status: 400, error: 'that shop has no name' };
+  if (rawStore === undefined || rawStore === null) return { status: 200, ok: true, spec: base };
+  const store = cleanPublicStore(rawStore);
+  if (!store) return { status: 400, error: 'send the project slug, store id, price channel id, country (2 capitals) and currency (3 capitals)' };
+  const spec = cleanShop({ ...base, publicStore: store, source: 'thor' }, MAX_SHOP_BYTES, { trusted: true });
+  return spec && spec.publicStore ? { status: 200, ok: true, spec } : { status: 400, error: 'that shop could not be saved' };
+}
+
 // commerceConn({ login, spec }, env) answers the store grant { base, grant, store } for a Thor shop, or null. The grant must belong to
 // `login`, the shop's owner (never be looked up from spec.store, which is only a hint), and `store` it returns is the only source of
 // store ids when the shop is live: spec.store is never merged in. Nothing hands one out yet: login has no

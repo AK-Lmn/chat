@@ -14,7 +14,25 @@ export const MAX_COLLECTIONS = 12;
 export const PREVIEW_NOTICE = 'Preview: not connected to a Thor store. Prices and checkout appear once your store is connected.';
 
 // What the model is told, added to its instructions after SITE_HELP.
-export const SHOP_HELP = `- To make a shop or an online store (a catalog with collections, product pages, a cart and checkout: the user says shop, store, e-commerce or "sell things"), send ONE "shop" action. It is not a "site": a "site" is a one-page website that only shows things. Send words only: {"shop": {"name": "<shop name>", "tagline": "<one line>", "look": "<cinematic|editorial>", "accent": "<flisk|graphite|midnight|forest>", "collections": [{"name": "<collection name>", "blurb": "<one sentence>"}]}} with 2 to 8 collections. Never send products, prices, stock, images, links or contact details: chat draws the pages and the prices come from the user's own Thor store. The shop starts as a preview with placeholder tiles, no prices and checkout switched off; say that plainly after you send the link, and never promise a price or an order.`;
+export const SHOP_HELP = `- To make a shop or an online store (a catalog with collections, product pages, a cart and checkout: the user says shop, store, e-commerce or "sell things"), send ONE "shop" action. It is not a "site": a "site" is a one-page website that only shows things. Send words only: {"shop": {"name": "<shop name>", "tagline": "<one line>", "look": "<cinematic|editorial>", "accent": "<flisk|graphite|midnight|forest>", "collections": [{"name": "<collection name>", "blurb": "<one sentence>"}]}} with 2 to 8 collections. Never send products, prices, stock, images, links or contact details: chat draws the pages and the prices come from the user's own Thor store. Before the shop is built, chat itself asks the person whether they have a public Thor store to connect, or want a preview; you only send the action, never ask that yourself and never ask for a token. A shop with no store connected is a preview with placeholder tiles, no prices and checkout switched off; say that plainly after you send the link, and never promise a price or an order.`;
+
+// What chat asks, in plain words, before it builds a shop (the loop shows it with two buttons: connect now, or make a preview).
+export const SHOP_ASK = 'No store yet? Make a preview first: it shows sample products, no prices, and checkout is off. Or connect a Thor store: Thor is the shop service that holds products, prices and checkout, and the store has to be public, because protected stores are not supported. Never paste a token anywhere: only the public store ids are needed.';
+
+// True when an ASSISTANT message in the history holds a shop link (of this site when `origin` is given): the shop exists, so a later
+// shop action is a change to it and is built without asking again. A link a person pasted does not count. The ask is a UX step, not a
+// gate: the page also sends `shopState` (made or asked) computed over the whole chat, because this history is only the last 6 messages.
+export const hasShopLink = (history, origin = '') => (Array.isArray(history) ? history : []).some((m) => {
+  if (m?.role !== 'assistant') return false;
+  const c = String(m?.content ?? '');
+  return /\/shop\/[a-f0-9]{16}(?![a-f0-9])/.test(c) && (!origin || c.includes(origin + '/shop/'));
+});
+// Says whether chat already asked about a store: the page sends 'asked' once it holds this question, so a typed answer ("preview",
+// "yes", "make it with candles") builds the preview instead of asking again.
+export const SHOP_ASKED = /^No store yet\? Make a preview first/;
+// Ask only a client that said it draws the buttons (askShop), and only once per chat.
+export const shouldAskShop = ({ askShop = false, shopState = '', history = [], origin = '' } = {}) => askShop === true && shopState !== 'made' && shopState !== 'asked'
+  && !hasShopLink(history, origin) && !(Array.isArray(history) && history.some((m) => m?.role === 'assistant' && SHOP_ASKED.test(String(m?.content ?? ''))));
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const slugOf = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

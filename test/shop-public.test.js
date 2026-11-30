@@ -312,3 +312,75 @@ describe('review fixes', () => {
     expect(last).toBe(429);
   });
 });
+
+// The "ask first" flow: chat asks about a Thor store before building; the answer creates the shop in one step (POST /api/shop-create).
+describe('ask first: create the shop, already attached or as a preview', () => {
+  const create = async (env, login, body, extra = {}) => handle(new Request(`${ORIGIN}/api/shop-create`, { method: 'POST', headers: { cookie: await cookieOf(env, login), origin: ORIGIN, 'content-type': 'application/json', ...extra }, body: JSON.stringify(body) }), env, {});
+  const SPEC = { name: 'Hearth', collections: [{ name: 'Candles' }] };
+  const stored = async (env, url) => JSON.parse((await env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(`shop-${idOf(url)}`).first()).html);
+
+  test('connect now: one call makes the shop already attached, so the first visit shows Thor products (no preview step)', async () => {
+    const env = mkEnv();
+    const r = await create(env, 'ada', { spec: SPEC, store: STORE });
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.source).toBe('thor');
+    expect(await stored(env, j.url)).toMatchObject({ name: 'Hearth', source: 'thor', publicStore: STORE });
+    const f = thorFake();
+    const html = await (await get(env, `/shop/${idOf(j.url)}`, f)).text();
+    expect(html).toContain('Wax Candle');
+    expect(html).toContain('€15.00');
+    expect(html).not.toContain('Preview.');
+    expect(f.calls.every((c) => c.url === 'https://api.thorcommerce.io/hearth-demo/storefront/graphql')).toBe(true);
+  });
+  test('make a preview: no store sent, so the shop is a preview with no prices', async () => {
+    const env = mkEnv();
+    const j = await (await create(env, 'ada', { spec: SPEC })).json();
+    expect(j.source).toBe('preview');
+    const row = await stored(env, j.url);
+    expect(row.publicStore).toBeUndefined();
+    const html = await (await get(env, `/shop/${idOf(j.url)}`, thorFake())).text();
+    expect(html).not.toContain('€');
+  });
+  test('the page cannot smuggle a store, source, price or token through the spec', async () => {
+    const env = mkEnv();
+    const j = await (await create(env, 'ada', { spec: { ...SPEC, source: 'thor', store: { slug: 'x', storeId: 'y' }, publicStore: STORE, price: '$5', token: 'secret-abc' } })).json();
+    const row = await stored(env, j.url);
+    expect(row.source).toBe('preview');
+    expect(row.store).toBeUndefined();
+    expect(row.publicStore).toBeUndefined();
+    expect(JSON.stringify(row)).not.toMatch(/secret-abc|\$5/);
+  });
+  test('bad ids, no name and a non-object are 400 and nothing is stored', async () => {
+    const env = mkEnv();
+    for (const body of [{ spec: SPEC, store: { ...STORE, slug: 'Evil/..' } }, { spec: SPEC, store: { ...STORE, country: 'DEU' } }, { spec: SPEC, store: 'st_1' }, { spec: { tagline: 'x' } }, { store: STORE }, { spec: 'Hearth' }]) {
+      expect((await create(env, 'ada', body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await env.DB.prepare("SELECT * FROM sites WHERE id LIKE 'shop-%'").all()).results ?? []).toHaveLength(0);
+  });
+  test('a guest may make a preview but connecting a store needs GitHub sign-in (403, nothing stored)', async () => {
+    const env = mkEnv();
+    const guest = 'anon-0123456789abcdef';
+    expect((await create(env, guest, { spec: SPEC, store: STORE })).status).toBe(403);
+    expect((await env.DB.prepare("SELECT * FROM sites WHERE id LIKE 'shop-%'").all()).results ?? []).toHaveLength(0);
+    expect((await create(env, guest, { spec: SPEC })).status).toBe(200);
+  });
+  test('needs a session and the same origin', async () => {
+    const env = mkEnv();
+    const noSession = await handle(new Request(`${ORIGIN}/api/shop-create`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ spec: SPEC }) }), env, {});
+    expect(noSession.status).toBe(401);
+    expect((await create(env, 'ada', { spec: SPEC }, { origin: 'https://evil.test' })).status).toBe(403);
+  });
+  test('only attaching a store counts toward the daily limit of store attaches; previews never use it up', async () => {
+    const env = mkEnv();
+    for (let i = 0; i < 25; i++) expect((await create(env, 'ada', { spec: SPEC })).status).toBe(200);
+    let last = 200;
+    for (let i = 0; i < 21 && last === 200; i++) last = (await create(env, 'ada', { spec: SPEC, store: STORE })).status;
+    expect(last).toBe(429);
+    expect((await create(env, 'ada', { spec: SPEC })).status).toBe(200);
+  });
+  test('no token field exists anywhere in the ask-first flow', () => {
+    const src = ['../web/src/shop-store.js', '../web/src/ShopStore.jsx', '../src/shop-route.js'].map((p) => readFileSync(new URL(p, import.meta.url), 'utf8')).join('\n');
+    expect(src).not.toMatch(/type="password"|storefront-token|X-Thor-Storefront-Token\s*[:=]/i);
+  });
+});
