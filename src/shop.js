@@ -27,6 +27,18 @@ const pick = (v, allowed, fallback) => {
 // a sku, a currency, a checkoutUrl, an image or any url) is dropped here, because only the fields below are ever copied.
 // By default this is the model's input and it never reads raw.store or raw.source: a model-sent shop is always a preview. Only the
 // server, reading back a spec it stored itself (loadShop), passes { trusted: true } to keep the store ids the connect flow set.
+// An owner-set PUBLIC Thor store: the project slug (it only ever goes in the URL path), the store id, the price channel id, a country and a
+// currency. No token, ever. null when any field is missing or has the wrong shape. Only the owner-scoped attach path and loadShop use it.
+export const PUBLIC_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export function cleanPublicStore(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { slug, storeId, priceChannelId, country, currency } = raw;
+  if (typeof slug !== 'string' || !PUBLIC_SLUG.test(slug)) return null;
+  if (typeof storeId !== 'string' || !ID.test(storeId) || typeof priceChannelId !== 'string' || !ID.test(priceChannelId)) return null;
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country) || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
+  return { slug, storeId, priceChannelId, country, currency };
+}
+
 export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES, { trusted = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const name = str(raw.name ?? raw.title, 80);
@@ -61,6 +73,9 @@ export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES, { trusted = false } = 
       if (String(raw.source).toLowerCase() === 'thor') spec.source = 'thor';
     }
   }
+  // A public store set by the owner (never read from model input). It makes the source thor; the grant path is not used for it.
+  const pub = trusted ? cleanPublicStore(raw.publicStore) : null;
+  if (pub) { spec.publicStore = pub; spec.source = 'thor'; }
   return new TextEncoder().encode(JSON.stringify(spec)).length > maxBytes ? null : spec;
 }
 
@@ -119,12 +134,12 @@ function last(){try{return JSON.parse(get(K+'last')||'null')}catch(e){return nul
 function api(op,body){return fetch(base+'/api/'+op,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{}),credentials:'same-origin',redirect:'error'}).then(function(r){return r.json().catch(function(){return{error:'The store did not answer.'}})}).catch(function(){return{error:'The store did not answer.'}})}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
 function safe(u){try{var x=new URL(u);return x.protocol==='https:'||x.protocol==='http:'?x.href:''}catch(e){return''}}
-function count(){var c=document.getElementById('cart-count'),l=last();if(c)c.textContent=l&&l.lines&&l.lines.length?String(l.lines.length):''}
+function count(){var c=document.getElementById('cart-count'),l=last();if(c)c.textContent=l&&l.lines&&l.lines.length?String(l.lines.length):l&&l.count>0?String(l.count):''}
 function status(t){var s=document.getElementById('shop-status');if(s)s.textContent=t||''}
 function draw(cart){var box=document.getElementById('cart');if(!box)return;box.textContent='';
 if(!live){box.appendChild(el('p','dim','Cart and checkout are off in preview. They switch on when your Thor store is connected.'));var d=el('button','btn ghost','Checkout');d.disabled=true;box.appendChild(d);return}
-if(!cart||!cart.lines||!cart.lines.length){box.appendChild(el('p','dim','Your cart is empty.'));return}
-var ul=el('ul','lines');cart.lines.forEach(function(l){var li=el('li','line');li.appendChild(el('b','',l.productName||''));li.appendChild(el('span','dim',[l.variantName,'x '+l.quantity].filter(Boolean).join(' · ')));li.appendChild(el('span','amt',l.totalText||''));ul.appendChild(li)});box.appendChild(ul);
+if(!cart||((!cart.lines||!cart.lines.length)&&!cart.count)){box.appendChild(el('p','dim','Your cart is empty.'));return}
+var ul=el('ul','lines');if(!(cart.lines||[]).length)box.appendChild(el('p','dim',cart.count+' item'+(cart.count===1?'':'s')+' in your cart.'));(cart.lines||[]).forEach(function(l){var li=el('li','line');li.appendChild(el('b','',l.productName||''));li.appendChild(el('span','dim',[l.variantName,'x '+l.quantity].filter(Boolean).join(' · ')));li.appendChild(el('span','amt',l.totalText||''));ul.appendChild(li)});box.appendChild(ul);
 if(cart.subtotalText)box.appendChild(el('p','sum','Subtotal '+cart.subtotalText));if(cart.totalText)box.appendChild(el('p','sum tot','Total '+cart.totalText));
 var u=safe(cart.checkoutUrl);if(u){var a=el('a','btn','Checkout');a.href=u;a.rel='noopener';box.appendChild(a);box.appendChild(el('p','dim','You pay on the store\\'s own checkout page.'))}}
 function ensure(){var c=get(K+'cart');if(c)return Promise.resolve(c);return api('cart-create',{}).then(function(r){if(r.error||!r.cart||!r.cart.id)throw new Error(r.error||'No cart.');put(K+'cart',r.cart.id);put(K+'last',JSON.stringify(r.cart));return r.cart.id})}
@@ -189,7 +204,7 @@ export function renderShopPage(spec, route, data = {}) {
   const col = route.slug ? cols.find((c) => c.slug === route.slug) : null;
   let title = spec.name;
   let body = '';
-  const banner = live ? '' : `<p class="banner"><b>Preview.</b> ${esc(PREVIEW_NOTICE.replace(/^Preview: /, ''))}</p>`;
+  const banner = live ? '' : data.notice ? `<p class="banner"><b>Preview.</b> ${esc(clip(data.notice, 200))}</p>` : `<p class="banner"><b>Preview.</b> ${esc(PREVIEW_NOTICE.replace(/^Preview: /, ''))}</p>`;
   const err = data.error ? `<p class="banner">${esc(clip(data.error, 200))}</p>` : '';
   const crumbs = (...parts) => `<p class="crumbs"><a href="${base}">${esc(spec.name)}</a>${parts.map((p) => ` / ${p}`).join('')}</p>`;
 

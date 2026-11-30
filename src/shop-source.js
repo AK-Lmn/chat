@@ -5,6 +5,9 @@
 //   thorSource(...)      Thor, live, through login.flisk.si's /commerce/ proxy (capabilities/commerce.json). Credentials come in only as the
 //                        injected conn grant { base, grant, store }; nothing is read from the environment, and the grant is never put in
 //                        an answer, an error or a page. Today login cannot give a grant (see docs/shop.md), so the shop runs the preview.
+//   publicThorSource(...) Thor's own public Storefront API (https://api.thorcommerce.io/<project>/storefront/graphql), live, with NO token and no
+//                        credential of any kind. The store ids are set by the shop's owner (docs/shop.md). A protected project answers with an
+//                        auth error and the shop falls back to the preview with a plain notice.
 // Thor computes every price and total; this file only formats the numbers Thor sent for display and never adds, multiplies or taxes.
 
 export const TIMEOUT_MS = 12000;
@@ -241,5 +244,126 @@ export function thorSource({ fetchImpl = fetch, conn } = {}) {
       return p ? { product: p } : { error: 'This product is no longer available.' };
     },
     call, // exposed so a test can prove a disallowed operation is refused
+  };
+}
+
+// ---- Thor, public Storefront project (no token) ----
+export const THOR_HOST = 'https://api.thorcommerce.io';
+export const CHECKOUT_HOST = 'thorcommerce.io';
+// Only Thor's own hosted checkout: https, no userinfo, host thorcommerce.io or a subdomain of it. Anything else is dropped (no Checkout button).
+export function thorCheckoutUrl(u) {
+  try {
+    const x = new URL(String(u));
+    if (x.protocol !== 'https:' || x.username || x.password) return '';
+    return x.hostname === CHECKOUT_HOST || x.hostname.endsWith(`.${CHECKOUT_HOST}`) ? x.href : '';
+  } catch { return ''; }
+}
+export const PROTECTED_NOTICE = 'This store is protected; connecting protected stores is not available yet.';
+const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const MONEY = 'centAmount currencyCode fractionDigits';
+const VARIANT = `id name sku image { src } price { value { ${MONEY} } discountedPrice { value { ${MONEY} } } } availability { availableForPurchase }`;
+const CTX = '$storeId: ID!, $priceChannelId: ID!, $currency: String!, $country: String!';
+const CTX_ARGS = 'storeId: $storeId, priceChannelId: $priceChannelId, priceCurrency: $currency, priceCountry: $country';
+const CART = `cart { id checkoutUrl state lineItemsQuantity total { ${MONEY} } } errors { __typename ... on UserError { message } }`;
+// The only documents this source ever sends (Thor Storefront guides: quickstart, product-pages, cart-and-checkout). Nothing is built from input.
+export const PUBLIC_DOCUMENTS = {
+  ProductGrid: `query ProductGrid(${CTX}, $after: String) { products(first: 20, after: $after, ${CTX_ARGS}, sortKey: NAME, sortDirection: ASC) { nodes { id name slug heroVariant { ${VARIANT} } } pageInfo { hasNextPage endCursor } } }`,
+  ProductDetail: `query ProductDetail($slug: String!, ${CTX}) { product(slug: $slug, ${CTX_ARGS}) { id name slug description variants(first: 100) { nodes { ${VARIANT} } } } }`,
+  CartCreate: `mutation StartCart($input: CartCreateInput!) { cartCreate(input: $input) { ${CART} } }`,
+  CartAddLine: `mutation AddCartLines($input: CartLineItemsAddInput!) { cartLineItemsAdd(input: $input) { ${CART} } }`,
+};
+const SLUG_HANDLE = /^[A-Za-z0-9][A-Za-z0-9_.~-]{0,199}$/;
+const looksProtected = (errs) => errs.some((e) => /unauthori[sz]|unauthenticat|forbidden|token|protected|permission|access denied/i.test(`${e?.message ?? ''} ${e?.extensions?.code ?? ''}`));
+// Current price is the discounted price when there is one, otherwise the price. A variant can be bought only with a price and availableForPurchase.
+const nowPrice = (v) => v?.price?.discountedPrice?.value ?? v?.price?.value;
+function publicVariant(v) {
+  if (!v || !idOk(v.id)) return null;
+  const price = moneyText(nowPrice(v));
+  return { id: v.id, name: clip(v.name, 120), image: https(v.image?.src), imageAlt: '', priceText: price, available: !!price && v.availability?.availableForPurchase === true };
+}
+function publicProduct(p) {
+  if (!p || !idOk(p.id) || typeof p.slug !== 'string' || !SLUG_HANDLE.test(p.slug)) return null;
+  const hero = publicVariant(p.heroVariant);
+  const variants = (p.variants?.nodes || []).map(publicVariant).filter(Boolean).slice(0, 50);
+  const first = hero || variants[0];
+  return { id: p.id, handle: p.slug, name: clip(p.name, 160), description: clip(p.description, 1200), image: first?.image || '', imageAlt: '', priceText: first?.priceText || '', variants: variants.length ? variants : hero ? [hero] : [], categories: [] };
+}
+
+// store: { slug, storeId, priceChannelId, country, currency }, set by the shop's owner and validated again here. Never a token.
+export function publicThorSource({ fetchImpl = fetch, store } = {}) {
+  const ok = store && typeof store.slug === 'string' && SLUG.test(store.slug) && [store.storeId, store.priceChannelId].every((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)) && /^[A-Z]{2}$/.test(store.country) && /^[A-Z]{3}$/.test(store.currency);
+  const off = { error: 'This shop is not connected to a store yet.' };
+  const ctx = ok ? { storeId: store.storeId, priceChannelId: store.priceChannelId, currency: store.currency, country: store.country } : null;
+  const url = ok ? `${THOR_HOST}/${store.slug}/storefront/graphql` : '';
+
+  async function call(operation, variables) {
+    if (!ok) return off;
+    if (!PUBLIC_DOCUMENTS[operation]) return { error: 'That store action is not allowed.' };
+    let res;
+    try {
+      res = await fetchImpl(url, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'flisk-chat-shop' }, // no authorization, no token header
+        body: JSON.stringify({ query: PUBLIC_DOCUMENTS[operation], variables }),
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
+      });
+    } catch {
+      return { error: 'The store did not answer just now. Try again in a minute.' };
+    }
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return { error: 'The store answered with a redirect, which is refused.' };
+    if (res.status === 401 || res.status === 403) return { error: PROTECTED_NOTICE, protected: true };
+    if (!res.ok) return { error: `The store could not answer just now (${res.status}).` };
+    if (Number(res.headers?.get?.('content-length') || 0) > MAX_RESPONSE_BYTES) return { error: 'The store answer was too large.' };
+    let j;
+    try {
+      const text = await res.text();
+      if (text.length > MAX_RESPONSE_BYTES) return { error: 'The store answer was too large.' };
+      j = JSON.parse(text);
+    } catch { return { error: 'The store answer could not be read.' }; }
+    if (Array.isArray(j?.errors) && j.errors.length) return looksProtected(j.errors) ? { error: PROTECTED_NOTICE, protected: true } : { error: clip(j.errors[0]?.message ?? 'The store could not complete this request.', 120) };
+    return { data: j?.data ?? null };
+  }
+  const cartOut = (out, fail) => {
+    if (!out || (Array.isArray(out.errors) && out.errors.length)) return { error: clip(out?.errors?.[0]?.message ?? fail, 120) };
+    const c = out.cart;
+    const cart = c && idOk(c.id) ? { ...cartOf({ id: c.id, checkoutUrl: '', total: c.total, currency: c.total?.currencyCode }, false), checkoutUrl: thorCheckoutUrl(c.checkoutUrl), lines: [], count: Number.isSafeInteger(c.lineItemsQuantity) ? c.lineItemsQuantity : 0 } : null;
+    return cart ? { cart } : { error: fail };
+  };
+  return {
+    live: true,
+    // Collections are not matched to Thor categories here (no confirmed Storefront query): every collection page shows the whole catalog.
+    collections: async (spec = []) => spec.map((x) => ({ ...x, categoryId: null })),
+    products: async ({ collection, after } = {}) => {
+      if (!ok) return off;
+      const vars = { ...ctx };
+      if (after) { if (typeof after !== 'string' || !CURSOR.test(after)) return { error: 'That request is not valid.' }; vars.after = after; }
+      const r = await call('ProductGrid', vars);
+      if (r.error) return r;
+      const g = r.data?.products;
+      const end = typeof g?.pageInfo?.endCursor === 'string' && CURSOR.test(g.pageInfo.endCursor) ? g.pageInfo.endCursor : null;
+      return {
+        products: (g?.nodes || []).map(publicProduct).filter(Boolean).slice(0, MAX_PAGE_ITEMS),
+        pageInfo: { hasNext: g?.pageInfo?.hasNextPage === true && !!end, endCursor: end },
+        ...(collection ? { note: 'This store shows every product here; collections are not matched to its categories yet.' } : {}),
+      };
+    },
+    product: async (handle) => {
+      if (typeof handle !== 'string' || !SLUG_HANDLE.test(handle)) return { error: 'This product is not available.' };
+      const r = await call('ProductDetail', { ...ctx, slug: handle });
+      if (r.error) return r;
+      const p = publicProduct(r.data?.product);
+      return p ? { product: p } : { error: 'This product is no longer available.' };
+    },
+    cartCreate: async () => {
+      const r = await call('CartCreate', { input: { storeId: ctx?.storeId, priceChannelId: ctx?.priceChannelId, currency: ctx?.currency, countryCode: ctx?.country, lineItems: [] } });
+      return r.error ? r : cartOut(r.data?.cartCreate, 'The cart could not be made.');
+    },
+    cartAddLine: async (v = {}) => {
+      if (!idOk(v.cartId) || !idOk(v.variantId) || !Number.isSafeInteger(v.quantity) || v.quantity < 1 || v.quantity > 10000) return { error: 'That request is not valid.' };
+      const r = await call('CartAddLine', { input: { cartId: v.cartId, lineItems: [{ variantId: v.variantId, quantity: v.quantity }] } });
+      return r.error ? r : cartOut(r.data?.cartLineItemsAdd, 'The cart could not be updated.');
+    },
+    call,
   };
 }

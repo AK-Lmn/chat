@@ -35,7 +35,7 @@ const EARLY_EVENTS = new Set(['delta', 'thinking', 'sources']);
 import { placeFrom, warmWeather, weatherNote } from './weather.js';
 import { ALEXA_PER_DAY, MAX_VOICE, alexaHandle, sign as alexaSign } from './alexa.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { handleShop } from './shop-route.js';
+import { attachPublicStore, handleShop } from './shop-route.js';
 import { MAX_SHOP_BYTES } from './shop.js';
 import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, transcribe } from './voice.js';
 export * from './voice.js';
@@ -788,6 +788,16 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (request.method !== 'POST' || !sameOrigin(request, origin)) return json(403, { error: 'this only works from chat itself' });
     const { login } = session;
     const fleet = fleetClient(env, login, fetchImpl);
+
+    // The owner attaches a PUBLIC Thor store to one of their own shops (no token; a protected store stays a preview). Never from the model.
+    if (path === '/api/shop-store') {
+      if (anon) return json(403, { error: 'attaching a store needs GitHub sign-in' });
+      if (await overQuota(env, 'shop-store', { anon, id: await who(login) })) return json(429, { error: 'store limit for today' });
+      const body = await readJson(request);
+      if (!body || typeof body !== 'object') return json(400, { error: 'send the store ids' });
+      const r = await attachPublicStore(env, login, body.shop, body.store);
+      return json(r.status, r.ok ? { ok: true, source: r.source } : { error: r.error });
+    }
 
     if (path === '/api/review-ai') {
       if (anon) return json(403, { error: 'PR reviews need GitHub sign-in' });

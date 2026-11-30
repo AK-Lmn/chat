@@ -1,0 +1,242 @@
+// A PUBLIC Thor store (no token) attached by the shop's owner. Every call goes to an injected fake fetch; no live Thor is contacted.
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { handle, publishShop } from '../src/index.js';
+import { cartScript, cleanShop } from '../src/shop.js';
+import { makeSession } from '../src/session.js';
+import { PROTECTED_NOTICE, publicThorSource, thorCheckoutUrl } from '../src/shop-source.js';
+import { fakeD1 } from './d1.js';
+
+const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+const ORIGIN = 'https://chat.test';
+const mem = () => { const m = new Map(); return { match: async (k) => m.get(String(k.url || k))?.clone(), put: async (k, r) => { m.set(String(k.url || k), r); } }; };
+const mkEnv = () => ({ PUBLIC_ORIGIN: ORIGIN, SESSION_SECRET: 's', LIMIT_CACHE: mem(), DB: fakeD1(SCHEMA) });
+const STORE = { slug: 'hearth-demo', storeId: 'st_1', priceChannelId: 'pc_1', country: 'DE', currency: 'EUR' };
+const idOf = (url) => /\/shop\/([a-f0-9]{16})$/.exec(url)[1];
+const money = (c) => ({ centAmount: c, currencyCode: 'EUR', fractionDigits: 2 });
+const variant = { id: 'v1', name: 'Small', sku: 'S', image: { src: 'https://img.test/a.jpg' }, price: { value: money(2000), discountedPrice: { value: money(1500) } }, availability: { availableForPurchase: true } };
+const product = { id: 'p1', name: 'Wax Candle', slug: 'wax-candle', description: 'Nice', heroVariant: variant, variants: { nodes: [variant] } };
+
+function thorFake(mode = 'ok') {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url: String(url), init, body });
+    if (mode === '401') return new Response('no', { status: 401 });
+    if (mode === 'gqlauth') return Response.json({ errors: [{ message: 'Storefront token required' }] });
+    const q = body.query;
+    if (q.startsWith('query ProductGrid')) return Response.json({ data: { products: { nodes: [product], pageInfo: { hasNextPage: true, endCursor: 'cur1' } } } });
+    if (q.startsWith('query ProductDetail')) return Response.json({ data: { product } });
+    if (q.startsWith('mutation StartCart')) return Response.json({ data: { cartCreate: { cart: { id: 'cart1', checkoutUrl: mode === 'http' ? 'http://co.test/c' : 'https://checkout.thorcommerce.io/c/cart1', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } });
+    if (q.startsWith('mutation AddCartLines')) return Response.json({ data: { cartLineItemsAdd: { cart: { id: 'cart1', checkoutUrl: 'https://checkout.thorcommerce.io/c/cart1', state: 'OPEN', lineItemsQuantity: body.variables.input.lineItems[0].quantity, total: money(1500) }, errors: [] } } });
+    return Response.json({ errors: [{ message: 'unknown' }] });
+  };
+  return { calls, fetchImpl };
+}
+const cookieOf = async (env, login) => (await makeSession(env, login)).split(';')[0];
+const attach = async (env, login, shop, store, extra = {}) => handle(new Request(`${ORIGIN}/api/shop-store`, { method: 'POST', headers: { cookie: await cookieOf(env, login), origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ shop, store, ...extra }) }), env, {});
+const get = (env, path, f) => handle(new Request(`${ORIGIN}${path}`), env, { fetchImpl: f.fetchImpl });
+const post = (env, path, body, f) => handle(new Request(`${ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), env, { fetchImpl: f.fetchImpl });
+async function liveShop() {
+  const env = mkEnv();
+  const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Hearth', collections: [{ name: 'Candles' }] }), ORIGIN)).url);
+  expect((await attach(env, 'ada', id, STORE)).status).toBe(200);
+  return { env, id };
+}
+
+describe('an owner attaches a public store', () => {
+  test('happy path: real products, Thor prices (discounted wins), hosted https checkout, no auth header, fixed host', async () => {
+    const { env, id } = await liveShop();
+    const f = thorFake();
+    const home = await get(env, `/shop/${id}`, f);
+    const html = await home.text();
+    expect(home.status).toBe(200);
+    expect(html).toContain('Wax Candle');
+    expect(html).toContain('€15.00');
+    expect(html).not.toContain('€20.00');
+    expect(html).toContain('data-live="1"');
+    expect(html).not.toContain('Preview.');
+    const detail = await (await get(env, `/shop/${id}/products/wax-candle`, f)).text();
+    expect(detail).toContain('€15.00');
+    const made = await (await post(env, `/shop/${id}/api/cart-create`, {}, f)).json();
+    expect(made.cart.checkoutUrl).toBe('https://checkout.thorcommerce.io/c/cart1');
+    const added = await post(env, `/shop/${id}/api/cart-add-line`, { cartId: 'cart1', variantId: 'v1', quantity: 2 }, f);
+    expect((await added.json()).cart.totalText).toBe('€15.00');
+    expect(f.calls.length).toBeGreaterThan(3);
+    for (const c of f.calls) {
+      expect(c.url).toBe('https://api.thorcommerce.io/hearth-demo/storefront/graphql');
+      expect(Object.keys(c.init.headers).map((k) => k.toLowerCase())).toEqual(['content-type', 'accept', 'user-agent']);
+      expect(c.init.redirect).toBe('manual');
+    }
+    expect(f.calls[0].body.variables).toMatchObject({ storeId: 'st_1', priceChannelId: 'pc_1', currency: 'EUR', country: 'DE' });
+  });
+  test('an http checkoutUrl is dropped', async () => {
+    const { env, id } = await liveShop();
+    const out = await (await post(env, `/shop/${id}/api/cart-create`, {}, thorFake('http'))).json();
+    expect(out.cart.checkoutUrl).toBe('');
+  });
+  test('a protected store (401, or an auth error in the body) falls back to the preview with the notice, cart off', async () => {
+    for (const mode of ['401', 'gqlauth']) {
+      const { env, id } = await liveShop();
+      const f = thorFake(mode);
+      const res = await get(env, `/shop/${id}`, f);
+      const html = await res.text();
+      expect(res.status).toBe(200);
+      expect(html).toContain('This store is protected; connecting protected stores is not available yet.');
+      expect(html).toContain('data-live="0"');
+      expect(html).not.toContain('€');
+      const cart = await post(env, `/shop/${id}/api/cart-create`, {}, f);
+      expect(cart.status).toBe(409);
+      expect((await cart.json()).error).toBe(PROTECTED_NOTICE);
+      for (const c of f.calls) expect(JSON.stringify(c.init.headers).toLowerCase()).not.toMatch(/authorization|token|api-key/);
+    }
+  });
+  test('a shop with no store stays a preview and calls nothing', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    const f = thorFake();
+    expect(await (await get(env, `/shop/${id}`, f)).text()).toContain('Preview.');
+    expect(f.calls.length).toBe(0);
+  });
+});
+
+describe('who may set the store', () => {
+  test('bad ids are rejected and nothing is stored', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    const bad = [
+      { ...STORE, slug: 'a/../b' }, { ...STORE, slug: 'Evil' }, { ...STORE, slug: 'evil.com#' }, { ...STORE, slug: 'a@b' }, { ...STORE, slug: 'a:443' }, { ...STORE, slug: '' },
+      { ...STORE, storeId: 'x y' }, { ...STORE, priceChannelId: '../x' }, { ...STORE, country: 'de' }, { ...STORE, currency: 'EURO' }, { slug: 'ok' }, 'str', null,
+    ];
+    for (const b of bad) expect((await attach(env, 'ada', id, b)).status).toBe(400);
+    const row = await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first();
+    expect(JSON.parse(row.html).publicStore).toBeUndefined();
+    expect((await attach(env, 'ada', 'nothex', STORE)).status).toBe(400);
+  });
+  test("only the owner: another login gets 404 and the row is unchanged; no session is 401; cross-origin is 403", async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    expect((await attach(env, 'eve', id, STORE)).status).toBe(404);
+    expect((await handle(new Request(`${ORIGIN}/api/shop-store`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ shop: id, store: STORE }) }), env, {})).status).toBe(401);
+    expect((await handle(new Request(`${ORIGIN}/api/shop-store`, { method: 'POST', headers: { cookie: await cookieOf(env, 'ada'), origin: 'https://evil.test', 'content-type': 'application/json' }, body: JSON.stringify({ shop: id, store: STORE }) }), env, {})).status).toBe(403);
+    const row = await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first();
+    expect(JSON.parse(row.html).publicStore).toBeUndefined();
+  });
+  test('the model and a visitor cannot set a store: cleanShop ignores publicStore, store and source from input; visitor POSTs on /shop/ cannot', async () => {
+    const sneaky = cleanShop({ name: 'Hearth', source: 'thor', publicStore: STORE, store: { slug: 'x', storeId: 'y' } });
+    expect(sneaky.publicStore).toBeUndefined();
+    expect(sneaky.store).toBeUndefined();
+    expect(sneaky.source).toBe('preview');
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', sneaky, ORIGIN)).url);
+    const f = thorFake();
+    expect((await post(env, `/shop/${id}/api/cart-create`, { publicStore: STORE }, f)).status).toBe(409);
+    expect((await post(env, `/shop/${id}/api/store`, { publicStore: STORE }, f)).status).toBe(400);
+    expect(f.calls.length).toBe(0);
+  });
+});
+
+describe('publicThorSource', () => {
+  test('refuses a bad store or slug without calling out, and allows only its own documents', async () => {
+    for (const slug of ['a/../b', 'Evil', 'x.y', 'a@b']) {
+      const f = thorFake();
+      const s = publicThorSource({ fetchImpl: f.fetchImpl, store: { ...STORE, slug } });
+      expect((await s.products({})).error).toBeTruthy();
+      expect((await s.cartCreate()).error).toBeTruthy();
+      expect(f.calls.length).toBe(0);
+    }
+    const f = thorFake();
+    const s = publicThorSource({ fetchImpl: f.fetchImpl, store: STORE });
+    expect((await s.call('Evil', {})).error).toMatch(/not allowed/);
+    expect((await s.product('../x')).error).toBeTruthy();
+    expect((await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: 0 })).error).toBeTruthy();
+    expect(f.calls.length).toBe(0);
+  });
+  test('an unavailable or unpriced variant is not purchasable', async () => {
+    const fetchImpl = async () => Response.json({ data: { products: { nodes: [{ ...product, variants: undefined, heroVariant: { ...variant, availability: { availableForPurchase: false } } }, { ...product, variants: undefined, id: 'p2', slug: 'b', heroVariant: { ...variant, price: null } }], pageInfo: {} } } });
+    const r = await publicThorSource({ fetchImpl, store: STORE }).products({});
+    expect(r.products[0].variants[0].available).toBe(false);
+    expect(r.products[1].variants[0].available).toBe(false);
+    expect(r.products[1].priceText).toBe('');
+  });
+});
+
+describe('review fixes', () => {
+  const src = (fetchImpl) => publicThorSource({ fetchImpl, store: STORE });
+  const j = (data) => async () => Response.json(data);
+
+  test('the cart badge counts cart.count when a public cart has no lines', () => {
+    const store = new Map([['flisk-shop:abc:DE-EUR:last', JSON.stringify({ id: 'c', lines: [], count: 3 })]]);
+    const el = { textContent: '' };
+    const root = { getAttribute: (k) => ({ 'data-shop': 'abc', 'data-market': 'DE-EUR', 'data-live': '1' })[k] };
+    const document = { getElementById: (i) => (i === 'shop-root' ? root : i === 'cart-count' ? el : null), addEventListener() {}, createElement: () => ({ appendChild() {} }) };
+    const window = { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } };
+    new Function('document', 'window', 'fetch', cartScript())(document, window, async () => ({}));
+    expect(el.textContent).toBe('3');
+  });
+  test('pagination: the after cursor is sent, hasNext and endCursor come back, a bad cursor is refused', async () => {
+    const f = thorFake();
+    const r = await src(f.fetchImpl).products({ after: 'abc123' });
+    expect(f.calls[0].body.variables.after).toBe('abc123');
+    expect(r.pageInfo).toEqual({ hasNext: true, endCursor: 'cur1' });
+    expect((await src(f.fetchImpl).products({ after: 'bad cursor!' })).error).toBeTruthy();
+    expect(f.calls.length).toBe(1);
+  });
+  test('a collection page carries the note; product detail sends slug and context', async () => {
+    const f = thorFake();
+    expect((await src(f.fetchImpl).products({ collection: 'candles' })).note).toMatch(/collections are not matched/);
+    expect((await src(f.fetchImpl).product('wax-candle')).product.handle).toBe('wax-candle');
+    expect(f.calls[1].body.variables).toMatchObject({ slug: 'wax-candle', storeId: 'st_1', priceChannelId: 'pc_1', currency: 'EUR', country: 'DE' });
+  });
+  test('failure modes: redirect, throw, 500, big body, big content-length, bad JSON, non-auth GraphQL error', async () => {
+    expect((await src(async () => new Response('', { status: 302 })).products({})).error).toMatch(/redirect/);
+    expect((await src(async () => { throw new Error('x'); }).products({})).error).toMatch(/did not answer/);
+    expect((await src(async () => new Response('x', { status: 500 })).products({})).error).toMatch(/500/);
+    expect((await src(async () => new Response('x'.repeat(600 * 1024))).products({})).error).toMatch(/too large/);
+    expect((await src(async () => new Response('{}', { headers: { 'content-length': String(600 * 1024) } })).products({})).error).toMatch(/too large/);
+    expect((await src(async () => new Response('not json')).products({})).error).toMatch(/could not be read/);
+    const r = await src(j({ errors: [{ message: 'Field boom' }] })).products({});
+    expect(r.error).toBe('Field boom');
+    expect(r.protected).toBeUndefined();
+  });
+  test('the request headers are exactly the fixed three, values included, on every path', async () => {
+    const f = thorFake();
+    const s = src(f.fetchImpl);
+    await s.products({}); await s.product('a'); await s.cartCreate(); await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: 1 });
+    expect(f.calls.length).toBe(4);
+    for (const c of f.calls) {
+      expect(c.url).toBe('https://api.thorcommerce.io/hearth-demo/storefront/graphql');
+      expect(c.init.headers).toEqual({ 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'flisk-chat-shop' });
+    }
+  });
+  test('checkout is only Thor hosted: foreign host, lookalike and userinfo are dropped', () => {
+    expect(thorCheckoutUrl('https://checkout.thorcommerce.io/c/1')).toContain('thorcommerce.io');
+    expect(thorCheckoutUrl('https://thorcommerce.io/c')).toBeTruthy();
+    for (const u of ['https://evil.test/c', 'https://thorcommerce.io.evil.test/c', 'https://evilthorcommerce.io/c', 'https://u:p@checkout.thorcommerce.io/c', 'https://a@checkout.thorcommerce.io/c', 'http://checkout.thorcommerce.io/c', 'javascript:1']) expect(thorCheckoutUrl(u)).toBe('');
+  });
+  test('a foreign checkoutUrl from upstream gives a cart with no Checkout link', async () => {
+    const out = await src(j({ data: { cartCreate: { cart: { id: 'c1', checkoutUrl: 'https://evil.test/pay', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } })).cartCreate();
+    expect(out.cart.checkoutUrl).toBe('');
+  });
+  test('the protected banner shows only the notice, not the contradictory connect promise', async () => {
+    const { env, id } = await liveShop();
+    const html = await (await get(env, `/shop/${id}`, thorFake('401'))).text();
+    expect(html).toContain(PROTECTED_NOTICE);
+    expect(html).not.toContain('appear once your store is connected');
+    expect(html).not.toContain('Not connected to a Thor store');
+  });
+  test('attaching a store needs GitHub sign-in: an anonymous session gets 403 and nothing is stored', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'anon-0123456789abcdef', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    expect((await attach(env, 'anon-0123456789abcdef', id, STORE)).status).toBe(403);
+    const row = await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first();
+    expect(JSON.parse(row.html).publicStore).toBeUndefined();
+  });
+  test('attaching a store is rate limited per owner', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    let last = 0;
+    for (let i = 0; i < 25; i++) last = (await attach(env, 'ada', id, STORE)).status;
+    expect(last).toBe(429);
+  });
+});

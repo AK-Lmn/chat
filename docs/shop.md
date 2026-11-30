@@ -24,7 +24,7 @@ Stored as JSON by `cleanShop` (`src/shop.js`). Everything else the model sends (
 
 - `look` is `cinematic` or `editorial` and `accent` one of the four in `src/sites.js`; an unknown value falls back.
 - At most 12 collections. Emails and phone numbers are removed from every word.
-- `store` is optional and holds opaque ids only (`[A-Za-z0-9_-]{1,64}`), from the connect flow, never typed into chat. With a `slug` and a `storeId` the model may ask for `source: "thor"`; without them the source is `preview`.
+- `store` is optional and holds opaque ids only (`[A-Za-z0-9_-]{1,64}`), from the connect flow, never typed into chat. `cleanShop` drops `store`, `source` and `publicStore` from model input, so the model cannot ask for `source: "thor"`; only the server sets them (grant flow, or the owner-only public store below).
 - The spec is capped at 32 KB.
 
 ## Routes
@@ -43,7 +43,7 @@ page can never be a shop and a `/shop/` page can never be a site. Sites cleanup 
 ## Preview and Thor
 
 - `preview` (the default): the spec's words and collection names with placeholder tiles (outline art, no photo) and **no price**. A banner says "Preview: not connected to a Thor store. Prices and checkout appear once your store is connected." The cart and the Checkout button are off. We invent no fixture prices.
-- `thor`: `thorSource` (`src/shop-source.js`) reads Thor live on every request through login.flisk.si's `/commerce/` proxy (`capabilities/commerce.json`). It is fully coded and tested against an injected fetch, but it only switches on when something hands the Worker a store grant (`commerceConn`). Nothing does yet, so every shop is a preview.
+- `thor`: `thorSource` (`src/shop-source.js`) reads Thor live on every request through login.flisk.si's `/commerce/` proxy (`capabilities/commerce.json`). It is fully coded and tested against an injected fetch, but it only switches on when something hands the Worker a store grant (`commerceConn`). Nothing does yet, so without a public store (next section) every shop is a preview.
 
 `thorSource` allows five operations only (`ProductGrid`, `ProductDetail`, `ProductPrice`, `CartCreate`, `CartAddLine`) with validated
 variables. It quotes search text, times out after 12 seconds, refuses redirects, caps an answer at 512 KB, drops `extensions`, reduces an
@@ -57,7 +57,18 @@ Who may set the store: the model sends words only. `cleanShop` ignores any `stor
 
 ## Behaviour change: shop requests are previews
 
-The prompt no longer sends "a shop" to the Flisk app path (a real app with its own API). Every shop request now goes to the `shop` action, which makes a preview with placeholder tiles, no prices and checkout off, until login can hand out a Thor store grant. Until then chat cannot make a shop that sells anything. Say so plainly to the user.
+The prompt no longer sends "a shop" to the Flisk app path (a real app with its own API). Every shop request now goes to the `shop` action, which makes a preview with placeholder tiles, no prices and checkout off, until the owner attaches a public Thor store (see Public stores) or login can hand out a Thor store grant. Until then chat cannot make a shop that sells anything. Say so plainly to the user.
+
+## Public stores (built)
+
+A shop's owner can attach a Thor project whose Storefront API is public (no token). `publicThorSource` (`src/shop-source.js`) is the source.
+
+- **Attach:** `POST /api/shop-store` with `{ shop, store: { slug, storeId, priceChannelId, country, currency } }`. Same-origin, a session, GitHub sign-in (an anonymous session gets 403), the shop must belong to the caller (else 404), at most 20 attaches per owner per day (429). The ids are validated again by `cleanPublicStore` and on every call. The model and visitors cannot set it. There is no owner UI yet.
+- **Host and documents:** every call goes to `https://api.thorcommerce.io/<slug>/storefront/graphql`; the slug is the only part from the owner and is a strict `[a-z0-9-]` label. Four fixed documents only: `ProductGrid`, `ProductDetail`, `CartCreate`, `CartAddLine`. No token, cookie or authorization header is ever sent; redirects are refused, 12 s timeout, 512 KB cap.
+- **Protected store:** a 401/403 or an auth-looking GraphQL error means the project needs `X-Thor-Storefront-Token`. The shop then falls back to the preview with the notice "This store is protected; connecting protected stores is not available yet." (the banner shows that notice only) and the cart answers 409. Detection is a heuristic on the error text.
+- **Collections:** not matched to Thor categories. Every collection page shows the whole catalogue and says so with a note.
+- **Cart and checkout:** the cart page shows only the item count, Thor's total text and the `checkoutUrl`. The Checkout link is kept only when it is `https`, has no username or password, and its host is `thorcommerce.io` or a subdomain (`thorCheckoutUrl`); anything else is dropped and no Checkout button shows. The header badge uses the item count when there are no lines.
+- **Prices:** only Thor's, discounted price when it sends one; never computed.
 
 ## Checkout
 
@@ -89,12 +100,13 @@ allow list must change together; the sync script and tests pin only the first tw
 ## Not built
 
 - Login's `commerce-storefront` connect and `/commerce/` proxy.
-- A real `commerceConn` (a grant that belongs to the shop's owner). Until it exists, shop requests no longer reach the app path and only make previews.
-- The connect flow that sets a shop's `store` (nothing but the server may; the model cannot).
+- A real `commerceConn` (a grant that belongs to the shop's owner). Until it exists, a shop sells only through a public store (below); otherwise it is a preview.
+- The connect flow that sets a shop's `store` (nothing but the server may; the model cannot). An owner UI for public stores (today only `POST /api/shop-store`).
 - Assumption: a `ProductGrid` answer carries `categories`. If it does not, every collection page says the note and no products.
 - Thor cart read and line remove or update (thor-bff has none): the cart page shows only what `CartCreate` and `CartAddLine` answered.
 - Admin collections (they need the Admin key, which has no vault home).
 - A lasting shop on a custom domain, customer sign-in, a market switcher.
+- Public store: no live Thor store was contacted; the four documents were written from the Storefront guides (quickstart, product-pages, cart-and-checkout) and the schema was not validated; `cartCreate` with an empty `lineItems` list is unconfirmed; protected-store detection is a heuristic on error text; the checkout host allowlist (`thorcommerce.io`) is an assumption about where Thor hosts checkout.
 - The new GraphQL documents were checked against the reference storefront's `api.ts`, not Thor's public schema, and no live store was contacted. How thor-bff quotes search text is an assumption (`quoteSearch`).
 
 ## Open decisions
