@@ -16,7 +16,7 @@ const post = (env, path, body, opts = {}, headers = {}) => handle(new Request(`$
 
 const GRANT = 'grant_SECRET_value_123';
 const money = (c) => ({ centAmount: c, currencyCode: 'EUR', fractionDigits: 2 });
-const thorCart = (lines = []) => ({ id: 'cart1', currency: 'EUR', checkoutUrl: 'https://checkout.thor.test/c/cart1', total: money(1250 * lines.length), subtotal: money(1250 * lines.length), lineItems: { nodes: lines } });
+const thorCart = (lines = []) => ({ id: 'cart1', currency: 'EUR', checkoutUrl: 'https://checkout.thorcommerce.io/c/cart1', total: money(1250 * lines.length), subtotal: money(1250 * lines.length), lineItems: { nodes: lines } });
 function thorFake() {
   const calls = [];
   const fetchImpl = async (url, init) => {
@@ -204,7 +204,7 @@ describe('a Thor shop with a grant', () => {
     const added = await post(env, `/shop/${id}/api/cart-add-line`, { cartId: 'cart1', variantId: 'v1', quantity: 3 }, thorOpts(f));
     const body = await added.json();
     expect(added.status).toBe(200);
-    expect(body.cart.checkoutUrl).toBe('https://checkout.thor.test/c/cart1');
+    expect(body.cart.checkoutUrl).toBe('https://checkout.thorcommerce.io/c/cart1');
     expect(body.cart.lines[0].quantity).toBe(3);
     expect(JSON.stringify(body)).not.toContain(GRANT);
   });
@@ -212,7 +212,7 @@ describe('a Thor shop with a grant', () => {
     const env = mkEnv();
     const f = thorFake();
     const id = idOf((await publishShop(env, 'ada', thorSpec(), ORIGIN)).url);
-    const bad = [{ cartId: 'c', variantId: 'v', quantity: 0 }, { cartId: 'c', variantId: 'v', quantity: 10001 }, { cartId: 'c', variantId: 'v', quantity: '2' }, { cartId: 'c d', variantId: 'v', quantity: 1 }, { variantId: 'v', quantity: 1 }, []];
+    const bad = [{ cartId: 'c', variantId: 'v', quantity: 0 }, { cartId: 'c', variantId: 'v', quantity: 10001 }, { cartId: 'c', variantId: 'v', quantity: '2' }, { cartId: 'c\nd', variantId: 'v', quantity: 1 }, { variantId: 'v', quantity: 1 }, []];
     for (const b of bad) expect((await post(env, `/shop/${id}/api/cart-add-line`, b, thorOpts(f))).status).toBe(400);
     expect((await post(env, `/shop/${id}/api/cart-add-line`, 'not json', thorOpts(f))).status).toBe(400);
     expect((await post(env, `/shop/${id}/api/cart-add-line`, 'x'.repeat(3000), thorOpts(f))).status).toBe(400);

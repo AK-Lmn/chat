@@ -32,7 +32,7 @@ export function ShopStoreBody({s, signedIn, creating = false, inputs = {}, onFie
       ) : (
         <VStack gap={3}>
           <Text role="status" type="supporting">
-            {creating ? MSG.pending : !st ? MSG.checking : attached ? <>Connected store: <b>{st.store.slug}</b> ({st.store.country}-{st.store.currency})</> : st.kind === 'grant' ? MSG.grant : MSG.preview}
+            {creating ? MSG.pending : !st ? MSG.checking : attached ? <>Store ids saved: <b>{st.store.slug}</b> ({st.store.country}-{st.store.currency}). {MSG.unchecked}</> : st.kind === 'grant' ? MSG.grant : MSG.preview}
           </Text>
           {LABELS.map(([k, label, ph]) => (
             <TextInput key={k} ref={(el) => { inputs[k] = el; }} label={label} value={s.f[k]} onChange={(v) => onField(k, v)} placeholder={ph} autoComplete="off" autoCapitalize="off" hasAutoCorrect={false} isDisabled={s.busy} status={s.errors[k] ? {type: 'error', message: s.errors[k]} : undefined} />

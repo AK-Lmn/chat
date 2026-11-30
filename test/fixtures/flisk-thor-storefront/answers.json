@@ -1,0 +1,38 @@
+{
+  "_note": "Hand-made answers with the shape the reference documents select. NOT recorded from a real Thor store; every value is invented.",
+  "ProductGrid": {
+    "data": {
+      "products": {
+        "nodes": [
+          {
+            "id": "prod_1", "name": "Wax Candle", "slug": "wax-candle", "description": "Slow light.",
+            "heroVariant": { "id": "var_2", "name": "Large", "sku": "WC-L", "image": { "src": "https://img.example/large.jpg", "altText": "A large candle" }, "price": { "value": { "centAmount": 3450, "currencyCode": "EUR", "fractionDigits": 2 } }, "availability": { "availableForSale": true, "availableQuantity": 7 } },
+            "variants": { "nodes": [
+              { "id": "var_1", "name": "Small", "sku": "WC-S", "image": null, "price": { "value": { "centAmount": 1200, "currencyCode": "EUR", "fractionDigits": 2 } }, "availability": { "availableForSale": false, "availableQuantity": 0 } },
+              { "id": "var_2", "name": "Large", "sku": "WC-L", "image": { "src": "https://img.example/large.jpg", "altText": "A large candle" }, "price": { "value": { "centAmount": 3450, "currencyCode": "EUR", "fractionDigits": 2 } }, "availability": { "availableForSale": true, "availableQuantity": 7 } }
+            ] },
+            "categories": { "nodes": [{ "id": "cat_1", "name": "Candles" }] }
+          },
+          {
+            "id": "prod_2", "name": "Unpriced Thing", "slug": "unpriced", "description": null,
+            "heroVariant": { "id": "var_3", "name": "One", "sku": null, "image": null, "price": null, "availability": null },
+            "variants": { "nodes": [] },
+            "categories": { "nodes": [] }
+          }
+        ],
+        "pageInfo": { "hasNextPage": true, "endCursor": "cursor_abc" },
+        "totalCount": 2
+      },
+      "categories": { "nodes": [{ "id": "cat_1", "name": "Candles" }, { "id": "cat_2", "name": "Holders" }] }
+    }
+  },
+  "CartCreate": {
+    "data": { "cartCreate": { "cart": { "id": "cart_1", "currency": "EUR", "checkoutUrl": "https://checkout.thorcommerce.io/c/cart_1", "subtotal": { "centAmount": 0, "currencyCode": "EUR", "fractionDigits": 2 }, "total": { "centAmount": 0, "currencyCode": "EUR", "fractionDigits": 2 }, "lineItems": { "nodes": [] } }, "errors": null } }
+  },
+  "CartAddLine": {
+    "data": { "cartLineItemsAdd": { "cart": { "id": "cart_1", "currency": "EUR", "checkoutUrl": "https://checkout.thorcommerce.io/c/cart_1", "subtotal": { "centAmount": 6900, "currencyCode": "EUR", "fractionDigits": 2 }, "total": { "centAmount": 6900, "currencyCode": "EUR", "fractionDigits": 2 }, "lineItems": { "nodes": [{ "id": "line_1", "productName": "Wax Candle", "variantName": "Large", "quantity": 2, "total": { "centAmount": 6900, "currencyCode": "EUR", "fractionDigits": 2 }, "unitPrice": { "value": { "centAmount": 3450, "currencyCode": "EUR", "fractionDigits": 2 } }, "variant": { "image": { "src": "https://img.example/large.jpg", "altText": "A large candle" } } }] } }, "errors": null } }
+  },
+  "CartAddLineUserError": {
+    "data": { "cartLineItemsAdd": { "cart": null, "errors": [{ "__typename": "UserError", "message": "Not enough stock." }] } }
+  }
+}

@@ -14,8 +14,9 @@ const mkEnv = () => ({ PUBLIC_ORIGIN: ORIGIN, SESSION_SECRET: 's', LIMIT_CACHE: 
 const STORE = { slug: 'hearth-demo', storeId: 'st_1', priceChannelId: 'pc_1', country: 'DE', currency: 'EUR' };
 const idOf = (url) => /\/shop\/([a-f0-9]{16})$/.exec(url)[1];
 const money = (c) => ({ centAmount: c, currencyCode: 'EUR', fractionDigits: 2 });
-const variant = { id: 'v1', name: 'Small', sku: 'S', image: { src: 'https://img.test/a.jpg' }, price: { value: money(2000), discountedPrice: { value: money(1500) } }, availability: { availableForPurchase: true } };
-const product = { id: 'p1', name: 'Wax Candle', slug: 'wax-candle', description: 'Nice', heroVariant: variant, variants: { nodes: [variant] } };
+const variant = { id: 'v1', name: 'Small', sku: 'S', image: { src: 'https://img.test/a.jpg', altText: 'A candle' }, price: { value: money(2000) }, availability: { availableForSale: true, availableQuantity: 5 } };
+const product = { id: 'p1', name: 'Wax Candle', slug: 'wax-candle', description: 'Nice', heroVariant: variant, variants: { nodes: [variant] }, categories: { nodes: [{ id: 'c1', name: 'Candles' }] } };
+const cartOf = (checkoutUrl, qty, total) => ({ id: 'cart1', currency: 'EUR', checkoutUrl, subtotal: money(total), total: money(total), lineItems: { nodes: qty ? [{ id: 'l1', productName: 'Wax Candle', variantName: 'Small', quantity: qty, total: money(total), unitPrice: { value: money(2000) }, variant: { image: null } }] : [] } });
 
 function thorFake(mode = 'ok') {
   const calls = [];
@@ -23,12 +24,12 @@ function thorFake(mode = 'ok') {
     const body = JSON.parse(init.body);
     calls.push({ url: String(url), init, body });
     if (mode === '401') return new Response('no', { status: 401 });
-    if (mode === 'gqlauth') return Response.json({ errors: [{ message: 'Storefront token required' }] });
-    const q = body.query;
-    if (q.startsWith('query ProductGrid')) return Response.json({ data: { products: { nodes: [product], pageInfo: { hasNextPage: true, endCursor: 'cur1' } } } });
-    if (q.startsWith('query ProductDetail')) return Response.json({ data: { product } });
-    if (q.startsWith('mutation StartCart')) return Response.json({ data: { cartCreate: { cart: { id: 'cart1', checkoutUrl: mode === 'http' ? 'http://co.test/c' : 'https://checkout.thorcommerce.io/c/cart1', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } });
-    if (q.startsWith('mutation AddCartLines')) return Response.json({ data: { cartLineItemsAdd: { cart: { id: 'cart1', checkoutUrl: 'https://checkout.thorcommerce.io/c/cart1', state: 'OPEN', lineItemsQuantity: body.variables.input.lineItems[0].quantity, total: money(1500) }, errors: [] } } });
+    if (mode === 'gqlother') return Response.json({ errors: [{ message: 'Store not found' }] });
+    if (mode === 'gqlauth') return Response.json({ errors: [{ message: 'Storefront access denied', extensions: { code: 'UNAUTHENTICATED' } }] });
+    if (body.operationName === 'ProductGrid') return Response.json({ data: { products: { nodes: [product], pageInfo: { hasNextPage: true, endCursor: 'cur1' }, totalCount: 1 }, categories: { nodes: [{ id: 'c1', name: 'Candles' }] } } });
+    if (body.operationName === 'ProductDetail' || body.operationName === 'ProductPrice') return Response.json({ data: { product } });
+    if (body.operationName === 'CartCreate') return Response.json({ data: { cartCreate: { cart: cartOf(mode === 'http' ? 'http://co.test/c' : 'https://checkout.thorcommerce.io/c/cart1', 0, 0), errors: null } } });
+    if (body.operationName === 'CartAddLine') return Response.json({ data: { cartLineItemsAdd: { cart: cartOf('https://checkout.thorcommerce.io/c/cart1', body.variables.input.lineItems[0].quantity, 2000 * body.variables.input.lineItems[0].quantity), errors: null } } });
     return Response.json({ errors: [{ message: 'unknown' }] });
   };
   return { calls, fetchImpl };
@@ -45,35 +46,44 @@ async function liveShop() {
 }
 
 describe('an owner attaches a public store', () => {
-  test('happy path: real products, Thor prices (discounted wins), hosted https checkout, no auth header, fixed host', async () => {
+  test('happy path: real products, Thor prices, hosted https checkout, no auth header, fixed host', async () => {
     const { env, id } = await liveShop();
     const f = thorFake();
     const home = await get(env, `/shop/${id}`, f);
     const html = await home.text();
     expect(home.status).toBe(200);
     expect(html).toContain('Wax Candle');
-    expect(html).toContain('€15.00');
-    expect(html).not.toContain('€20.00');
+    expect(html).toContain('€20.00');
     expect(html).toContain('data-live="1"');
     expect(html).not.toContain('Preview.');
-    const detail = await (await get(env, `/shop/${id}/products/wax-candle`, f)).text();
-    expect(detail).toContain('€15.00');
+    const detail = await (await get(env, `/shop/${id}/products/p1`, f)).text();
+    expect(detail).toContain('€20.00');
     const made = await (await post(env, `/shop/${id}/api/cart-create`, {}, f)).json();
     expect(made.cart.checkoutUrl).toBe('https://checkout.thorcommerce.io/c/cart1');
     const added = await post(env, `/shop/${id}/api/cart-add-line`, { cartId: 'cart1', variantId: 'v1', quantity: 2 }, f);
-    expect((await added.json()).cart.totalText).toBe('€15.00');
+    expect((await added.json()).cart.totalText).toBe('€40.00');
     expect(f.calls.length).toBeGreaterThan(3);
     for (const c of f.calls) {
       expect(c.url).toBe('https://api.thorcommerce.io/hearth-demo/storefront/graphql');
       expect(Object.keys(c.init.headers).map((k) => k.toLowerCase())).toEqual(['content-type', 'accept', 'user-agent']);
       expect(c.init.redirect).toBe('manual');
     }
-    expect(f.calls[0].body.variables).toMatchObject({ storeId: 'st_1', priceChannelId: 'pc_1', currency: 'EUR', country: 'DE' });
+    expect(f.calls[0].body.variables).toMatchObject({ storeId: 'st_1', priceChannelId: 'pc_1', priceCurrency: 'EUR', priceCountry: 'DE' });
   });
   test('an http checkoutUrl is dropped', async () => {
     const { env, id } = await liveShop();
     const out = await (await post(env, `/shop/${id}/api/cart-create`, {}, thorFake('http'))).json();
     expect(out.cart.checkoutUrl).toBe('');
+  });
+  test('a wrong id (any Thor error that is not auth) is NOT the preview: the shop stays live and shows an error line, cart on', async () => {
+    const { env, id } = await liveShop();
+    const res = await get(env, `/shop/${id}`, thorFake('gqlother'));
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain('data-live="1"');
+    expect(html).toContain('The store could not resolve this request for its market.');
+    expect(html).not.toContain('This store is protected');
+    expect(html).not.toContain('Preview.');
   });
   test('a protected store (401, or an auth error in the body) falls back to the preview with the notice, cart off', async () => {
     for (const mode of ['401', 'gqlauth']) {
@@ -220,12 +230,12 @@ describe('publicThorSource', () => {
     const f = thorFake();
     const s = publicThorSource({ fetchImpl: f.fetchImpl, store: STORE });
     expect((await s.call('Evil', {})).error).toMatch(/not allowed/);
-    expect((await s.product('../x')).error).toBeTruthy();
+    expect((await s.product('a\nb')).error).toBeTruthy();
     expect((await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: 0 })).error).toBeTruthy();
     expect(f.calls.length).toBe(0);
   });
   test('an unavailable or unpriced variant is not purchasable', async () => {
-    const fetchImpl = async () => Response.json({ data: { products: { nodes: [{ ...product, variants: undefined, heroVariant: { ...variant, availability: { availableForPurchase: false } } }, { ...product, variants: undefined, id: 'p2', slug: 'b', heroVariant: { ...variant, price: null } }], pageInfo: {} } } });
+    const fetchImpl = async () => Response.json({ data: { products: { nodes: [{ ...product, variants: undefined, heroVariant: { ...variant, availability: { availableForSale: false } } }, { ...product, variants: undefined, id: 'p2', slug: 'b', heroVariant: { ...variant, price: null } }], pageInfo: {} } } });
     const r = await publicThorSource({ fetchImpl, store: STORE }).products({});
     expect(r.products[0].variants[0].available).toBe(false);
     expect(r.products[1].variants[0].available).toBe(false);
@@ -251,14 +261,17 @@ describe('review fixes', () => {
     const r = await src(f.fetchImpl).products({ after: 'abc123' });
     expect(f.calls[0].body.variables.after).toBe('abc123');
     expect(r.pageInfo).toEqual({ hasNext: true, endCursor: 'cur1' });
-    expect((await src(f.fetchImpl).products({ after: 'bad cursor!' })).error).toBeTruthy();
+    expect((await src(f.fetchImpl).products({ after: 'bad\ncursor' })).error).toBeTruthy();
     expect(f.calls.length).toBe(1);
   });
-  test('a collection page carries the note; product detail sends slug and context', async () => {
+  test('a collection is matched to a Thor category by name and sent as category_id; product detail sends the id and context', async () => {
     const f = thorFake();
-    expect((await src(f.fetchImpl).products({ collection: 'candles' })).note).toMatch(/collections are not matched/);
-    expect((await src(f.fetchImpl).product('wax-candle')).product.handle).toBe('wax-candle');
-    expect(f.calls[1].body.variables).toMatchObject({ slug: 'wax-candle', storeId: 'st_1', priceChannelId: 'pc_1', currency: 'EUR', country: 'DE' });
+    const r = await src(f.fetchImpl).products({ collection: 'candles', spec: [{ name: 'Candles', slug: 'candles' }] });
+    expect(r.products).toHaveLength(1);
+    expect(f.calls[1].body.variables.query).toBe('category_id:"c1"');
+    expect((await src(f.fetchImpl).products({ collection: 'nope', spec: [{ name: 'Nope', slug: 'nope' }] })).note).toMatch(/No category/);
+    expect((await src(f.fetchImpl).product('p1')).product.handle).toBe('p1');
+    expect(f.calls.at(-1).body.variables).toEqual({ id: 'p1', storeId: 'st_1', priceChannelId: 'pc_1', priceCurrency: 'EUR', priceCountry: 'DE' });
   });
   test('failure modes: redirect, throw, 500, big body, big content-length, bad JSON, non-auth GraphQL error', async () => {
     expect((await src(async () => new Response('', { status: 302 })).products({})).error).toMatch(/redirect/);
@@ -268,7 +281,8 @@ describe('review fixes', () => {
     expect((await src(async () => new Response('{}', { headers: { 'content-length': String(600 * 1024) } })).products({})).error).toMatch(/too large/);
     expect((await src(async () => new Response('not json')).products({})).error).toMatch(/could not be read/);
     const r = await src(j({ errors: [{ message: 'Field boom' }] })).products({});
-    expect(r.error).toBe('Field boom');
+    expect(r.error).toMatch(/could not resolve/);
+    expect(JSON.stringify(r)).not.toContain('boom');
     expect(r.protected).toBeUndefined();
   });
   test('the request headers are exactly the fixed three, values included, on every path', async () => {
@@ -287,7 +301,7 @@ describe('review fixes', () => {
     for (const u of ['https://evil.test/c', 'https://thorcommerce.io.evil.test/c', 'https://evilthorcommerce.io/c', 'https://u:p@checkout.thorcommerce.io/c', 'https://a@checkout.thorcommerce.io/c', 'http://checkout.thorcommerce.io/c', 'javascript:1']) expect(thorCheckoutUrl(u)).toBe('');
   });
   test('a foreign checkoutUrl from upstream gives a cart with no Checkout link', async () => {
-    const out = await src(j({ data: { cartCreate: { cart: { id: 'c1', checkoutUrl: 'https://evil.test/pay', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } })).cartCreate();
+    const out = await src(j({ data: { cartCreate: { cart: { id: 'c1', checkoutUrl: 'https://evil.test/pay', total: money(0) }, errors: [] } } })).cartCreate();
     expect(out.cart.checkoutUrl).toBe('');
   });
   test('the protected banner shows only the notice, not the contradictory connect promise', async () => {
@@ -329,7 +343,7 @@ describe('ask first: create the shop, already attached or as a preview', () => {
     const f = thorFake();
     const html = await (await get(env, `/shop/${idOf(j.url)}`, f)).text();
     expect(html).toContain('Wax Candle');
-    expect(html).toContain('€15.00');
+    expect(html).toContain('€20.00');
     expect(html).not.toContain('Preview.');
     expect(f.calls.every((c) => c.url === 'https://api.thorcommerce.io/hearth-demo/storefront/graphql')).toBe(true);
   });

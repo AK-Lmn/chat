@@ -149,13 +149,13 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
         const shop = onShopStore && typeof location !== 'undefined' ? shopLinkOf(u, location.origin) : '';
         return (
           <Card key={u}><VStack gap={2}>
-            <HStack gap={2} align="center"><Badge label={shop ? 'Shop' : 'Live'} variant={shop ? 'neutral' : 'success'} /><Text type="supporting" color="secondary">{shop ? (t.shopMade === 'thor' ? 'Saved with your Thor store ids. Products and prices come from Thor if the store is public. If it is protected or an id is wrong, the shop shows the preview.' : 'Sample products until a public Thor store is connected. Connecting works on your own shops only.') : page ? 'Kept 7 days. Download the page to keep it.' : t.kept && t.kept.days ? 'Kept ' + t.kept.days + ' days' : 'Real link'}</Text></HStack>
+            <HStack gap={2} align="center"><Badge label={shop ? 'Shop' : 'Live'} variant={shop ? 'neutral' : 'success'} /><Text type="supporting" color="secondary">{shop ? (t.shopMade === 'thor' ? 'Saved with your Thor store ids. Products and prices come from Thor if the store is public. A protected store shows the preview; a wrong id shows an error instead of products.' : 'Sample products until a public Thor store is connected. Connecting works on your own shops only.') : page ? 'Kept 7 days. Download the page to keep it.' : t.kept && t.kept.days ? 'Kept ' + t.kept.days + ' days' : 'Real link'}</Text></HStack>
             <Text weight="semibold" style={{wordBreak: 'break-all'}}>{u}</Text>
             <HStack gap={2} wrap="wrap">
               {page && onPreview && <Button label={openUrl === u ? 'Preview open' : 'Preview'} variant="primary" onClick={() => onPreview(u)} />}
               <Tip text="Open the real thing in a new tab."><Button label="Open" variant="primary" href={u} target="_blank" icon={<Icon icon={ArrowTopRightOnSquareIcon} size="sm" />} /></Tip>
               <Button label="Copy link" variant="secondary" onClick={() => copy(u)} />
-              {shop && <Tip text="Show real products from a public Thor store. No token needed."><Button label="Connect a store" variant="secondary" onClick={() => onShopStore(shop)} /></Tip>}
+              {shop && <Tip text="Show products from a Thor store, if its project allows anonymous access."><Button label="Connect a store" variant="secondary" onClick={() => onShopStore(shop)} /></Tip>}
               {page && <Button label="Download" variant="secondary" href={u} download="index.html" icon={<Icon icon={ArrowDownTrayIcon} size="sm" />} />}
             </HStack>
           </VStack></Card>

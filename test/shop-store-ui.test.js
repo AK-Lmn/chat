@@ -179,7 +179,9 @@ describe('ShopStoreBody', () => {
     const preview = html(props({ s: { ...initial(), status: { kind: 'preview' } } }));
     expect(preview).toContain('Preview only');
     const live = html(props({ s: { ...initial(), status: { kind: 'public', store: { slug: 'hearth-demo', country: 'DE', currency: 'EUR' } } } }));
-    expect(live).toContain('Connected store:');
+    expect(live).toContain('Store ids saved:');
+    expect(live).toContain('Not checked against Thor.');
+    expect(live).not.toContain('Connected store');
     expect(live).toContain('hearth-demo');
   });
   test('field errors go through the input status, which is what marks it invalid', () => {
@@ -240,7 +242,7 @@ describe('words', () => {
     for (const m of read('../web/src/App.jsx').matchAll(/<Tip text="((?:Use a public Thor|See the shop with sample)[^"]*)"/g)) strings.add(m[1]);
     strings.add('Connect now');
     strings.add('Make a preview');
-    strings.add('Saved with your Thor store ids. Products and prices come from Thor if the store is public. If it is protected or an id is wrong, the shop shows the preview.');
+    strings.add('Saved with your Thor store ids. Products and prices come from Thor if the store is public. A protected store shows the preview; a wrong id shows an error instead of products.');
     strings.add('Sign in to connect');
     strings.add('Connecting a store needs GitHub sign-in. A preview works without it.');
     strings.add('See the shop with sample products. No prices, checkout is off.');
@@ -250,7 +252,7 @@ describe('words', () => {
     strings.add('that shop has no name');
     strings.add('Shop');
     strings.add('Sample products until a public Thor store is connected. Connecting works on your own shops only.');
-    strings.add('Show real products from a public Thor store. No token needed.');
+    strings.add('Show products from a Thor store, if its project allows anonymous access.');
     for (const s of strings) { expect(UK[s], 'uk: ' + s).toBeTruthy(); expect(JA[s], 'ja: ' + s).toBeTruthy(); }
     expect(strings.size).toBeGreaterThan(30);
   });

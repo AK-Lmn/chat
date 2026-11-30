@@ -6,11 +6,9 @@
 // be a shop and a /shop/ page can never be a site: the ids differ, and each route reads only its own kind.
 import { overQuota } from './limits.js';
 import { MAX_SHOP_BYTES, cleanPublicStore, cleanShop, renderShopPage, shopCsp, shopRoute } from './shop.js';
-import { PROTECTED_NOTICE, previewSource, publicThorSource, thorSource } from './shop-source.js';
+import { PROTECTED_NOTICE, cursorOk, idOk, previewSource, publicThorSource, thorSource } from './shop-source.js';
 
 const SHOP_DAYS = 7; // open decision: a shop that lasts is a poor fit for 7 days, see docs/shop.md
-const ID = /^[A-Za-z0-9_.:~/-]{1,200}$/;
-const CURSOR = /^[\w=+/.:~-]{1,512}$/;
 const HEADERS = { 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()', 'cache-control': 'no-store' };
 const jsonOut = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...HEADERS, 'content-type': 'application/json; charset=utf-8' } });
 
@@ -27,7 +25,7 @@ export async function loadShop(env, id, now = Date.now()) {
 // The owner-scoped way to attach a PUBLIC Thor store (POST /api/shop-store, src/index.js, which has already checked the session and the
 // origin). Only the row's own login may do it; the model, the loop and visitors have no path here. The ids are validated (cleanPublicStore)
 // and written into the stored spec; the shop's 7 days are not extended. No token is asked for or kept. The ids are format-checked only:
-// Thor is not asked, so a wrong id or a protected store still shows the preview (see PROTECTED_NOTICE).
+// Thor is not asked, so a protected store shows the preview (see PROTECTED_NOTICE) and a wrong id shows an error line in the live shop.
 // { detach: true } removes the public store: only when there is one. A shop with none is left untouched (200, changed: false), and a shop
 // that also has a granted store (spec.store) stays 'thor' through it.
 // { status: true } changes nothing and answers what is attached now, so the dialog can say so.
@@ -101,7 +99,7 @@ export async function handleShop(request, env, { fetchImpl = fetch, commerceConn
     if (route.op === 'cart-create') out = guard(await source.cartCreate());
     else {
       const { cartId, variantId, quantity } = body;
-      if (typeof cartId !== 'string' || !ID.test(cartId) || typeof variantId !== 'string' || !ID.test(variantId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000) return jsonOut(400, { error: 'that request is not valid' });
+      if (!idOk(cartId) || !idOk(variantId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000) return jsonOut(400, { error: 'that request is not valid' });
       out = guard(await source.cartAddLine({ cartId, variantId, quantity }));
     }
     if (protectedStore) return jsonOut(409, { error: PROTECTED_NOTICE });
@@ -119,7 +117,7 @@ export async function handleShop(request, env, { fetchImpl = fetch, commerceConn
     Object.assign(data, r.error ? { error: r.error } : r);
   } else if (route.page === 'collection') {
     if (!spec.collections.some((c) => c.slug === route.slug)) return null;
-    const r = guard(await source.products({ collection: route.slug, after: after && CURSOR.test(after) ? after : '', spec: spec.collections }));
+    const r = guard(await source.products({ collection: route.slug, after: cursorOk(after) ? after : '', spec: spec.collections }));
     data.after = !!after;
     Object.assign(data, r.error ? { error: r.error } : r);
   } else if (route.page === 'product') {

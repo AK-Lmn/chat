@@ -77,13 +77,14 @@ export const storeStatus = (shop, fetchImpl) => sendStore({ shop, status: true }
 
 // What the dialog shows and says. All English here; the page translates each string.
 export const MSG = {
-  saved: 'Saved. The shop will use this store if it is public. Open the shop link to check: if the store is protected or an id is wrong, you will still see the preview.',
+  saved: 'Saved. The ids are not checked against Thor. Open the shop link to see: a protected store shows the preview, a wrong id shows an error instead of products.',
   detached: 'Disconnected. Your shop shows the preview again.',
   nothing: 'Nothing was connected, so nothing changed.',
   preview: 'Preview only: this shop shows sample products and cannot check out.',
   grant: 'This shop already has a store connection of its own. A public store you connect here is used instead of it.',
   checking: 'Checking what is connected…',
-  pending: 'Your shop is made now and uses this store if it is public. If the store is protected or an id is wrong, the shop shows the preview.',
+  pending: 'Your shop is made now and uses this store if it is public. A protected store shows the preview; a wrong id shows an error instead of products.',
+  unchecked: 'Not checked against Thor.',
 };
 
 // The dialog's state is one object, changed only through `reduce`, so it is the same in the page and in the tests.

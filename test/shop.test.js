@@ -70,6 +70,6 @@ describe('shopRoute', () => {
     expect(shopRoute(`/shop/${id}/api/cart-create`)).toEqual({ id, page: 'api', op: 'cart-create' });
   });
   test('refuses anything else', () => {
-    for (const p of ['/shop', '/shop/', '/shop/xyz', `/shop/${id}/nope`, `/shop/${id}/collections/A_B`, `/shop/${id}/products/%E0%A4`, `/shop/${id}/products/a%20b`, `/shop/${id}/collections/x/y`, `/shop/shop-${id}`, `/s/${id}`]) expect(shopRoute(p)).toBeNull();
+    for (const p of ['/shop', '/shop/', '/shop/xyz', `/shop/${id}/nope`, `/shop/${id}/collections/A_B`, `/shop/${id}/products/%E0%A4`, `/shop/${id}/products/a%00b`, `/shop/${id}/collections/x/y`, `/shop/shop-${id}`, `/s/${id}`]) expect(shopRoute(p)).toBeNull();
   });
 });
