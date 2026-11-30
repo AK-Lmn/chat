@@ -83,3 +83,9 @@ test('the footer label presses its tool too, not only the icon', () => {
   const plus = readFileSync(new URL('../web/src/PlusMenu.jsx', import.meta.url), 'utf8');
   expect(plus).toContain("onClick={(e) => { if (!e.target.closest('button')) onClick(); }}");
 });
+
+test('the tooltip draws its own dark keycaps: the theme Kbd is light text and the bubble is light in every theme', () => {
+  expect(tip).not.toContain('@astryxdesign/core/Kbd');
+  expect(tip).toContain('<TipKeys keys={keys} />');
+  expect(tip).toMatch(/background: '#eee', color: '#111'/);
+});

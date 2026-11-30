@@ -1,7 +1,6 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Tooltip} from '@astryxdesign/core/Tooltip';
-import {Kbd} from '@astryxdesign/core/Kbd';
 import {Brand, BRAND_NAME} from './Brand.jsx';
 import {Demo} from './MenuDemos.jsx';
 
@@ -9,6 +8,14 @@ import {Demo} from './MenuDemos.jsx';
 export const ExplainContext = createContext({on: false, show: () => {}});
 
 const HOLD_MS = 600;
+
+// The tooltip bubble is light in every theme, so its keycaps carry their own dark colours (the theme's Kbd uses light text in the dark theme).
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+const KEY_NAMES = {mod: MAC ? '⌘' : 'Ctrl', shift: MAC ? '⇧' : 'Shift', alt: MAC ? '⌥' : 'Alt', up: '↑', down: '↓', escape: 'Esc', backspace: '⌫', enter: '↵'};
+export function TipKeys({keys}) {
+  return <span style={{display: 'inline-flex', gap: 4}}>{keys.split('+').map((k) => (
+    <kbd key={k} style={{font: 'inherit', fontSize: 12, lineHeight: 1, minWidth: 20, padding: '3px 6px', textAlign: 'center', borderRadius: 'var(--radius)', background: '#eee', color: '#111', border: '1px solid #c8c8c8'}}>{KEY_NAMES[k] || k.toUpperCase()}</kbd>))}</span>;
+}
 
 // Hover = small tooltip. Press and hold (finger or mouse) = a peek card that grows from the control, like iPhone's touch-and-hold
 // preview. In Explain mode a plain press opens the same card, so every explained control looks the same however you reach it.
@@ -47,7 +54,7 @@ export function Tip({text, title, brand, more, scene, scenes, passThrough, keys,
   };
   return (
     <>
-      <Tooltip content={keys ? <span style={{display: 'inline-flex', gap: 8, alignItems: 'center'}}>{text}<Kbd keys={keys} /></span> : text} placement={placement}>
+      <Tooltip content={keys ? <span style={{display: 'inline-flex', gap: 8, alignItems: 'center'}}>{text}<TipKeys keys={keys} /></span> : text} placement={placement}>
         <span ref={el} onPointerDown={down} onPointerMove={move} onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
           onContextMenu={(e) => e.preventDefault()}
           onClickCapture={(e) => {if (held.current) {e.preventDefault(); e.stopPropagation(); held.current = false;}}}
