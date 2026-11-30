@@ -59,7 +59,7 @@ export function ShopStoreDialog({open, shop, onClose, fetchImpl}) {
   now.current = open ? shop : '';
   useEffect(() => {
     dispatch({type: 'reset'});
-    if (open && shop && signedIn) load({shop, dispatch, current: () => now.current, fetchImpl});
+    if (open && shop && signedIn) void load({shop, dispatch, current: () => now.current, fetchImpl});
   }, [open, shop, signedIn]);
   const onConnect = async () => {
     const r = await connect({shop, state: s, dispatch, current: () => now.current, fetchImpl});

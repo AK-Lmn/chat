@@ -243,6 +243,9 @@ describe('words', () => {
     for (const s of strings) { expect(UK[s], 'uk: ' + s).toBeTruthy(); expect(JA[s], 'ja: ' + s).toBeTruthy(); }
     expect(strings.size).toBeGreaterThan(30);
   });
+  test('the dialog marks its fire-and-forget load as void, so a rejected promise is never silently dropped by accident', () => {
+    expect(read('../web/src/ShopStore.jsx')).toMatch(/\bvoid load\(/);
+  });
   test('the dialog says no token, protected stores unsupported, and GitHub sign-in', () => {
     const jsx = read('../web/src/ShopStore.jsx');
     expect(jsx).toContain('Protected stores are not supported');

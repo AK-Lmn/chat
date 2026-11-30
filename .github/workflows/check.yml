@@ -39,5 +39,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      - name: Web deps (test/shop-store-ui.test.js renders the dialog with react from web/node_modules)
+        run: bun install --frozen-lockfile --ignore-scripts --cwd web
       - name: Unit tests (the bigger-app test starts the generated services with node)
         run: bun test test

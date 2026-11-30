@@ -13,7 +13,8 @@ class FakeWS {
 globalThis.window = { __BOOT__: { pod: 'http://localhost:8854/browserpod/' } };
 globalThis.location = { origin: 'http://localhost:8853' };
 globalThis.WebSocket = FakeWS;
-const api = await import('../web/src/api.js');
+// The query makes this a fresh copy: another test file may have loaded api.js first with no pod address, and BOOT is read once at load.
+const api = await import('../web/src/api.js?tab-computer');
 
 test('the tab computer is offered when the page has a pod address', () => {
   expect(api.podOk()).toBe(true);
