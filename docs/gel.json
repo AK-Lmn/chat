@@ -21,7 +21,10 @@
     "workflow-checkout-safety": "report",
     "curl-https-only": "report",
     "log-injection": "report",
-    "risk-history": "report"
+    "risk-history": "report",
+    "model-deprecation": "report",
+    "llm-surface": "report",
+    "grasp": "report"
   },
   "north_star": {
     "metric": "bounce rate of chat.flisk.si visits (last 7 days, Flisk Analytics)",
