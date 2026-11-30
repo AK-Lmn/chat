@@ -10,6 +10,11 @@ routes = [{ pattern = "chat.flisk.si", custom_domain = true }]
 enabled = true
 head_sampling_rate = 1
 
+# /_app/* (JS, CSS, fonts; written by scripts/embed-web.mjs) is served by Cloudflare itself, before the Worker runs.
+# Static asset requests are free and do not count against the 100,000 requests a day of the free plan.
+[assets]
+directory = "./public"
+
 # Hourly: delete computers past their time (shared apps after 7 days, leftovers of crashed tasks). src/index.js cleanPods.
 [triggers]
 crons = ["17 * * * *"]

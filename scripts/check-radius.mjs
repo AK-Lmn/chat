@@ -12,7 +12,8 @@ const TOKEN_FILE = 'src/page.js';
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'web']);
 // src/app.generated.js is the built Astryx bundle (Meta's design system, rounded by design); the rule still guards our own source.
 const SKIP_FILES = new Set(['assets/css/bootstrap.purged.min.css', 'src/app.generated.js', 'src\\app.generated.js']);
-const SKIP_PREFIXES = ['assets/social/'];
+// public/_app/ is the same built bundle as src/app.generated.js.
+const SKIP_PREFIXES = ['assets/social/', 'public/_app/'];
 const EXTENSIONS = /\.(?:css|html|js|mjs)$/;
 
 // border-radius / border-top-left-radius / borderRadius (inline JS styles)
