@@ -565,6 +565,11 @@ const SEO = {
   zh: { url: 'https://chat.flisk.si/zh/', locale: 'zh_CN', desc: DESC_ZH, alt: 'Flisk Chat：打开浏览器，输入，就完成了' },
   de: { url: 'https://chat.flisk.si/de/', locale: 'de_DE', desc: DESC_DE, alt: 'Flisk Chat: Browser öffnen, tippen, erledigt' },
   hi: { url: 'https://chat.flisk.si/hi/', locale: 'hi_IN', desc: DESC_HI, alt: 'Flisk Chat: ब्राउज़र खोलें, लिखें, काम हो जाता है' },
+  uk: { url: 'https://chat.flisk.si/uk/', locale: 'uk_UA', desc: "Flisk Chat: опишіть сайт, застосунок, систему з кількох сервісів або завдання. Воно працює на справжньому комп’ютері й дає результат і публічне посилання. Безкоштовна модель, вхід не потрібен.", alt: "Flisk Chat: відкрий браузер, напиши, готово" },
+  nl: { url: 'https://chat.flisk.si/nl/', locale: 'nl_NL', desc: "Flisk Chat: beschrijf een website, een app, een systeem van meerdere diensten of een taak. Het draait op een echte computer en geeft je het resultaat en een openbare link. Gratis model, geen account nodig.", alt: "Flisk Chat: open een browser, typ, klaar" },
+  ar: { url: 'https://chat.flisk.si/ar/', locale: 'ar_AR', desc: "Flisk Chat: صِف موقعًا أو تطبيقًا أو نظامًا من عدة خدمات أو مهمةً. يعمل على حاسوب حقيقي ويعطيك النتيجة ورابطًا عامًا. نموذج مجاني، دون تسجيل دخول.", alt: "Flisk Chat: افتح المتصفح واكتب، وينتهي الأمر" },
+  fr: { url: 'https://chat.flisk.si/fr/', locale: 'fr_FR', desc: "Flisk Chat : décrivez un site, une application, un système de plusieurs services ou une tâche. Cela tourne sur un vrai ordinateur et vous donne le résultat et un lien public. Modèle gratuit, sans connexion.", alt: "Flisk Chat : ouvrez un navigateur, tapez, c’est fait" },
+  es: { url: 'https://chat.flisk.si/es/', locale: 'es_ES', desc: "Flisk Chat: describe un sitio web, una app, un sistema de varios servicios o una tarea. Se ejecuta en un ordenador real y te da el resultado y un enlace público. Modelo gratuito, sin registro.", alt: "Flisk Chat: abre el navegador, escribe, listo" },
 };
 export const seoHead = (lang = 'en') => {
   const { url, locale, desc, alt } = SEO[lang] || SEO.en;
