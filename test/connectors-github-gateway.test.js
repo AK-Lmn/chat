@@ -1,0 +1,129 @@
+// GitHub through connectors.flisk.si (ADR 0102): with CONNECTORS_GATEWAY on, chat calls the gateway and renders the same card
+// from the structured data. The gateway is stubbed here; nothing reaches api.github.com.
+import { describe, expect, it } from 'bun:test';
+import { runConnector } from '../src/connectors.js';
+
+const ORIGIN = 'https://connectors.test';
+const ENV = { CONNECTORS_GATEWAY: '1', CONNECTORS_APP_SECRET: 'app-secret-for-tests', CONNECTORS_ORIGIN: ORIGIN };
+
+// A stub of POST /api/call. answers[action] is the structured data (wrapped as the gateway does), or {status, body} for a failure.
+function gateway(answers) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    if (String(url) !== `${ORIGIN}/api/call`) throw new Error(`unexpected request to ${url}`);
+    const body = JSON.parse(init.body);
+    calls.push({ ...body, auth: init.headers.authorization });
+    const a = answers[body.action];
+    if (!a) return Response.json({ error: 'no answer in this test' }, { status: 500 });
+    if (a.status) return Response.json(a.body, { status: a.status });
+    return Response.json({ result: { untrusted: true, source: 'github', data: a } });
+  };
+  return { calls, fetchImpl };
+}
+
+const ctxOf = (fetchImpl, extra = {}) => ({ env: ENV, login: 'ann', anon: false, fetchImpl, ...extra });
+
+const pr = {
+  repo: 'flisk-sh/chat', number: 565, title: 'Fix <b>it</b>', url: 'https://github.com/flisk-sh/chat/pull/565', state: 'merged', draft: false,
+  author: 'AK-Lmn', base: 'main', head: 'feat/x', labels: [], additions: 10, deletions: 2, changedFiles: 3, comments: 1, reviewComments: 0,
+  updatedAt: '2026-11-29T10:00:00Z', body: 'Part of #498', bodyTruncated: false, checks: { passing: 3, failing: 1, running: 0 },
+};
+
+describe('GitHub connector through the gateway', () => {
+  it('lists my open pull requests with the app token, and reads nothing from api.github.com', async () => {
+    const g = gateway({
+      my_pull_requests: {
+        login: 'ann',
+        authored: [{ repo: 'a/b', number: 12, title: 'Add thing', url: 'https://github.com/a/b/pull/12', draft: true, state: 'open', updatedAt: '2026-11-28T00:00:00Z' }],
+        reviewRequested: [],
+      },
+    });
+    const r = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(g.fetchImpl));
+    expect(r.ok).toBe(true);
+    expect(r.text).toContain('**Your open pull requests**');
+    expect(r.text).toContain('- [a/b#12 Add thing](https://github.com/a/b/pull/12) (draft) · 2026-11-28');
+    expect(r.text).not.toContain('Waiting for your review');
+    expect(g.calls).toEqual([{ connector: 'github', action: 'my_pull_requests', args: {}, auth: expect.stringMatching(/^App fa1\./) }]);
+  });
+
+  it('says so when there are no open pull requests', async () => {
+    const g = gateway({ my_pull_requests: { login: 'ann', authored: [], reviewRequested: [] } });
+    const r = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(g.fetchImpl));
+    expect(r.text).toContain('No open pull requests for @ann.');
+  });
+
+  it('renders a pull request card with its size, checks and excerpt', async () => {
+    const g = gateway({ get_pull_request: pr });
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 565, repo: 'flisk-sh/chat' }, ctxOf(g.fetchImpl));
+    expect(r.ok).toBe(true);
+    expect(r.text).toContain('**[flisk-sh/chat#565 Fix \\<b\\>it\\</b\\>](https://github.com/flisk-sh/chat/pull/565)**');
+    expect(r.text).toContain('merged · by @AK-Lmn · main ← feat/x · updated 2026-11-29');
+    expect(r.text).toContain('+10 −2 in 3 files, 1 comment');
+    expect(r.text).toContain('Checks: 3 passing, 1 failing, 0 running');
+    expect(r.text).toContain('> Part of 498');
+    expect(g.calls[0].args).toEqual({ repo: 'flisk-sh/chat', number: 565 });
+  });
+
+  it('finds the repo of a bare number first, then reads the issue', async () => {
+    const g = gateway({
+      find_item_repo: { number: 7, repos: ['x/y'] },
+      get_issue: { repo: 'x/y', number: 7, title: 'Broken', url: 'https://github.com/x/y/issues/7', state: 'open', author: 'ann', labels: ['bug'], comments: 2, updatedAt: '2026-11-20T00:00:00Z', body: '', bodyTruncated: false, isPullRequest: false },
+    });
+    const r = await runConnector({ id: 'github', cmd: 'get-issue', number: 7 }, ctxOf(g.fetchImpl));
+    expect(r.text).toContain('**[x/y#7 Broken](https://github.com/x/y/issues/7)**');
+    expect(r.text).toContain('open · by @ann · labels: bug · updated 2026-11-20');
+    expect(r.text).toContain('2 comments');
+    expect(g.calls.map((c) => c.action)).toEqual(['find_item_repo', 'get_issue']);
+    expect(g.calls[0].args).toEqual({ number: 7, kind: 'issue' });
+  });
+
+  it('an item that is a pull request gets its pull request details', async () => {
+    const g = gateway({
+      get_issue: { repo: 'flisk-sh/chat', number: 565, title: 'Fix', url: 'https://github.com/flisk-sh/chat/pull/565', state: 'closed', author: 'AK-Lmn', labels: [], comments: 0, updatedAt: '2026-11-29T00:00:00Z', body: '', bodyTruncated: false, isPullRequest: true },
+      get_pull_request: pr,
+    });
+    const r = await runConnector({ id: 'github', cmd: 'get-item', number: 565, repo: 'flisk-sh/chat' }, ctxOf(g.fetchImpl));
+    expect(r.text).toContain('Checks: 3 passing, 1 failing, 0 running');
+    expect(g.calls.map((c) => c.action)).toEqual(['get_issue', 'get_pull_request']);
+  });
+
+  it('says which repo to name when the number is in more than one', async () => {
+    const g = gateway({ find_item_repo: { number: 565, repos: ['a/b', 'c/d'] } });
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 565 }, ctxOf(g.fetchImpl));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain('more than one');
+    expect(g.calls.map((c) => c.action)).toEqual(['find_item_repo']);
+  });
+
+  it('says to name the repo when the number is not among my pull requests and issues', async () => {
+    const g = gateway({ find_item_repo: { number: 565, repos: [] } });
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 565 }, ctxOf(g.fetchImpl));
+    expect(r.text).toContain('owner/repo#565');
+  });
+
+  it('refuses a bad repo name before it calls the gateway', async () => {
+    const g = gateway({});
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 5, repo: '../../user' }, ctxOf(g.fetchImpl));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain('not a repository name');
+    expect(g.calls).toEqual([]);
+  });
+
+  it('shows the upstream message for a missing repo, and a reconnect hint when the gateway refuses the grant', async () => {
+    const missing = gateway({ get_pull_request: { status: 404, body: { error: 'a/b#5 was not found. Only repositories the user can see are read.' } } });
+    const r1 = await runConnector({ id: 'github', cmd: 'get-pr', number: 5, repo: 'a/b' }, ctxOf(missing.fetchImpl));
+    expect(r1.text).toContain('was not found');
+
+    const refused = gateway({ my_pull_requests: { status: 401, body: { error: 'needs_reconnect' } } });
+    const r2 = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(refused.fetchImpl));
+    expect(r2.ok).toBe(false);
+    expect(r2.text).toContain('Chat has no GitHub access for @ann yet');
+  });
+
+  it('a guest never reaches the gateway, and gets the sign-in hint', async () => {
+    const never = async () => { throw new Error('the gateway must not be called for a guest'); };
+    const r = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(never, { anon: true, login: 'anon-0123456789abcdef' }));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain('Sign in with GitHub');
+  });
+});
