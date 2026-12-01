@@ -43,6 +43,7 @@ import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 import { thorDone, thorStart, thorStores } from './connect-thor.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
+import { connections as gatewayConnections, gatewayOn, revokeAll as gatewayRevokeAll } from './connectors-gateway.js';
 export * from './limits.js';
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
@@ -637,6 +638,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (request.headers.get('sec-fetch-site') === 'cross-site') return redirect('/');
     const was = await readSession(env, request);
     if (was && !isAnon(was.login)) { await Promise.resolve(forgetGithubToken(env, was.login)).catch(() => {}); await forgetLinearKey(env, was.login); await forgetAllConnectorGrants(env, was.login); }
+    if (was && !isAnon(was.login) && gatewayOn(env)) gatewayRevokeAll(env, was.login, fetchImpl).catch(() => {});
     return redirect('/', { 'set-cookie': clearSession() });
   }
 
@@ -798,6 +800,14 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const job = runOverSocket(server, { lookupFacts: (q) => lookup(q), gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
     if (waitUntil) waitUntil(job);
     return socketPair ? json(200, { socket: true }) : new Response(null, { status: 101, webSocket: client });
+  }
+
+  // The connectors this signed-in visitor has (connectors.flisk.si). Off until CONNECTORS_GATEWAY=1.
+  if (request.method === 'GET' && path === '/api/connections') {
+    if (!session || anon) return json(401, { error: 'sign in first' });
+    if (!gatewayOn(env)) return json(404, { error: 'not found' });
+    const r = await gatewayConnections(env, session.login, fetchImpl);
+    return json(r.status, r.body);
   }
 
   if (path.startsWith('/api/')) {
