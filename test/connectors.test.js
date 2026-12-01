@@ -46,6 +46,41 @@ describe('web search and maps (MCP over HTTP)', () => {
     expect(r.text).not.toContain('javascript:');
   });
 
+  // The 2026-12-01 reply of https://search.flisk.si/api/search?q=cheap+flights, verbatim: the same `msockid` on 5 of
+  // 8 results. A click on any of them handed that one id, which is not the visitor's, to the site.
+  it('drops the search engine click id and marketing parameters from result links', async () => {
+    const id = '15f1ea178d4a68562c5df2358c9a69db';
+    const results = [
+      { title: 'Flights: Find Cheap Flights | Priceline', url: `https://www.priceline.com/flights?msockid=${id}`, snippet: 'cheap flights', source: 'searxng' },
+      { title: 'Cheap flights - Expedia', url: `https://www.expedia.com/cheap-flights?msockid=${id}&utm_source=bing&utm_medium=cpc`, snippet: 'deals', source: 'searxng' },
+      { title: 'Booking.com', url: 'https://www.booking.com/index.html?aid=304142&gclid=abc123&fbclid=def456&mc_cid=1&mc_eid=2', snippet: 'hotels', source: 'searxng' },
+    ];
+    const fetchImpl = async () => mcpReply({ content: [], structuredContent: { results } });
+    const r = await runConnector({ id: 'search', cmd: 'web-search', query: 'cheap flights' }, ctxOf({}, fetchImpl));
+    expect(r.ok).toBe(true);
+    expect(r.text).not.toContain('msockid');
+    expect(r.text).not.toContain(id);
+    expect(r.text).not.toContain('utm_source');
+    expect(r.text).not.toContain('utm_medium');
+    expect(r.text).not.toContain('gclid');
+    expect(r.text).not.toContain('fbclid');
+    expect(r.text).not.toContain('mc_cid');
+    expect(r.text).toContain('(https://www.priceline.com/flights)');
+    expect(r.text).toContain('(https://www.expedia.com/cheap-flights)');
+    // A parameter that names the page stays: only tracking is removed.
+    expect(r.text).toContain('(https://www.booking.com/index.html?aid=304142)');
+  });
+
+  it('counts two results that differ only by a tracking id as the same page', async () => {
+    const fetchImpl = async () => mcpReply({ content: [], structuredContent: { results: [
+      { title: 'Expedia one', url: 'https://www.expedia.com/cheap-flights?msockid=aaaa', snippet: 'a' },
+      { title: 'Expedia two', url: 'https://www.expedia.com/cheap-flights?msockid=bbbb', snippet: 'b' },
+    ] } });
+    const r = await runConnector({ id: 'search', cmd: 'web-search', query: 'cheap flights' }, ctxOf({}, fetchImpl));
+    expect(r.text).toContain('1. [Expedia one]');
+    expect(r.text).not.toContain('2. ');
+  });
+
   it('shows the site, drops the date and Read more from snippets, and skips the same link twice', async () => {
     const r = await runConnector({ id: 'search', cmd: 'web-search', query: 'bled' }, ctxOf({}, async () => mcpReply({ content: [], structuredContent: { results: [
       { title: 'Bled Castle', url: 'https://www.example.com/castle', snippet: 'Jun 20, 2026 · The oldest castle in Slovenia …Read more' },

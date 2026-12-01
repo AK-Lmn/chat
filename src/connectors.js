@@ -32,6 +32,24 @@ const safeUrl = (u) => {
   }
 };
 
+// A search result link can still carry the engine's click id and marketing parameters: on 2026-12-01 the live
+// https://search.flisk.si/api/search?q=cheap+flights reply had `msockid=24e29c3f5e63688e0966841d5f0f697f` on 5 of its
+// 8 results, the same value for every visitor. Removing them keeps the page the visitor lands on and drops the id that
+// said who clicked. Parameters that name the page itself (`aid`, `id`, `q`) are left alone.
+export const TRACKING_PARAMS = new Set(['msockid', 'gclid', 'dclid', 'fbclid', 'yclid', 'mc_cid', 'mc_eid', 'igshid', 'mkt_tok', '_hsenc', '_hsmi']);
+export const stripTracking = (u) => {
+  try {
+    const x = new URL(String(u));
+    if (x.protocol !== 'https:' && x.protocol !== 'http:') return '';
+    for (const k of [...x.searchParams.keys()]) {
+      if (TRACKING_PARAMS.has(k.toLowerCase()) || /^utm_/i.test(k)) x.searchParams.delete(k);
+    }
+    return x.href.replace(/\(/g, '%28').replace(/\)/g, '%29');
+  } catch {
+    return '';
+  }
+};
+
 // ---- search.flisk.si and maps.flisk.si: JSON-RPC tools/call over HTTP ----
 export async function mcpCall(fetchImpl, base, tool, args) {
   let res;
@@ -73,12 +91,17 @@ async function runSearch(req, { env, fetchImpl }) {
   if (r.error) return fail(`search.flisk.si could not search just now (${r.error}). Try again in a minute.`);
   if (r.notice) return ok(esc(r.notice));
   const seen = new Set();
-  const rows = (r.data?.results || []).filter((x) => safeUrl(x?.url) && !seen.has(safeUrl(x.url)) && seen.add(safeUrl(x.url))).slice(0, 6);
+  // Cleaned once, before de-duplication, so two links that differ only by a tracking id count as the same page and the
+  // link the visitor clicks is the one shown.
+  const rows = (r.data?.results || [])
+    .map((x) => ({ ...x, url: stripTracking(x?.url) }))
+    .filter((x) => x.url && !seen.has(x.url) && seen.add(x.url))
+    .slice(0, 6);
   if (!rows.length) return ok(`No web results for "${esc(q)}".`);
   const lines = rows.map((x, i) => {
     const host = hostOf(x.url);
     const note = snippetOf(x.snippet);
-    return `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${safeUrl(x.url)})${host ? ` · ${esc(host)}` : ''}${note ? `\n\n   ${esc(note)}` : ''}`;
+    return `${i + 1}. [${esc(clip(x.title, 120) || x.url)}](${x.url})${host ? ` · ${esc(host)}` : ''}${note ? `\n\n   ${esc(note)}` : ''}`;
   });
   return ok([`**Web results for "${esc(q)}"** · search.flisk.si`, '', ...lines].join('\n'));
 }
