@@ -116,3 +116,31 @@ describe('sign-out', () => {
     expect(await loadConnectorGrant(env, 'ann', 'thor')).toBeNull();
   });
 });
+
+describe('/connect/thor/stores', () => {
+  const { thorStores } = require('../src/connect-thor.js');
+  test('reads through login with the saved grant and stores a renewed one', async () => {
+    rows.clear();
+    await saveConnectorGrant(env, 'octo', 'thor', 't1.old.grant');
+    const sent = [];
+    const fetchImpl = async (u, init) => {
+      sent.push({ u: String(u), auth: init.headers.authorization, body: JSON.parse(init.body) });
+      return Response.json({ status: 200, tools: [{ name: 'list_projects' }], results: [{ name: 'list_projects', result: { content: [] } }], grant: 't1.new.grant' });
+    };
+    const r = await thorStores(env, 'octo', fetchImpl);
+    expect(r.status).toBe(200);
+    expect(sent[0].u).toBe('https://login.flisk.si/thor/read');
+    expect(sent[0].auth).toBe('Bearer t1.old.grant');
+    expect(sent[0].body.calls[0].name).toBe('list_projects');
+    expect(r.body.tools[0].name).toBe('list_projects');
+    expect(JSON.stringify(r.body)).not.toContain('t1.');
+    expect(await loadConnectorGrant(env, 'octo', 'thor')).toBe('t1.new.grant');
+  });
+  test('no grant, signed out, and a refused grant', async () => {
+    rows.clear();
+    expect((await thorStores(env, 'nobody', async () => { throw new Error('no call'); })).status).toBe(404);
+    expect((await handle(new Request(`${ORIGIN}/connect/thor/stores`), env, {})).status).toBe(401);
+    await saveConnectorGrant(env, 'octo', 'thor', 't1.old.grant');
+    expect((await thorStores(env, 'octo', async () => new Response('no', { status: 401 }))).status).toBe(401);
+  });
+});

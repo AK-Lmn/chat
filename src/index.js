@@ -41,7 +41,7 @@ import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, tr
 export * from './voice.js';
 import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
-import { thorDone, thorStart } from './connect-thor.js';
+import { thorDone, thorStart, thorStores } from './connect-thor.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
 export * from './limits.js';
 
@@ -560,6 +560,12 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
 
   if (request.method === 'GET' && path === '/connect/thor/start') return thorStart(env, origin);
   if (request.method === 'POST' && path === '/connect/thor/done') return thorDone(request, env, origin);
+  if (request.method === 'GET' && path === '/connect/thor/stores') {
+    const who = await readSession(env, request);
+    if (!who) return new Response(JSON.stringify({ error: 'sign in first' }), { status: 401, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    const r = await thorStores(env, who.login);
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  }
   if (request.method === 'GET' && path === '/auth/start') {
     if (!env.SESSION_SECRET) return html(messagePage('Sign-in is not set up', 'This copy of chat has no session secret yet.'), 503);
     const have = await readSession(env, request);

@@ -3,7 +3,7 @@
 // and signs the visitor in, the same way /auth/done does. Nothing in this file reads or prints a Thor token.
 import { verifyLoginToken } from './login-token.js';
 import { makeSession } from './session.js';
-import { saveConnectorGrant } from './connector-grants.js';
+import { loadConnectorGrant, saveConnectorGrant } from './connector-grants.js';
 
 const STATE = '__Host-chat_thor_state';
 const PENDING = 600;
@@ -39,4 +39,22 @@ export async function thorDone(request, env, origin, now = Date.now()) {
   headers.append('set-cookie', await makeSession(env, who.login, now));
   headers.append('set-cookie', stateCookie('', 0));
   return new Response(null, { status: 303, headers });
+}
+
+// GET /connect/thor/stores: what the signed-in person's Thor grant can see, read through login.flisk.si (which alone can open
+// the grant). Login refreshes an expired access token and hands back a new grant; chat stores it in place of the old one.
+export async function thorStores(env, login, fetchImpl = fetch) {
+  const grant = await loadConnectorGrant(env, login, 'thor');
+  if (!grant) return { status: 404, body: { error: 'no Thor store connected' } };
+  const r = await fetchImpl(new URL('/thor/read', env.LOGIN_ORIGIN || 'https://login.flisk.si'), {
+    method: 'POST',
+    headers: { authorization: `Bearer ${grant}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ calls: [{ name: 'list_projects', arguments: {} }] }),
+  }).catch(() => null);
+  if (!r) return { status: 502, body: { error: 'login did not answer' } };
+  if (r.status === 401) return { status: 401, body: { error: 'Thor asks to connect again' } };
+  const out = await r.json().catch(() => null);
+  if (!out) return { status: 502, body: { error: `login answered ${r.status}` } };
+  if (typeof out.grant === 'string' && out.grant.startsWith('t1.')) await saveConnectorGrant(env, login, 'thor', out.grant);
+  return { status: r.status, body: { tools: out.tools || [], results: out.results || [], error: out.error } };
 }
