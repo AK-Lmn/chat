@@ -252,7 +252,7 @@ export const ZH = {
   'Use my own key (BYOK)': '使用我自己的密钥（BYOK）',
   'Top up credits': '充值额度',
   '(beta)': '（测试版）',
-  'Beta: paid top-up is not live yet': '测试版：付费充值尚未开放',
+  'Paid top-up is not live yet': '付费充值尚未开放',
   'Connect a public Thor store': '连接公开的 Thor 商店',
   'Connecting a store needs GitHub sign-in, so only you can change your shop.': '连接商店需要 GitHub 登录，这样只有你能修改自己的商店。',
   'Project slug': '项目标识（slug）',

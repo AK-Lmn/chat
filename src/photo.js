@@ -9,11 +9,11 @@ export const PHOTOS_PER_DAY = 40; // a day, for everybody: 40 x 55 = 2,200 neuro
 const PHOTO_MS = 25_000;
 
 // Pictures this login has drawn today, read only; the cap is PHOTOS_PER_LOGIN. 0 when the table cannot be read.
-export async function photosUsed(env, login, day = new Date().toISOString().slice(0, 10)) {
+export async function photosUsed(env, login, day = new Date().toISOString().slice(0, 10), strict = false) {
   try {
     const row = await env.DB.prepare('SELECT n FROM site_photos WHERE day = ? AND login = ?').bind(day, login).first();
     return Math.max(0, Number(row?.n) || 0);
-  } catch { return 0; }
+  } catch (e) { if (strict && env.DB) throw e; return 0; }
 }
 
 // The last `days` days of this login's pictures, oldest first, zero-filled, for the usage chart. [] when the table cannot be read.

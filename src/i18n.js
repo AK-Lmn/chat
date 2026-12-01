@@ -254,7 +254,7 @@ export const UK = {
   'Use my own key (BYOK)': 'Використати мій ключ (BYOK)',
   'Top up credits': 'Поповнити кредити',
   '(beta)': '(бета)',
-  'Beta: paid top-up is not live yet': 'Бета: платне поповнення ще не працює',
+  'Paid top-up is not live yet': 'Платне поповнення ще не працює',
   // shop: connect a public Thor store
   'Connect a public Thor store': 'Підключити публічний магазин Thor',
   'Connecting a store needs GitHub sign-in, so only you can change your shop.': 'Щоб підключити магазин, потрібен вхід через GitHub, тож змінювати ваш магазин можете лише ви.',

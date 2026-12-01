@@ -534,7 +534,7 @@ Object.assign(JA, {
   [`Use my own key (BYOK)`]: `自分のキーを使う(BYOK)`,
   [`Top up credits`]: `クレジットをチャージ`,
   [`(beta)`]: `(ベータ)`,
-  [`Beta: paid top-up is not live yet`]: `ベータ:有料チャージはまだ利用できません`,
+  [`Paid top-up is not live yet`]: `有料チャージはまだ利用できません`,
   [`Close settings`]: `設定を閉じる`,
   [`Search settings`]: `設定を検索`,
   [`Settings sections`]: `設定のセクション`,

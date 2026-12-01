@@ -94,14 +94,15 @@ export async function overBurstLimit(id, { cache = globalThis.caches?.default, n
 }
 
 // What a person has used today, read only (nothing is counted). Same keys as overDailyLimit, so the numbers match what the gate enforces.
-export async function usedToday(id, { cache = globalThis.caches?.default, scope, now = Date.now() }) {
+// `strict` lets a store error through instead of reading as 0, so a caller that shows the number can tell "unused" from "could not read".
+export async function usedToday(id, { cache = globalThis.caches?.default, scope, now = Date.now(), strict = false }) {
   if (!cache) return 0;
   try {
     const hit = await cache.match(`https://${scope}.invalid/${encodeURIComponent(id)}/${new Date(now).toISOString().slice(0, 10)}`);
     return hit ? Math.max(0, Number(await hit.text()) || 0) : 0;
-  } catch { return 0; }
+  } catch (e) { if (strict) throw e; return 0; }
 }
-export const usageOf = async (env, kind, { anon, id }) => ({ used: await usedToday(id, { cache: env.LIMIT_CACHE, scope: scopeOf(kind, anon) }), limit: limitOf(kind, anon) });
+export const usageOf = async (env, kind, { anon, id }) => ({ used: await usedToday(id, { cache: env.LIMIT_CACHE, scope: scopeOf(kind, anon), strict: true }), limit: limitOf(kind, anon) });
 
 // The 429 body of a used-up free-task day, with the time until the counters reset (midnight UTC).
 export function taskLimitBody(anon, now = new Date()) {

@@ -7,7 +7,7 @@
 export function wantsAsian(geo, acceptLanguage) {
   const tags = String(acceptLanguage || '').split(',').map((t) => t.split(';')[0].trim().toLowerCase()).filter(Boolean);
   for (const t of tags) {
-    if (/^en\b/.test(t)) return '';
+    if (/^(en|uk)\b/.test(t)) return '';
     if (/^ja\b/.test(t)) return 'ja';
     if (/^zh\b/.test(t)) return 'zh';
     if (/^hi\b/.test(t)) return 'hi';

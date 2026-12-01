@@ -691,7 +691,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const rows = await Promise.all([
         safe('tasks', usageOf(env, 'chat', { anon: !named, id })),
         safe('computer', usageOf(env, 'computer', { anon: !named, id })),
-        safe('pictures', (session ? photosUsed(env, session.login) : Promise.resolve(0)).then((used) => ({ used, limit: PHOTOS_PER_LOGIN }))),
+        safe('pictures', (session ? photosUsed(env, session.login, undefined, true) : Promise.resolve(0)).then((used) => ({ used, limit: PHOTOS_PER_LOGIN }))),
         safe('talk', usageOf(env, 'talk', { anon: !named, id })),
       ]);
       return rows.filter(Boolean);

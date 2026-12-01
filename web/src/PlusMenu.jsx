@@ -25,6 +25,8 @@ export const USAGE_TILES = [
   {key: 'computer', id: 'computer', title: 'Computer tasks', unit: 'tasks', icon: ComputerDesktopIcon},
 ];
 
+import {mergeUsage} from './usage-merge.js';
+
 export const leftOf = (u) => Math.max(0, (u?.limit || 0) - (u?.used || 0));
 // success while there is plenty, warning at a quarter or less, error when it is used up.
 export const levelOf = (u) => { const l = leftOf(u); return l === 0 ? 'error' : l / (u.limit || 1) <= 0.25 ? 'warning' : 'success'; };
@@ -35,10 +37,10 @@ export function useUsage(open) {
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
-    // A failed read keeps the numbers already shown (and tries once more) instead of replacing them with "not available".
+    // A failed read keeps the numbers already shown (and tries once more); a counter the server could not read keeps its last value.
     const read = (again) => fetch('/settings/data', {cache: 'no-store', headers: {accept: 'application/json'}})
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('usage ' + r.status))))
-      .then((d) => { if (live && Array.isArray(d.usage) && d.usage.length) setUsage(d.usage); else if (live) setUsage((p) => p || []); })
+      .then((d) => { if (live) setUsage((p) => mergeUsage(p, d.usage)); })
       .catch(() => { if (!live) return; if (again) setTimeout(() => live && read(false), 800); else setUsage((p) => p || []); });
     read(true);
     return () => { live = false; };

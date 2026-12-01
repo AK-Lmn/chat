@@ -85,3 +85,18 @@ test('the Chinese dictionary covers every key Ukrainian and Japanese have', asyn
   expect(Object.keys(JA).filter((k) => !(k in ZH))).toEqual([]);
   expect(ZH_PATTERNS.length).toBeGreaterThanOrEqual(UK_PATTERNS.length);
 });
+
+test('Ukrainian listed first beats a later Japanese, and the English switch stays English in Chinese', async () => {
+  const { wantsAsian } = await import('../src/i18n-script.js');
+  const { ZH } = await import('../src/i18n-zh.js');
+  expect(wantsAsian('', 'uk,ja;q=0.9,en;q=0.8')).toBe('');
+  expect(wantsAsian('', 'ja,uk;q=0.9')).toBe('ja');
+  expect(ZH.English).toBe('English');
+});
+
+test('a counter the store cannot read is left out instead of shown as unused', async () => {
+  const { usageOf } = await import('../src/limits.js');
+  const broken = { match: () => Promise.reject(new Error('cache down')) };
+  await expect(usageOf({ LIMIT_CACHE: broken }, 'chat', { anon: true, id: 'x' })).rejects.toThrow('cache down');
+  expect(await usageOf({ LIMIT_CACHE: { match: async () => null } }, 'chat', { anon: true, id: 'x' })).toEqual({ used: 0, limit: 10 });
+});
