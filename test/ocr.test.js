@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { deflateSync } from 'node:zlib';
-import { extractPdfText, isPdfFile, isPhotoFile, parseOcrCommand } from '../src/ocr.js';
+import { extractPdfText, isPdfFile, isPhotoFile } from '../src/ocr.js';
+import { parseOcrCommand } from 'flisk-connectors/client/ocr.js';
 import { OCR_PROMPT, VISION_MODELS, ocrForFiles } from '../src/see.js';
 import { cleanFiles, runTask } from '../src/loop.js';
 import { makeSession } from '../src/session.js';

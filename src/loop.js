@@ -12,7 +12,8 @@ import { cleanSite, LAYOUTS, photoPrompt, renderSite } from './sites.js';
 import { scrub, setupGithub } from './github.js';
 import { searchWords, sourcesNote, splitPoints, wantsLookup, withSources } from './lookup.js';
 import { answerFromWeb, cleanQuery, formatResults, modeNote, searchWeb } from './search.js';
-import { isPdfFile, parseOcrCommand } from './ocr.js';
+import { isPdfFile } from './ocr.js';
+import { parseOcrCommand } from 'flisk-connectors/client/ocr.js';
 
 export { MAX_STEPS };
 // A layout page carries its fonts and a photo, so it may be bigger than a hand-written page.

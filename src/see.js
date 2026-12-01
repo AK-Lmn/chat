@@ -1,4 +1,5 @@
 import { extractPdfText, isPdfFile } from './ocr.js';
+import { pdfTextFor } from './connectors-studio.js';
 import { fence } from './safety.js';
 
 // Reading a picture: the posts @askflisk answers often point at one ("is this ranking right?", a screenshot, a chart),
@@ -57,9 +58,11 @@ export async function altTextForFiles(env, files) {
 }
 
 // OCR for attached photos and PDFs (studio.ocr plugin): returns extracted plain text, '' when none could be read.
-export async function ocrForFiles(env, files) {
+export async function ocrForFiles(env, files, login = null, fetchImpl = fetch) {
   if (!Array.isArray(files) || !files.length) return '';
   const results = [];
+  const pdfs = files.filter((f) => f && typeof f.content === 'string' && f.content && !f.image && isPdfFile(f));
+  const pdfText = await pdfTextFor(env, login, pdfs, fetchImpl); // PDFs through connectors when it is on; chat reads the rest
   for (const f of files) {
     if (!f || typeof f.content !== 'string' || !f.content) continue;
     if (f.image) {
@@ -68,7 +71,7 @@ export async function ocrForFiles(env, files) {
       const text = await seeBytes(env, buf, OCR_PROMPT, 1200);
       if (text) results.push({ path: f.path || 'photo', text });
     } else if (isPdfFile(f)) {
-      const text = await extractPdfText(f.content);
+      const text = pdfText.has(f) ? pdfText.get(f) : await extractPdfText(f.content);
       if (text) results.push({ path: f.path || 'document.pdf', text });
     }
   }

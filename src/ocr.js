@@ -1,23 +1,4 @@
-// OCR plugin (studio.ocr): parses "read the text" requests and extracts embedded text from PDFs in pure JS.
-const QUESTION = /^(?:what|why|how|who|when|where|explain)\b/;
-const NON_OCR = /\b(?:write|build|create|code|script|program|app|application|website|clone|guide|tutorial|library|package|api|how to)\b/;
-const TARGET = /(?:this|the|my|that|a)?\s*(?:photo|photograph|picture|pic|image|screenshot|pdf|document|doc|page|file|scan|receipt|note|letter|card|slide)/;
-
-export function parseOcrCommand(text) {
-  const t = String(text || '').toLowerCase().replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || t.length > 80 || QUESTION.test(t) || NON_OCR.test(t)) return null;
-  if (
-    new RegExp(`^(?:please\\s+|can you\\s+|could you\\s+|would you\\s+)?(?:read|extract|pull|get|copy|grab|scan|transcribe)\\s+(?:all\\s+)?(?:the\\s+|this\\s+)?text(?:\\s+(?:from|in|of|off|on)\\s+(?:this|it|that|${TARGET.source}))?$`).test(t)
-    || new RegExp(`^(?:please\\s+|can you\\s+|could you\\s+)?(?:read|extract|pull|get|copy|grab|scan|transcribe)\\s+(?:the\\s+)?words\\s+(?:from|in|of|on)\\s+(?:this|it|${TARGET.source})$`).test(t)
-    || new RegExp(`^(?:please\\s+|can you\\s+|could you\\s+)?(?:run\\s+)?ocr(?:\\s+(?:on|for)\\s+(?:this|it|${TARGET.source})|\\s+(?:this|it|${TARGET.source}))?$`).test(t)
-    || new RegExp(`^(?:please\\s+|can you\\s+|could you\\s+)?(?:convert|turn)\\s+(?:this|it|${TARGET.source})\\s+(?:to|into)\\s+text$`).test(t)
-    || new RegExp(`^text\\s+from\\s+(?:this|a|the)?\\s*${TARGET.source}$`).test(t)
-  ) {
-    return {cmd: 'ocr'};
-  }
-  return null;
-}
-
+// PDF text and photo checks for OCR. The "read the text" phrase parser is in flisk-connectors/client/ocr.js.
 export const isPdfFile = (f) => f?.type === 'application/pdf' || /\.pdf$/i.test(f?.name || f?.path || '');
 export const isPhotoFile = (f) => !!f?.image || /^image\/(png|jpeg|jpg|webp|gif)$/i.test(String(f?.type || '')) || /\.(png|jpe?g|webp|gif)$/i.test(f?.name || f?.path || '');
 
