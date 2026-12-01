@@ -124,3 +124,15 @@ test('the computers dialog uses a short key placeholder that fits', async () => 
   const src = await Bun.file(new URL('../web/src/Pickers.jsx', import.meta.url)).text();
   expect(src).toContain('placeholder="Paste key"');
 });
+
+test('all locale meta descriptions stay within 160 characters', () => {
+  for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es']) {
+    const html = chatPage({ lang });
+    const desc = /name="description" content="([^"]+)"/.exec(html)[1];
+    const ogDesc = /property="og:description" content="([^"]+)"/.exec(html)[1];
+    const twDesc = /name="twitter:description" content="([^"]+)"/.exec(html)[1];
+    expect(desc.length).toBeLessThanOrEqual(160);
+    expect(ogDesc).toBe(desc);
+    expect(twDesc).toBe(desc);
+  }
+});

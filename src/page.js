@@ -545,7 +545,7 @@ html .side .newchat,html .side .search{display:flex;align-items:center;justify-c
 const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist+Mono:wght@400;500;600&display=swap">';
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(icon('chat', 32).replace(' aria-hidden="true" focusable="false"', ''))}`;
 
-const DESC = 'Flisk Chat: describe a website, an app, a system of services or a task. It runs on a real computer and gives you the result and a live link. Free model, no sign-in needed.';
+const DESC = 'Flisk Chat: describe a website, app, or task. It runs on a real computer and gives you the result and a live link. Free model, no sign-in needed.';
 // iPhone Safari does not shrink the page when the keyboard opens, so the full-height chat hides its
 // message box behind the keyboard. Pin the body to the part of the screen the keyboard leaves visible.
 export const KEYBOARD_FIT = "(function(){var v=window.visualViewport,r=document.documentElement;if(!v)return;function fit(){var b=document.body,kb=v.scale<1.05&&r.clientHeight-v.height>120;" +
@@ -554,22 +554,22 @@ export const KEYBOARD_FIT = "(function(){var v=window.visualViewport,r=document.
 
 // What search engines and link previews read about the home page. /classic and the new page at / both use it (#350).
 const DESC_JA = 'Flisk Chat: ウェブサイト、アプリ、複数サービスのシステム、またはタスクを説明するだけ。本物のコンピューターで実行し、結果と公開リンクをお届けします。無料モデル、ログイン不要。';
-const DESC_HI = 'Flisk Chat: वेबसाइट, ऐप, कई सेवाओं वाला सिस्टम या कोई कार्य बताइए। यह असली कंप्यूटर पर चलता है और आपको नतीजा और सार्वजनिक लिंक देता है। मुफ़्त मॉडल, साइन-इन की ज़रूरत नहीं।';
+const DESC_HI = 'Flisk Chat: वेबसाइट, ऐप या कोई कार्य बताइए। यह असली कंप्यूटर पर चलता है और आपको नतीजा और सार्वजनिक लिंक देता है। मुफ़्त मॉडल, साइन-इन की ज़रूरत नहीं।';
 // The home page in English (at /), Japanese (/ja/) and Hindi (/hi/). Each carries the same hreflang set, and its own canonical link:
 // English stays the default (x-default), and nobody is redirected by language.
 const DESC_ZH = 'Flisk Chat：只需描述网站、应用、多服务系统或任务，它就会在真实的电脑上运行，并把结果和公开链接交给你。免费模型，无需登录。';
-const DESC_DE = 'Flisk Chat: Beschreibe eine Website, eine App, ein System aus mehreren Diensten oder eine Aufgabe. Es läuft auf einem echten Computer und liefert dir das Ergebnis und einen öffentlichen Link. Kostenloses Modell, keine Anmeldung nötig.';
+const DESC_DE = 'Flisk Chat: Beschreibe eine Website, App oder Aufgabe. Es läuft auf einem echten Computer und liefert dir Ergebnis und Link. Kostenlos, ohne Anmeldung.';
 const SEO = {
   en: { url: 'https://chat.flisk.si/', locale: 'en_US', desc: DESC, alt: 'Flisk Chat: open a browser, type, it gets done' },
   ja: { url: 'https://chat.flisk.si/ja/', locale: 'ja_JP', desc: DESC_JA, alt: 'Flisk Chat: ブラウザーを開いて、入力するだけで完了' },
   zh: { url: 'https://chat.flisk.si/zh/', locale: 'zh_CN', desc: DESC_ZH, alt: 'Flisk Chat：打开浏览器，输入，就完成了' },
   de: { url: 'https://chat.flisk.si/de/', locale: 'de_DE', desc: DESC_DE, alt: 'Flisk Chat: Browser öffnen, tippen, erledigt' },
   hi: { url: 'https://chat.flisk.si/hi/', locale: 'hi_IN', desc: DESC_HI, alt: 'Flisk Chat: ब्राउज़र खोलें, लिखें, काम हो जाता है' },
-  uk: { url: 'https://chat.flisk.si/uk/', locale: 'uk_UA', desc: "Flisk Chat: опишіть сайт, застосунок, систему з кількох сервісів або завдання. Воно працює на справжньому комп’ютері й дає результат і публічне посилання. Безкоштовна модель, вхід не потрібен.", alt: "Flisk Chat: відкрий браузер, напиши, готово" },
-  nl: { url: 'https://chat.flisk.si/nl/', locale: 'nl_NL', desc: "Flisk Chat: beschrijf een website, een app, een systeem van meerdere diensten of een taak. Het draait op een echte computer en geeft je het resultaat en een openbare link. Gratis model, geen account nodig.", alt: "Flisk Chat: open een browser, typ, klaar" },
+  uk: { url: 'https://chat.flisk.si/uk/', locale: 'uk_UA', desc: "Flisk Chat: опишіть сайт, застосунок або завдання. Воно працює на справжньому комп’ютері й дає результат і публічне посилання. Безкоштовно, без входу.", alt: "Flisk Chat: відкрий браузер, напиши, готово" },
+  nl: { url: 'https://chat.flisk.si/nl/', locale: 'nl_NL', desc: "Flisk Chat: beschrijf een website, app of taak. Het draait op een echte computer en geeft je het resultaat en een openbare link. Gratis, geen account nodig.", alt: "Flisk Chat: open een browser, typ, klaar" },
   ar: { url: 'https://chat.flisk.si/ar/', locale: 'ar_AR', desc: "Flisk Chat: صِف موقعًا أو تطبيقًا أو نظامًا من عدة خدمات أو مهمةً. يعمل على حاسوب حقيقي ويعطيك النتيجة ورابطًا عامًا. نموذج مجاني، دون تسجيل دخول.", alt: "Flisk Chat: افتح المتصفح واكتب، وينتهي الأمر" },
-  fr: { url: 'https://chat.flisk.si/fr/', locale: 'fr_FR', desc: "Flisk Chat : décrivez un site, une application, un système de plusieurs services ou une tâche. Cela tourne sur un vrai ordinateur et vous donne le résultat et un lien public. Modèle gratuit, sans connexion.", alt: "Flisk Chat : ouvrez un navigateur, tapez, c’est fait" },
-  es: { url: 'https://chat.flisk.si/es/', locale: 'es_ES', desc: "Flisk Chat: describe un sitio web, una app, un sistema de varios servicios o una tarea. Se ejecuta en un ordenador real y te da el resultado y un enlace público. Modelo gratuito, sin registro.", alt: "Flisk Chat: abre el navegador, escribe, listo" },
+  fr: { url: 'https://chat.flisk.si/fr/', locale: 'fr_FR', desc: "Flisk Chat : décrivez un site, une app ou une tâche. Cela tourne sur un vrai ordinateur et vous donne le résultat et un lien public. Gratuit, sans connexion.", alt: "Flisk Chat : ouvrez un navigateur, tapez, c’est fait" },
+  es: { url: 'https://chat.flisk.si/es/', locale: 'es_ES', desc: "Flisk Chat: describe un sitio web, app o tarea. Se ejecuta en un ordenador real y te da el resultado y un enlace público. Gratis y sin registro.", alt: "Flisk Chat: abre el navegador, escribe, listo" },
 };
 export const seoHead = (lang = 'en') => {
   const { url, locale, desc, alt } = SEO[lang] || SEO.en;
