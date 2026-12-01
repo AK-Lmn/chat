@@ -237,6 +237,22 @@ function useNarrow(px) {
   return on;
 }
 
+// The languages the chat is written in. Each one is its own page (/ is English), so a choice is a visit to that page; the
+// choice is also kept in chat_lang, which the page scripts read.
+const LANG_PAGES = [['en', 'English', '/'], ['ja', '日本語', '/ja/'], ['zh', '中文', '/zh/'], ['hi', 'हिन्दी', '/hi/'], ['de', 'Deutsch', '/de/'], ['uk', 'Українська', '/uk/'], ['nl', 'Nederlands', '/nl/'], ['ar', 'العربية', '/ar/'], ['fr', 'Français', '/fr/'], ['es', 'Español', '/es/']];
+function langItems() {
+  const cur = document.documentElement.lang || 'en';
+  return LANG_PAGES.map(([code, name, path]) => ({
+    label: name,
+    description: code === cur ? 'Current language' : undefined,
+    isDisabled: code === cur,
+    onClick: () => {
+      try { localStorage.setItem('chat_lang', code); } catch { /* private mode: the page still switches */ }
+      location.href = path;
+    },
+  }));
+}
+
 function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
   const {isMobile} = useAppShellMobile();
   const guest = BOOT.login && BOOT.anon;
@@ -253,6 +269,9 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
           ...(signIn && tiny ? [{label: 'Start free with GitHub', description: 'No card. Keep your chats and get more free tasks', icon: KeyIcon, onClick: () => { location.href = HERO_SIGNIN; }}] : []),
           {label: explain ? 'Leave explain mode' : 'Explain', description: 'Tap anything to read what it does, without running it', icon: QuestionMarkCircleIcon, onClick: onExplain},
           {label: 'Look: ' + (LOOKS[scheme] || scheme), description: 'Tap to switch to ' + LOOKS[nextLook(scheme)], icon: SunIcon, onClick: onLook},
+          {type: 'divider'},
+          ...langItems(),
+          {type: 'divider'},
           {label: 'Settings and usage', description: 'Free tasks left today, your account, the AI model and keys', icon: Cog6ToothIcon, onClick: onSettings},
         ]} />
       </HStack>
@@ -260,6 +279,9 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
   }
   return (
     <HStack gap={1}>
+      <Tip title="Language" text="Choose the language of this chat.">
+        <span><MoreMenu label={'Language: ' + ((LANG_PAGES.find(([c]) => c === (document.documentElement.lang || 'en')) || LANG_PAGES[0])[1])} size="sm" presentation="adaptive" alignment="end" items={langItems()} /></span>
+      </Tip>
       {BOOT.login ? <Tip text="Free tasks run on the free AI. The count resets every day."><span><Badge label={userLabel()} /></span></Tip> : <Button label="Start free with GitHub" size="sm" variant="primary" href={HERO_SIGNIN} />}
       {BOOT.anon && <Tip text="No card. Sign in with GitHub to keep your chats and get more free tasks."><Button label="Start free with GitHub" size="sm" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /></Tip>}
       <Tip passThrough keys={KEYS.explain} text="Explain mode: tap anything to read what it does, without running it. Needed on phones, which have no hover."><Button label={explain ? 'Leave explain mode' : 'Explain'} variant={explain ? 'primary' : 'ghost'} size="sm" icon={<Icon icon={QuestionMarkCircleIcon} size="sm" />} onClick={onExplain} /></Tip>

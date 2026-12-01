@@ -212,7 +212,7 @@ function signInHint(ctx) {
     : `Chat has no GitHub access for @${ctx.login} yet. [Connect GitHub](/auth/start?again=1) with one click, then ask again.`;
 }
 
-const gone = (status, what) => (status === 404 ? `${what} was not found. Chat can only read public repositories.` : status === 401 ? 'GitHub no longer accepts the saved sign-in. Allow it again at /auth/start?again=1.' : status === 403 || status === 429 ? 'GitHub is limiting requests right now. Try again in a minute.' : `GitHub could not answer just now (${status || 'no answer'}).`);
+const gone = (status, what) => (status === 404 ? `${what} was not found. Chat can only read public repositories.` : status === 401 ? 'GitHub no longer accepts the saved sign-in. [Allow it again](/auth/start?again=1).' : status === 403 || status === 429 ? 'GitHub is limiting requests right now. Try again in a minute.' : `GitHub could not answer just now (${status || 'no answer'}).`);
 
 async function myPulls(ctx, gh) {
   const q = (extra) => `/search/issues?q=${encodeURIComponent(`is:pr is:open ${extra}`)}&sort=updated&per_page=10`;
