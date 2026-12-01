@@ -7,6 +7,7 @@ import { COMPUTERS_URL } from './settings-dialog.js';
 import { i18nScript } from './i18n.js';
 import { ZH, ZH_PATTERNS, ZH_HELPERS } from './i18n-zh.js';
 import { HI, HI_PATTERNS } from './i18n-hi.js';
+import { DE, DE_PATTERNS } from './i18n-de.js';
 import { JA, JA_PATTERNS } from './i18n-ja.js';
 import { langScript, wantsAsian } from './i18n-script.js';
 import { CATS, ICON_HEAD, KEY_PAGES, PROVIDER_CARDS, PROVIDER_NAMES, GITHUB_APP_URL, seoHead, loginHook } from './page.js';
@@ -21,15 +22,17 @@ const BAR_JS = `(function(){var r=document.documentElement,h;function find(){ret
 // The Ukrainian dictionary (about 40 KB) goes only to a visit from Ukraine or from a browser that asks for Ukrainian; everyone else keeps the small page.
 export const wantsUk = (geo, acceptLanguage) => geo === 'UA' || /(^|[,;\s])uk\b/i.test(String(acceptLanguage || ''));
 
-const TITLES = { hi: 'Flisk Chat: एक वाक्य से वेबसाइट और ऐप बनाएँ', ja: 'Flisk Chat: 一言でウェブサイトとアプリを作る', zh: 'Flisk Chat: 一句话做出网站和应用' };
+const TITLES = { de: 'Flisk Chat: Website und App aus einem Satz bauen', hi: 'Flisk Chat: एक वाक्य से वेबसाइट और ऐप बनाएँ', ja: 'Flisk Chat: 一言でウェブサイトとアプリを作る', zh: 'Flisk Chat: 一句话做出网站和应用' };
 // The language script a page ships. /ja/ and /zh/ are in that language on purpose; at / the browser language (or, failing that, the
 // visitor's country) picks Ukrainian, Japanese or Chinese, and a saved "English" choice turns it off. English visitors get no dictionary.
 function pageLangScript(lang, geo, acceptLanguage) {
   if (lang === 'ja') return `\n<script>${langScript('ja', JA, JA_PATTERNS, true)}</script>`;
+  if (lang === 'de') return `\n<script>${langScript('de', DE, DE_PATTERNS, true)}</script>`;
   if (lang === 'hi') return `\n<script>${langScript('hi', HI, HI_PATTERNS, true)}</script>`;
   if (lang === 'zh') return `\n<script>${langScript('zh', ZH, ZH_PATTERNS, true, ZH_HELPERS)}</script>`;
   const asian = wantsAsian(geo, acceptLanguage);
   if (asian === 'ja') return `\n<script>${langScript('ja', JA, JA_PATTERNS, false)}</script>`;
+  if (asian === 'de') return `\n<script>${langScript('de', DE, DE_PATTERNS, false)}</script>`;
   if (asian === 'hi') return `\n<script>${langScript('hi', HI, HI_PATTERNS, false)}</script>`;
   if (asian === 'zh') return `\n<script>${langScript('zh', ZH, ZH_PATTERNS, false, ZH_HELPERS)}</script>`;
   return wantsUk(geo, acceptLanguage) ? `\n<script>${geo === 'UA' ? 'window.__GEO="UA";' : ''}${i18nScript()}</script>` : '';
@@ -37,7 +40,7 @@ function pageLangScript(lang, geo, acceptLanguage) {
 
 export function chatPage({ login = null, anon = false, connected = [], models = [], names = {}, theme = 'earth', here = null, pod = '', inf = '', embed = false, lang = 'en', geo = '', acceptLanguage = '' } = {}) {
   const boot = { embed, login, anon, connected, models, names, theme, here, pod, inf, cats: CATS, cards: PROVIDER_CARDS, providerNames: PROVIDER_NAMES, keyPages: KEY_PAGES, appUrl: GITHUB_APP_URL, computersUrl: COMPUTERS_URL };
-  return `<!doctype html><html lang="${lang === 'ja' || lang === 'zh' || lang === 'hi' ? lang : 'en'}"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="${lang === 'ja' || lang === 'zh' || lang === 'hi' || lang === 'de' ? lang : 'en'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>${TITLES[lang] || 'Flisk Chat'}</title>${seoHead(lang)}
 ${ICON_HEAD}

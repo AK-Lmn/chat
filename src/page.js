@@ -558,10 +558,12 @@ const DESC_HI = 'Flisk Chat: वेबसाइट, ऐप, कई सेवा�
 // The home page in English (at /), Japanese (/ja/) and Hindi (/hi/). Each carries the same hreflang set, and its own canonical link:
 // English stays the default (x-default), and nobody is redirected by language.
 const DESC_ZH = 'Flisk Chat：只需描述网站、应用、多服务系统或任务，它就会在真实的电脑上运行，并把结果和公开链接交给你。免费模型，无需登录。';
+const DESC_DE = 'Flisk Chat: Beschreibe eine Website, eine App, ein System aus mehreren Diensten oder eine Aufgabe. Es läuft auf einem echten Computer und liefert dir das Ergebnis und einen öffentlichen Link. Kostenloses Modell, keine Anmeldung nötig.';
 const SEO = {
   en: { url: 'https://chat.flisk.si/', locale: 'en_US', desc: DESC, alt: 'Flisk Chat: open a browser, type, it gets done' },
   ja: { url: 'https://chat.flisk.si/ja/', locale: 'ja_JP', desc: DESC_JA, alt: 'Flisk Chat: ブラウザーを開いて、入力するだけで完了' },
   zh: { url: 'https://chat.flisk.si/zh/', locale: 'zh_CN', desc: DESC_ZH, alt: 'Flisk Chat：打开浏览器，输入，就完成了' },
+  de: { url: 'https://chat.flisk.si/de/', locale: 'de_DE', desc: DESC_DE, alt: 'Flisk Chat: Browser öffnen, tippen, erledigt' },
   hi: { url: 'https://chat.flisk.si/hi/', locale: 'hi_IN', desc: DESC_HI, alt: 'Flisk Chat: ब्राउज़र खोलें, लिखें, काम हो जाता है' },
 };
 export const seoHead = (lang = 'en') => {

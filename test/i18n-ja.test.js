@@ -5,7 +5,7 @@ import { SEO_HEAD, seoHead } from '../src/page.js';
 import worker from '../src/index.js';
 
 const hreflangs = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
-const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'zh https://chat.flisk.si/zh/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
+const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'zh https://chat.flisk.si/zh/', 'de https://chat.flisk.si/de/', 'hi https://chat.flisk.si/hi/', 'x-default https://chat.flisk.si/'];
 
 test('English stays the default: / is lang en, canonical to /, with no Japanese script', () => {
   const html = chatPage({ login: 'ada' });
@@ -75,7 +75,7 @@ test('/zh/ is Chinese, and the browser language picks ja or zh at / unless Engli
   expect(await (await get('/', 'ja-JP,ja;q=0.9')).text()).toContain("L=\"ja\"");
   expect(await (await get('/', 'zh-CN,zh;q=0.9,en;q=0.8')).text()).toContain("L=\"zh\"");
   expect(await (await get('/', 'en-US,ja;q=0.8')).text()).not.toContain("L=\"ja\"");
-  expect(await (await get('/', 'de-DE')).text()).not.toContain('chat_lang');
+  expect(await (await get('/', 'fr-FR')).text()).not.toContain('chat_lang');
 });
 
 test('the Chinese dictionary covers every key Ukrainian and Japanese have', async () => {
