@@ -198,6 +198,7 @@ export const HI = {
 };
 
 export const HI_PATTERNS = [
+  [/^Look of the page: (.+)$/, (m) => `पेज का रूप: ${{ earth: 'पृथ्वी', light: 'हल्का', dark: 'गहरा', system: 'सिस्टम' }[String(m[1]).toLowerCase()] || m[1]}`],
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: 'सुप्रभात', afternoon: 'नमस्कार', evening: 'शुभ संध्या' }[m[1]]}, ${m[2]}`],
   [/^Good (morning|afternoon|evening)$/, (m) => ({ morning: 'सुप्रभात', afternoon: 'नमस्कार', evening: 'शुभ संध्या' })[m[1]]],
   [/^Tap to try: (.+)$/, (m) => `आज़माने के लिए टैप करें: ${window.__t(m[1])}`],

@@ -828,6 +828,7 @@ export const ES = {
 };
 
 export const ES_PATTERNS = [
+  [/^Look of the page: (.+)$/, (m) => `Aspecto de la página: ${{ earth: 'Tierra', light: 'Claro', dark: 'Oscuro', system: 'Sistema' }[String(m[1]).toLowerCase()] || m[1]}`],
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: "Buenos días", afternoon: "Buenas tardes", evening: "Buenas noches" }[m[1]]}, ${m[2]}`],
   [/^Good (morning|afternoon|evening)$/, (m) => ({ morning: "Buenos días", afternoon: "Buenas tardes", evening: "Buenas noches" })[m[1]]],
   [/^Tap to try: (.+)$/, (m) => `Toca para probar: ${window.__t(m[1])}`],

@@ -828,6 +828,7 @@ export const UK = {
 };
 
 export const UK_PATTERNS = [
+  [/^Look of the page: (.+)$/, (m) => `Вигляд сторінки: ${{ earth: 'Земля', light: 'Світла', dark: 'Темна', system: 'Системна' }[String(m[1]).toLowerCase()] || m[1]}`],
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: "Доброго ранку", afternoon: "Добрий день", evening: "Добрий вечір" }[m[1]]}, ${m[2]}`],
   [/^Good (morning|afternoon|evening)$/, (m) => ({ morning: "Доброго ранку", afternoon: "Добрий день", evening: "Добрий вечір" })[m[1]]],
   [/^Tap to try: (.+)$/, (m) => `Натисни, щоб спробувати: ${window.__t(m[1])}`],

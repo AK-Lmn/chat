@@ -828,6 +828,7 @@ export const FR = {
 };
 
 export const FR_PATTERNS = [
+  [/^Look of the page: (.+)$/, (m) => `Apparence de la page : ${{ earth: 'Terre', light: 'Clair', dark: 'Sombre', system: 'Système' }[String(m[1]).toLowerCase()] || m[1]}`],
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: "Bonjour", afternoon: "Bon après-midi", evening: "Bonsoir" }[m[1]]}, ${m[2]}`],
   [/^Good (morning|afternoon|evening)$/, (m) => ({ morning: "Bonjour", afternoon: "Bon après-midi", evening: "Bonsoir" })[m[1]]],
   [/^Tap to try: (.+)$/, (m) => `Touche pour essayer : ${window.__t(m[1])}`],

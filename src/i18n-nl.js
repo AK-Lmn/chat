@@ -828,6 +828,7 @@ export const NL = {
 };
 
 export const NL_PATTERNS = [
+  [/^Look of the page: (.+)$/, (m) => `Uiterlijk van de pagina: ${{ earth: 'Aarde', light: 'Licht', dark: 'Donker', system: 'Systeem' }[String(m[1]).toLowerCase()] || m[1]}`],
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: "Goedemorgen", afternoon: "Goedemiddag", evening: "Goedenavond" }[m[1]]}, ${m[2]}`],
   [/^Good (morning|afternoon|evening)$/, (m) => ({ morning: "Goedemorgen", afternoon: "Goedemiddag", evening: "Goedenavond" })[m[1]]],
   [/^Tap to try: (.+)$/, (m) => `Tik om te proberen: ${window.__t(m[1])}`],

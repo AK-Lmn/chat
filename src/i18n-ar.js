@@ -828,6 +828,7 @@ export const AR = {
 };
 
 export const AR_PATTERNS = [
+  [/^Look of the page: (.+)$/, (m) => `مظهر الصفحة: ${{ earth: 'الأرض', light: 'فاتح', dark: 'داكن', system: 'حسب النظام' }[String(m[1]).toLowerCase()] || m[1]}`],
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: "صباح الخير", afternoon: "طاب نهارك", evening: "طاب مساؤك" }[m[1]]}، ${m[2]}`],
   [/^Good (morning|afternoon|evening)$/, (m) => ({ morning: "صباح الخير", afternoon: "طاب نهارك", evening: "طاب مساؤك" })[m[1]]],
   [/^Tap to try: (.+)$/, (m) => `اضغط للتجربة: ${window.__t(m[1])}`],
