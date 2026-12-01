@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseMapsCommand } from '../src/plugin-maps.js';
+import { parseMapsCommand } from 'flisk-connectors/client/maps.js';
 
 describe('parseMapsCommand', () => {
   it('parses directions, with a travel mode', () => {

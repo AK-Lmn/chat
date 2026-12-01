@@ -65,3 +65,15 @@ export async function revokeAll(env, login, fetchImpl = fetch, now = Date.now())
   if (!gatewayOn(env)) return OFF;
   return request(env, login, ['manage'], 'POST', '/api/revoke-all', {}, fetchImpl, now);
 }
+
+// Whether a read goes through the gateway: the flag is on and the visitor is signed in. Chat cannot mint a token for a guest
+// (mintAppToken refuses anon- logins), so a guest keeps the in-chat path.
+export const usesGateway = (env, login) => gatewayOn(env) && typeof login === 'string' && login !== '' && !/^anon-/i.test(login);
+
+// One read through the gateway: { data } with the unwrapped result, or { error } with a short reason for the answer.
+export async function readVia(env, login, connector, action, args, fetchImpl = fetch) {
+  const r = await call(env, login, connector, action, args, fetchImpl);
+  const result = r.body?.result;
+  if (r.status === 200 && result && typeof result === 'object') return { data: result.data };
+  return { error: String(r.body?.error || `HTTP ${r.status}`).slice(0, 200) };
+}

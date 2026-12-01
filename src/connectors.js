@@ -13,6 +13,8 @@ import { call as gatewayCall, gatewayOn } from './connectors-gateway.js';
 import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
 import { thorSource } from './shop-source.js';
+import { readVia, usesGateway } from './connectors-gateway.js';
+import { formatDirections } from 'flisk-connectors/client/maps.js';
 
 const TIMEOUT_MS = 12000;
 const signal = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined);
@@ -107,7 +109,37 @@ async function runSearch(req, { env, fetchImpl }) {
   return ok([`**Web results for "${esc(q)}"** · search.flisk.si`, '', ...lines].join('\n'));
 }
 
-async function runMaps(req, { env, fetchImpl }) {
+// The directions and find-place answers through connectors.flisk.si (maps.directions, maps.find_place) when the flag is on.
+// The gateway returns data, and the step thinning is the shared client's formatDirections; the markdown stays here.
+async function mapsViaGateway(req, env, login, fetchImpl) {
+  if (req.cmd === 'directions') {
+    const from = clip(req.from, 120);
+    const to = clip(req.to, 120);
+    if (!from || !to) return fail('Say both ends: "directions from Ljubljana castle to Bled".');
+    const profile = ['car', 'bike', 'foot'].includes(req.profile) ? req.profile : 'car';
+    const r = await readVia(env, login, 'maps', 'directions', { from, to, profile }, fetchImpl);
+    if (r.error) return fail(`maps.flisk.si could not plan that just now (${r.error}). Try again in a minute.`);
+    if (r.data?.notice) return ok(esc(r.data.notice));
+    const d = formatDirections(r.data || {});
+    const link = safeUrl(r.data?.mapUrl);
+    const shown = d.truncated ? [...d.steps, `_${d.total} steps in all; the map has every one._`] : d.steps;
+    return ok([`**${esc(clip(d.summary, 200))}**`, '', ...shown.map((l) => (l === '…' ? l : l.startsWith('_') ? `\n${l}` : `- ${esc(clip(l, 200))}`)), ...(link ? ['', `[Open on the map](${link})`] : [])].join('\n'));
+  }
+  if (req.cmd === 'find-place') {
+    const q = clip(req.query, 200);
+    if (!q) return fail('Say what to find: "find place pharmacy Ljubljana".');
+    const r = await readVia(env, login, 'maps', 'find_place', { q }, fetchImpl);
+    if (r.error) return fail(`maps.flisk.si could not search just now (${r.error}). Try again in a minute.`);
+    if (r.data?.notice) return ok(esc(r.data.notice));
+    const places = (r.data?.places || []).slice(0, 5);
+    if (!places.length) return ok(`No place found for "${esc(q)}".`);
+    return ok(places.map((p, i) => `${i + 1}. **${esc(clip(p.name, 100))}**${p.address ? ' — ' + esc(clip(p.address, 160)) : ''}${p.kind ? ` (${esc(clip(p.kind, 40))})` : ''}${safeUrl(p.mapUrl) ? ` · [map](${safeUrl(p.mapUrl)})` : ''}`).join('\n'));
+  }
+  return fail('Say "directions from A to B" or "find place ...".');
+}
+
+async function runMaps(req, { env, fetchImpl, login }) {
+  if (usesGateway(env, login)) return mapsViaGateway(req, env, login, fetchImpl);
   const base = env.MAPS_URL || 'https://maps.flisk.si';
   if (req.cmd === 'directions') {
     const from = clip(req.from, 120);
@@ -145,7 +177,7 @@ async function runMaps(req, { env, fetchImpl }) {
 // WMO weather codes, in words.
 const WMO = { 0: 'clear sky', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains', 80: 'light showers', 81: 'showers', 82: 'heavy showers', 85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail' };
 const sky = (c) => WMO[c] || 'unsettled';
-const deg = (n) => (Number.isFinite(Number(n)) && n !== null ? `${Math.round(Number(n))}°C` : '?');
+const deg = (n) => (n !== null && n !== undefined && Number.isFinite(Number(n)) ? `${Math.round(Number(n))}°C` : '?');
 
 async function omGet(fetchImpl, url) {
   try {
@@ -157,7 +189,30 @@ async function omGet(fetchImpl, url) {
   }
 }
 
-async function runWeather(req, { env, fetchImpl }) {
+// The icon-free sky word the card and the answer use: the gateway's label, with the old "unsettled" for an unknown code.
+const skyWord = (s) => (s && s !== 'unknown' ? s : 'unsettled');
+
+// The same answer, through connectors.flisk.si (weather.find_place, then weather.forecast) when the flag is on.
+async function weatherViaGateway(place, env, login, fetchImpl) {
+  const g = await readVia(env, login, 'weather', 'find_place', { name: place }, fetchImpl);
+  if (g.error) return fail(`Open-Meteo could not look up that place just now (${g.error}). Try again in a minute.`);
+  const hit = g.data;
+  if (!hit || !Number.isFinite(Number(hit.latitude)) || !Number.isFinite(Number(hit.longitude))) return ok(`No place found for "${esc(place)}".`);
+  const f = await readVia(env, login, 'weather', 'forecast', { latitude: hit.latitude, longitude: hit.longitude, days: 3 }, fetchImpl);
+  if (f.error || !f.data?.now) return fail(`Open-Meteo could not give the weather just now (${f.error || 'unreadable answer'}). Try again in a minute.`);
+  const name = [hit.name, hit.country].filter(Boolean).map((x) => clip(x, 60)).join(', ');
+  const now = f.data.now;
+  const days = (f.data.days || []).slice(0, 3).map((d) => `- ${esc(day(d.date))}: ${esc(skyWord(d.sky))}, ${deg(d.min)} to ${deg(d.max)}${Number.isFinite(d.rainPct) ? `, ${d.rainPct}% chance of rain` : ''}`);
+  return ok([
+    `**Weather in ${esc(name)}** · Open-Meteo`,
+    '',
+    `Now: ${esc(skyWord(now.sky))}, ${deg(now.temp)} (feels like ${deg(now.feelsLike)}), wind ${Number.isFinite(now.windKmh) ? Math.round(now.windKmh) : '?'} km/h`,
+    ...(days.length ? ['', ...days] : []),
+  ].join('\n'));
+}
+
+async function runWeather(req, { env, fetchImpl, login }) {
+  if (usesGateway(env, login) && req.cmd === 'forecast' && clip(req.place, 120)) return weatherViaGateway(clip(req.place, 120), env, login, fetchImpl);
   if (req.cmd !== 'forecast') return fail('Say "what\'s the weather in Bled".');
   const place = clip(req.place, 120);
   if (!place) return fail('Say where: "what\'s the weather in Bled".');

@@ -1,4 +1,5 @@
 import { CAPABILITIES } from './capabilities.generated.js';
+import { readVia } from './connectors-gateway.js';
 // Widgets: cards the chat draws from data, instead of one paragraph of text.
 //
 // One widget = one entry in WIDGETS below. The task loop (loop.js) lists them in the model's prompt, validates what the
@@ -13,7 +14,8 @@ import { CAPABILITIES } from './capabilities.generated.js';
 //   clean(input)   -> the cleaned input, or null when it is not valid (the model is told and tries again)
 //   run(input, ctx) -> { data, summary } or { error }. data goes to the page; summary (a short text) goes back to the
 //                      model so its final "say" can talk about what the card shows.
-//   ctx = { fetch, computer, podId, citable, maps } (citable and maps: service bindings to those Workers, or null)
+//   ctx = { fetch, computer, podId, citable, maps, gateway } (citable and maps: service bindings to those Workers, or null;
+//         gateway: { env, login } when the connectors gateway serves weather and day out, or null for the in-chat path)
 
 const WEATHER = {
   0: ['Clear', 'sun'], 1: ['Mostly clear', 'sun'], 2: ['Partly cloudy', 'partly'], 3: ['Overcast', 'cloud'],
@@ -31,8 +33,40 @@ const sky = (code) => WEATHER[code] || ['Unknown', 'cloud'];
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
+// The card and the summary the model reads. Every day's numbers are in the text, so the model must not make them up.
+function weatherResult(data) {
+  const d0 = data.days[0];
+  const dayLines = data.days.map((d) => `${d.date}: ${d.sky}, high ${d.high}${data.unit}, low ${d.low}${data.unit}, rain ${d.rain}%`).join('; ');
+  return { data, summary: `Weather card shown for ${data.place}: now ${data.now.temp}${data.unit} and ${data.now.sky.toLowerCase()}, today ${d0.low} to ${d0.high}${data.unit}, rain chance ${d0.rain}%. Next 7 days (use only these numbers): ${dayLines}.` };
+}
+
+// The forecast from connectors.flisk.si gives words, not WMO codes, so the card's icon is read off the word.
+const iconOf = (label) => (/thunder/i.test(label) ? 'storm' : /snow/i.test(label) ? 'snow' : /rain|drizzle|shower/i.test(label) ? 'rain' : /clear/i.test(label) ? 'sun' : /partly/i.test(label) ? 'partly' : 'cloud');
+
+// The same card through connectors.flisk.si (weather.find_place, then weather.forecast). The gateway's forecast has no
+// hourly line and no humidity, so those are left empty; the card draws without its 24-hour line.
+async function weatherViaGateway({ place, units }, gateway, fetch) {
+  const f = units === 'f';
+  const found = await readVia(gateway.env, gateway.login, 'weather', 'find_place', { name: place }, fetch);
+  if (found.error) return { error: 'the weather service did not answer' };
+  const g = found.data;
+  if (!g) return { error: `I could not find a place called "${place}"` };
+  const r = await readVia(gateway.env, gateway.login, 'weather', 'forecast', { latitude: g.latitude, longitude: g.longitude, days: 7, units: f ? 'f' : 'c' }, fetch);
+  const w = r.data;
+  if (r.error || !w?.now || !Array.isArray(w.days) || !w.days.length) return { error: 'the weather service did not answer' };
+  const days = w.days.map((d) => ({ date: d.date, sky: d.sky, icon: iconOf(d.sky), high: num(d.max), low: num(d.min), rain: num(d.rainPct) }));
+  const data = {
+    place: [g.name, g.country].filter(Boolean).join(', '), unit: f ? '°F' : '°C', wind: f ? 'mph' : 'km/h',
+    now: { temp: num(w.now.temp), feels: num(w.now.feelsLike), humidity: null, wind: f && num(w.now.windKmh) !== null ? Math.round(w.now.windKmh * 0.621371 * 10) / 10 : num(w.now.windKmh), sky: w.now.sky, icon: iconOf(w.now.sky) },
+    hours: [], days,
+  };
+  return weatherResult(data);
+}
+
 // Open-Meteo: free, no key. One call finds the place, one gets the forecast. Runs in the Worker, so no computer is needed.
-async function weather({ place, units }, { fetch }) {
+// With ctx.gateway (the flag is on and the visitor is signed in) the same lookup goes through connectors.flisk.si.
+async function weather({ place, units }, { fetch, gateway }) {
+  if (gateway) return weatherViaGateway({ place, units }, gateway, fetch);
   const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=${encodeURIComponent(place)}`).then((r) => r.json()).catch(() => null);
   const g = geo?.results?.[0];
   if (!g) return { error: `I could not find a place called "${place}"` };
@@ -59,10 +93,7 @@ async function weather({ place, units }, { fetch }) {
     now: { temp: num(w.current.temperature_2m), feels: num(w.current.apparent_temperature), humidity: num(w.current.relative_humidity_2m), wind: num(w.current.wind_speed_10m), sky: now, icon },
     hours, days,
   };
-  const d0 = days[0];
-  // The model writes the 7-day table from this text, so every day's numbers are here: it must not make them up.
-  const dayLines = days.map((d) => `${d.date}: ${d.sky}, high ${d.high}${data.unit}, low ${d.low}${data.unit}, rain ${d.rain}%`).join('; ');
-  return { data, summary: `Weather card shown for ${data.place}: now ${data.now.temp}${data.unit} and ${now.toLowerCase()}, today ${d0.low} to ${d0.high}${data.unit}, rain chance ${d0.rain}%. Next 7 days (use only these numbers): ${dayLines}.` };
+  return weatherResult(data);
 }
 
 function chartClean(i) {
@@ -160,7 +191,25 @@ function dayoutClean(i) {
   const want = (Array.isArray(i.want) ? i.want : []).map((w) => String(w).toLowerCase()).filter((w) => INTERESTS.includes(w));
   return { near, date, adults, kids, km, want, indoor: i.indoor === true };
 }
-async function dayout(input, { fetch, maps }) {
+// The day out through connectors.flisk.si (maps.day_out). The input is already cleaned by dayoutClean, so the gateway's
+// own checks pass, and its places are put in the card's shape.
+async function dayoutViaGateway(input, gateway, fetch) {
+  const r = await readVia(gateway.env, gateway.login, 'maps', 'day_out', { near: input.near, date: input.date, adults: input.adults, kids: input.kids, km: input.km, want: input.want, indoor: input.indoor }, fetch);
+  if (r.error) return { error: str(r.error, 200) };
+  const d = r.data || {};
+  const card = (p) => ({ name: str(p.name, 120), kind: str(p.kind, 40), km: num(p.km), facts: (Array.isArray(p.facts) ? p.facts : []).map((f) => str(f, 80)).slice(0, 6), why: str(p.why, 120), town: str(p.town, 60), web: str(p.web, 300), map: str(p.mapUrl, 400) });
+  const data = {
+    near: str(d.near, 100), date: str(d.date, 10), weather: str(d.weather, 10), rain: num(d.rain), tmax: num(d.tmax),
+    km: num(d.km), count: num(d.count) ?? 0, kids: input.kids, adults: input.adults,
+    places: (Array.isArray(d.places) ? d.places : []).map(card).filter((p) => p.name),
+    left: (Array.isArray(d.left) ? d.left : []).map(card).filter((p) => p.name && p.why).slice(0, 5),
+    map: str(d.mapUrl, 300) || 'https://maps.flisk.si/', built: d.built === true,
+  };
+  return dayoutResult(data);
+}
+
+async function dayout(input, { fetch, maps, gateway }) {
+  if (gateway) return dayoutViaGateway(input, gateway, fetch);
   const q = new URLSearchParams({ near: input.near, adults: String(input.adults), km: String(input.km), limit: '8' });
   if (input.date) q.set('date', input.date);
   if (input.kids.length) q.set('kids', input.kids.join(','));
@@ -183,7 +232,12 @@ async function dayout(input, { fetch, maps }) {
     places: d.places.map(place).filter((p) => p.name), left: (Array.isArray(d.left_out) ? d.left_out : []).map(place).filter((p) => p.name && p.why).slice(0, 5),
     map: /^https:\/\/maps\.flisk\.si\//.test(d.map_url || '') ? str(d.map_url, 300) : 'https://maps.flisk.si/', built: d.coverage === 'built',
   };
-  const sky = data.weather === 'unknown' ? 'no forecast yet' : `${data.weather}${data.rain != null ? `, ${data.rain}% rain` : ''}${data.tmax != null ? `, up to ${data.tmax}°C` : ''}`;
+  return dayoutResult(data);
+}
+
+// The card and the summary the model reads, from the day-out data (the same for the in-chat path and the gateway).
+function dayoutResult(data) {
+  const sky = data.weather === 'unknown' ? 'no forecast yet' :`${data.weather}${data.rain != null ? `, ${data.rain}% rain` : ''}${data.tmax != null ? `, up to ${data.tmax}°C` : ''}`;
   return {
     data,
     summary: `Day out card shown for near ${data.near} on ${data.date} (${sky}), ${data.count} places fit within ${data.km} km:\n${data.places.map((p, i) => `${i + 1}. ${p.name} (${p.kind}, ${p.km} km): ${p.facts.join(', ')}`).join('\n')}${data.left.length ? `\nLeft out: ${data.left.map((p) => `${p.name} (${p.why})`).join('; ')}` : ''}${data.built ? '' : '\nThe map places for this area are not built yet; only hand-checked places were considered.'}`,

@@ -1,5 +1,7 @@
 // Live weather for voice talk. The model has no internet, so when someone asks about the weather chat looks it up
-// (open-meteo.com: free, no key, no account) and hands the model the numbers to say.
+// (open-meteo.com: free, no key, no account) and hands the model the numbers to say. With CONNECTORS_GATEWAY on and a
+// signed-in visitor, the lookup goes through connectors.flisk.si (the weather connector, ADR 0109) instead.
+import { readVia, usesGateway } from './connectors-gateway.js';
 const WORDS = /(weather|forecast|temperature|rain|snow|погод|температур|дощ|дождь|прогноз|тепло|холодно|clima|tiempo|temperatura|lluvia|wetter|temperatur|regen|météo|meteo|temps|pluie|tempo|pioggia|pogoda|hava)/i;
 export const asksWeather = (text) => WORDS.test(String(text || ''));
 
@@ -76,11 +78,28 @@ async function geocode(name, fetchImpl, minPop = 0) {
 const forecast = (p, fetchImpl) =>
   cachedJson(`https://api.open-meteo.com/v1/forecast?latitude=${(+p.latitude).toFixed(2)}&longitude=${(+p.longitude).toFixed(2)}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1`, fetchImpl, 600, 2500);
 
-const line = (p, j, mine) => {
-  const c = j?.current, d = j?.daily;
-  if (!c) return '';
-  return `Live weather from a weather service for ${p.name}, ${p.country || ''}${mine ? " (where the person is now, found from their connection; say the city's name)" : ''}: now ${Math.round(c.temperature_2m)}°C (feels like ${Math.round(c.apparent_temperature)}°C), ${sky(c.weather_code)}, wind ${Math.round(c.wind_speed_10m)} km/h. Today ${Math.round(d?.temperature_2m_min?.[0])} to ${Math.round(d?.temperature_2m_max?.[0])}°C, chance of rain ${d?.precipitation_probability_max?.[0] ?? 0}%. These numbers are real and live. Say this in your own words, in the person's language.`;
+// The numbers the line needs, from either source: Open-Meteo's raw answer, or the gateway's forecast (weather.forecast).
+const fromOpenMeteo = (j) => (j?.current ? {
+  now: { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, sky: sky(j.current.weather_code), wind: j.current.wind_speed_10m },
+  today: { min: j.daily?.temperature_2m_min?.[0], max: j.daily?.temperature_2m_max?.[0], rain: j.daily?.precipitation_probability_max?.[0] },
+} : null);
+const fromGateway = (f) => (f?.now ? {
+  now: { temp: f.now.temp, feels: f.now.feelsLike, sky: f.now.sky, wind: f.now.windKmh },
+  today: { min: f.days?.[0]?.min, max: f.days?.[0]?.max, rain: f.days?.[0]?.rainPct },
+} : null);
+
+const line = (p, w, mine) => {
+  if (!w) return '';
+  const { now: c, today: d } = w;
+  return `Live weather from a weather service for ${p.name}, ${p.country || ''}${mine ? " (where the person is now, found from their connection; say the city's name)" : ''}: now ${Math.round(c.temp)}°C (feels like ${Math.round(c.feels)}°C), ${c.sky}, wind ${Math.round(c.wind)} km/h. Today ${Math.round(d.min)} to ${Math.round(d.max)}°C, chance of rain ${d.rain ?? 0}%. These numbers are real and live. Say this in your own words, in the person's language.`;
 };
+
+// Through connectors.flisk.si when the flag is on and the visitor is signed in (ctx = { env, login }); otherwise the
+// in-chat path above. A gateway error is an empty answer, never a silent switch to the old path.
+const viaGateway = (ctx) => (ctx && usesGateway(ctx.env, ctx.login) ? ctx : null);
+const gwPlace = async (g, name, minPop, fetchImpl) => (await readVia(g.env, g.login, 'weather', 'find_place', { name, minPopulation: minPop }, fetchImpl)).data ?? null;
+const gwForecast = async (g, p, fetchImpl) => fromGateway((await readVia(g.env, g.login, 'weather', 'forecast', { latitude: p.latitude, longitude: p.longitude, days: 1 }, fetchImpl)).data);
+const forecastOf = async (p, fetchImpl, g) => (g ? gwForecast(g, p, fetchImpl) : fromOpenMeteo(await forecast(p, fetchImpl)));
 
 // Where the visitor is, from Cloudflare's request.cf (city and coordinates of their connection), or null.
 export function placeFrom(cf) {
@@ -91,25 +110,27 @@ export function placeFrom(cf) {
 
 // Fetches the visitor's own weather ahead of time (the talk page asks when it opens), so "what's the weather?" with
 // no city answers from the cache.
-export async function warmWeather(here, fetchImpl = fetch) {
-  if (here) await forecast(here, fetchImpl);
+export async function warmWeather(here, fetchImpl = fetch, ctx = null) {
+  const g = viaGateway(ctx);
+  if (here) await forecastOf(here, fetchImpl, g);
 }
 
 // The line handed to the model, or '' when there is no weather question. Every guessed place is looked up at the
 // same time; the best guess that names a real place wins. No place named: the visitor's own city, if known.
-export async function weatherNote(text, fetchImpl = fetch, here = null) {
+export async function weatherNote(text, fetchImpl = fetch, here = null, ctx = null) {
   if (!asksWeather(text)) return '';
   const guesses = placeGuesses(text);
   const sure = new Set(after);
+  const g = viaGateway(ctx);
   // A word right after "in" / "в" is a place for sure; any other word must name a real city, not a village.
-  const places = await Promise.all(guesses.map((g) => geocode(g, fetchImpl, sure.has(g) ? 0 : 100000).catch(() => null)));
+  const places = await Promise.all(guesses.map((x) => (g ? gwPlace(g, x, sure.has(x) ? 0 : 100000, fetchImpl) : geocode(x, fetchImpl, sure.has(x) ? 0 : 100000)).catch(() => null)));
   for (const p of places) {
     if (!p) continue;
-    const l = line(p, await forecast(p, fetchImpl), false);
+    const l = line(p, await forecastOf(p, fetchImpl, g), false);
     if (l) return l;
   }
   if (here) {
-    const l = line(here, await forecast(here, fetchImpl), true);
+    const l = line(here, await forecastOf(here, fetchImpl, g), true);
     if (l) return l;
   }
   return 'The person asked about the weather but did not say where. Ask which city, in one short sentence.';

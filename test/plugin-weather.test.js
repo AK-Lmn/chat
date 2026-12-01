@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseWeatherCommand } from '../src/plugin-weather.js';
+import { parseWeatherCommand } from 'flisk-connectors/client/weather.js';
 import { runConnector } from '../src/connectors.js';
 
 describe('parseWeatherCommand', () => {
