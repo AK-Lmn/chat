@@ -5,7 +5,7 @@
     "": {
       "name": "flisk-chat",
       "dependencies": {
-        "flisk-connectors": "github:flisk-sh/connectors#0ab3d0a168a5e58a20b624b91e5b17ade3914cb6",
+        "flisk-connectors": "github:flisk-sh/connectors#c562a0e474db0c4dc646dbb577e449c3ec588ff3",
         "msedge-tts": "2.1.1",
       },
       "devDependencies": {
@@ -42,7 +42,7 @@
 
     "es-set-tostringtag": ["es-set-tostringtag@2.1.0", "", { "dependencies": { "es-errors": "^1.3.0", "get-intrinsic": "^1.2.6", "has-tostringtag": "^1.0.2", "hasown": "^2.0.2" } }, "sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA=="],
 
-    "flisk-connectors": ["flisk-connectors@github:flisk-sh/connectors#0ab3d0a", {}, "flisk-sh-connectors-0ab3d0a", "sha512-U3yOIloHkuTfINwu0HSbFSi93MSnbEue+PDb5udmOhGA7HuX46LYAtWsI+ZEOUUDJHXercWSK3xOkWBOTTMNkw=="],
+    "flisk-connectors": ["flisk-connectors@github:flisk-sh/connectors#c562a0e", {}, "flisk-sh-connectors-c562a0e", "sha512-qJHXdPcxOght7wzrPmVIYFvtcAZQWlbnudXBBxdnjbpY1Y+6zzkkavjR1lazyWmtl0Xo6WvAwTVC6Q6XH2wmsw=="],
 
     "follow-redirects": ["follow-redirects@1.16.3", "", { "peerDependencies": { "debug": "*" }, "optionalPeers": ["debug"] }, "sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A=="],
 

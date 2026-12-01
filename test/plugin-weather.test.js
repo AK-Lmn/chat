@@ -8,8 +8,8 @@ describe('parseWeatherCommand', () => {
     expect(parseWeatherCommand('What’s the weather in New York?')).toEqual({ cmd: 'forecast', place: 'New York' });
     expect(parseWeatherCommand('please weather in Ljubljana!')).toEqual({ cmd: 'forecast', place: 'Ljubljana' });
     expect(parseWeatherCommand('what is the weather for Graz')).toEqual({ cmd: 'forecast', place: 'Graz' });
-    expect(parseWeatherCommand('forecast Bled')).toBeNull();
-    expect(parseWeatherCommand('weather Bled')).toBeNull();
+    expect(parseWeatherCommand('forecast Bled')).toEqual({ cmd: 'forecast', place: 'Bled' });
+    expect(parseWeatherCommand('weather Bled')).toEqual({ cmd: 'forecast', place: 'Bled' });
   });
 
   it('returns null without a place, for questions and for look-alikes', () => {
