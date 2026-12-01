@@ -137,7 +137,7 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
           <HStack gap={2} wrap="wrap">
             {owner
               ? <Tip text="Use a public Thor store you already have. You type its ids, never a token."><Button label="Connect now" variant="primary" isDisabled={shopBusy} onClick={() => onShopAsk('connect')} /></Tip>
-              : <Tip text="Connecting a store needs GitHub sign-in. A preview works without it."><Button label="Sign in to connect" variant="secondary" href={HERO_SIGNIN} /></Tip>}
+              : <Tip text="Connecting a store needs GitHub sign-in. A preview works without it."><Button label="Sign in to connect" variant="secondary" href="/connect/thor/start" /></Tip>}
             <Tip text={owner ? 'See the shop with sample products. No prices, checkout is off. You can connect a store later.' : 'See the shop with sample products. No prices, checkout is off.'}><Button label="Make a preview" variant={owner ? 'secondary' : 'primary'} isDisabled={shopBusy} onClick={() => onShopAsk('preview')} /></Tip>
           </HStack>
         </VStack></Card>

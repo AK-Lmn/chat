@@ -143,3 +143,13 @@ CREATE TABLE IF NOT EXISTS user_days (
   PRIMARY KEY (login, day)
 );
 CREATE INDEX IF NOT EXISTS user_days_day ON user_days (day);
+
+-- A visitor's connected outside service (a "connector"), one row per login and connector. grant_enc is the opaque grant that
+-- login.flisk.si hands back, sealed with KEY_SECRET (src/connector-grants.js). Chat never holds the raw token. Created on first save.
+CREATE TABLE IF NOT EXISTS connector_grants (
+  login TEXT NOT NULL,
+  connector TEXT NOT NULL,
+  grant_enc TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  PRIMARY KEY (login, connector)
+);

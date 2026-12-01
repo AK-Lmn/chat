@@ -41,6 +41,7 @@ import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, tr
 export * from './voice.js';
 import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
+import { thorDone, thorStart } from './connect-thor.js';
 export * from './limits.js';
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
@@ -556,6 +557,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     return res || html(notFoundPage('Video not found', 'This video expired or never existed.'), 404);
   }
 
+  if (request.method === 'GET' && path === '/connect/thor/start') return thorStart(env, origin);
+  if (request.method === 'POST' && path === '/connect/thor/done') return thorDone(request, env, origin);
   if (request.method === 'GET' && path === '/auth/start') {
     if (!env.SESSION_SECRET) return html(messagePage('Sign-in is not set up', 'This copy of chat has no session secret yet.'), 503);
     const have = await readSession(env, request);
