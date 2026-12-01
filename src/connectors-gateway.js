@@ -9,7 +9,13 @@ const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 
 export const gatewayOn = (env) => env.CONNECTORS_GATEWAY === '1' && !!env.CONNECTORS_APP_SECRET;
 const GUEST = /^anon-[0-9a-f]{16}$/;
-export const connectorsOrigin = (env) => String(env.CONNECTORS_ORIGIN || 'https://connectors.flisk.si').replace(/\/+$/, '');
+// Trailing slashes dropped with a loop, not a regex, so a long run of them costs linear time.
+export const connectorsOrigin = (env) => {
+  const o = String(env.CONNECTORS_ORIGIN || 'https://connectors.flisk.si');
+  let e = o.length;
+  while (e > 0 && o[e - 1] === '/') e--;
+  return o.slice(0, e);
+};
 const baseOf = connectorsOrigin;
 
 // base64url without padding, of UTF-8 bytes (or of raw bytes when given a Uint8Array).

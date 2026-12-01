@@ -573,8 +573,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // With CONNECTORS_GATEWAY on, connectors.flisk.si runs the connect (a form POST with a fresh manage token). Off: login, as before.
     if (!gatewayOn(env)) return thorStart(env, origin);
     const who = await readSession(env, request);
-    if (!who || isAnon(who.login)) return redirect('/auth/start');
-    return (await thorGatewayStart(env, who.login, origin)) || redirect('/auth/start');
+    if (!who || isAnon(who.login)) return redirect('/auth/start?next=/connect/thor/start');
+    return (await thorGatewayStart(env, who.login, origin)) || redirect('/auth/start?next=/connect/thor/start');
   }
   if (request.method === 'POST' && path === '/connect/thor/done') return thorDone(request, env, origin);
   if (request.method === 'GET' && path === '/connect/thor/stores') {
@@ -586,8 +586,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
   if (request.method === 'GET' && path === '/auth/start') {
     if (!env.SESSION_SECRET) return html(messagePage('Sign-in is not set up', 'This copy of chat has no session secret yet.'), 503);
     const have = await readSession(env, request);
+    // ?next=/connect/<name>/start: where to go once signed in (only a connect start; anything else is home).
+    const next = nextPath(url.searchParams.get('next'));
     // ?again=1: someone who signed in before chat asked for GitHub access goes through GitHub once more to allow it.
-    if (have && !isAnon(have.login) && !url.searchParams.get('again')) return redirect('/');
+    if (have && !isAnon(have.login) && !url.searchParams.get('again')) return redirect(next);
     if (env.DEV_LOGIN && /^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return redirect('/', { 'set-cookie': await makeSession(env, env.DEV_LOGIN) });
     if (env.LOGIN_PUBLIC_KEY && !url.searchParams.get('again')) {
       // Identity comes from login.flisk.si (one GitHub app for every Flisk site). GitHub repo access is a separate step: ?again=1.
@@ -596,12 +598,14 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       back.searchParams.set('s', state);
       const headers = new Headers({ location: `${env.LOGIN_ORIGIN || 'https://login.flisk.si'}/start?return=${encodeURIComponent(back.href)}` });
       headers.append('set-cookie', `__Host-chat_state=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
+      headers.append('set-cookie', nextCookie(next));
       return new Response(null, { status: 302, headers });
     }
     if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return html(messagePage('Sign-in is not set up', 'GitHub sign-in has not been connected yet.'), 503);
     const state = crypto.randomUUID();
     const headers = new Headers({ location: githubAuthorizeUrl({ ...env, PUBLIC_ORIGIN: origin }, state) });
     headers.append('set-cookie', `__Host-chat_state=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
+    headers.append('set-cookie', nextCookie(next));
     return new Response(null, { status: 302, headers });
   }
   if (request.method === 'GET' && path === '/auth/done') {
@@ -609,8 +613,9 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const st = url.searchParams.get('s') || '';
     const who = env.LOGIN_PUBLIC_KEY && env.SESSION_SECRET && st && st === cookie ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin) : null;
     if (!who || !/^[A-Za-z0-9-]{1,39}$/.test(who.login) || /^anon-/i.test(who.login)) return html(messagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
-    const headers = new Headers({ location: '/' });
+    const headers = new Headers({ location: nextPath(cookieValue(request, '__Host-chat_next')) });
     headers.append('set-cookie', await makeSession(env, who.login));
+    headers.append('set-cookie', nextCookie('/', 0));
     headers.append('set-cookie', '__Host-chat_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
     return new Response(null, { status: 303, headers });
   }
@@ -623,8 +628,9 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const login = signed?.login;
     if (!login || /^anon-/i.test(login)) return html(messagePage('Sign-in failed', "GitHub didn't confirm the sign-in. Start again."), 400);
     await saveGithubToken(env, login, signed.token, signed.scope).catch(() => {});
-    const headers = new Headers({ location: '/' });
+    const headers = new Headers({ location: nextPath(cookieValue(request, '__Host-chat_next')) });
     headers.append('set-cookie', await makeSession(env, login));
+    headers.append('set-cookie', nextCookie('/', 0));
     headers.append('set-cookie', '__Host-chat_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
     return new Response(null, { status: 303, headers });
   }
@@ -1072,3 +1078,15 @@ export default {
     ectx.waitUntil(reportLostReviews(env).then((r) => console.log('lostReviews', JSON.stringify(r))).catch((e) => console.log('lostReviews failed', String(e?.message || e))));
   },
 };
+
+// Where sign-in goes afterwards: only a connect start (/connect/<name>/start) is allowed, so it can never send someone off site.
+const NEXT = /^\/connect\/[a-z0-9-]{1,40}\/start$/;
+export const nextPath = (p) => (typeof p === 'string' && NEXT.test(p) ? p : '/');
+const nextCookie = (p, age = 600) => `__Host-chat_next=${encodeURIComponent(p)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
+function cookieValue(request, name) {
+  for (const part of (request.headers.get('cookie') || '').split(';')) {
+    const at = part.indexOf('=');
+    if (at > 0 && part.slice(0, at).trim() === name) { try { return decodeURIComponent(part.slice(at + 1).trim()); } catch { return ''; } }
+  }
+  return '';
+}
