@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseSearchCommand } from '../src/plugin-search.js';
+import { parseSearchCommand } from 'flisk-connectors/client/web-search.js';
 
 describe('parseSearchCommand', () => {
   it('parses "search the web for ..." and keeps the query as typed', () => {

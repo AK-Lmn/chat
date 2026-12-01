@@ -490,7 +490,7 @@ const SCAFFOLD = /\bflisk\s+create\b|flisk\.sh\/install\.sh/;
 
 // Kinds picked in the chat that make something other than a picture: the name is what the model is told.
 export const BUILD_KINDS = { website: 'a website to build', build: 'a website, app or system to build', app: 'a small app to build', system: 'a system to build' };
-export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, publishShop = null, askShop = false, shopState = '', photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, gateway = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, publishShop = null, askShop = false, shopState = '', photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, webRead = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, gateway = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const wantsOcr = (plugin === 'studio.ocr' || !!parseOcrCommand(task)) && files.some((f) => f.image || isPdfFile(f));
   const where = files.length ? `\n\nThe user attached ${files.length} file(s), already on the computer in the current folder: ${files.map((f) => f.path).join(', ')}. Use them.` : '';
   // A model that sees images gets the attached pictures themselves, not only the file on the computer.
@@ -733,7 +733,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
               webSeen.add(key);
               webReads++;
             }
-            jobs.push(Promise.resolve().then(() => w.widget.run(w.input, { fetch: fetchImpl, citable, maps, gateway })).catch((e) => ({ error: String(e?.message || e) })).then((r) => {
+            jobs.push(Promise.resolve().then(() => w.widget.run(w.input, { fetch: fetchImpl, citable, maps, gateway, webRead })).catch((e) => ({ error: String(e?.message || e) })).then((r) => {
               if (r.error) { emit({ type: 'output', error: r.error }); steps.push({ action: a, error: r.error }); return { error: r.error, text: `Error: ${r.error}` }; }
               emit({ type: 'widget', kind: w.widget.id, data: r.data });
               steps.push({ action: a, widget: w.widget.id });
@@ -893,7 +893,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
             webSeen.add(key);
             webReads++;
           }
-          const r = await w.widget.run(w.input, { fetch: fetchImpl, citable, maps, gateway });
+          const r = await w.widget.run(w.input, { fetch: fetchImpl, citable, maps, gateway, webRead });
           if (r.error && SUBREQUESTS_RE.test(r.error)) {
             emit({ type: 'error', error: SUBREQUESTS_USED, kind: 'subrequests' });
             return await finish(null, SUBREQUESTS_USED);

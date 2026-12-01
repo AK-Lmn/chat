@@ -14,6 +14,7 @@ import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
 import { thorSource } from './shop-source.js';
 import { readVia, usesGateway } from './connectors-gateway.js';
+import { gatewaySearch, viaGateway } from './web-search-gateway.js';
 import { formatDirections } from 'flisk-connectors/client/maps.js';
 
 const TIMEOUT_MS = 12000;
@@ -86,11 +87,16 @@ export async function mcpCall(fetchImpl, base, tool, args) {
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const snippetOf = (t) => clip(String(t || '').replace(/^[A-Z][a-z]{2} \d{1,2}, \d{4}\s*[·-]\s*/, '').replace(/\s*(…|\.\.\.)?\s*Read more\s*$/i, '').trim(), 200);
 
-async function runSearch(req, { env, fetchImpl }) {
+async function runSearch(req, { env, fetchImpl, login }) {
   if (req.cmd !== 'web-search') return fail('Say "search the web for ..." and what to look for.');
   const q = clip(req.query, 200);
   if (!q) return fail('Say what to search for, for example "search the web for cheap flights to Bled".');
-  const r = await mcpCall(fetchImpl, env.SEARCH_URL || 'https://search.flisk.si', 'search_web', { q });
+  // A signed-in visitor searches through connectors.flisk.si when the gateway is on (ADR 0108); search.flisk.si otherwise.
+  let r;
+  if (viaGateway(env, login)) {
+    const g = await gatewaySearch(env, login, q, fetchImpl);
+    r = g.error ? { error: g.error } : { data: { results: g.results } };
+  } else r = await mcpCall(fetchImpl, env.SEARCH_URL || 'https://search.flisk.si', 'search_web', { q });
   if (r.error) return fail(`search.flisk.si could not search just now (${r.error}). Try again in a minute.`);
   if (r.notice) return ok(esc(r.notice));
   const seen = new Set();

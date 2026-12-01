@@ -256,10 +256,11 @@ export const isPrivateHost = (host) => {
   return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
 };
-export async function web({ url }, { fetch }) {
+export async function web({ url }, { fetch, webRead = null }) {
   let u;
   try { u = new URL(url); } catch { return { error: 'that is not a web address' }; }
   if (!/^https?:$/.test(u.protocol) || isPrivateHost(u.hostname)) return { error: 'only public http(s) addresses' };
+  if (webRead) return webRead(u.href); // connectors.flisk.si does the redirect and address checks (ADR 0108)
   let r = null;
   for (let hop = 0; hop < 5; hop++) {
     r = await fetch(u.href, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; FliskChat/1.0)', accept: '*/*' }, redirect: 'manual' }).catch((e) => ({ error: String(e?.message || e) }));
