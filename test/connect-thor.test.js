@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { loadConnectorGrant, saveConnectorGrant, CONNECTORS } from '../src/connector-grants.js';
 import { makeKeys, signToken } from './login-signer.js';
+import { makeSession } from '../src/session.js';
 
 const ORIGIN = 'https://chat.test';
 let keys, other, env, rows;
@@ -13,7 +14,7 @@ function fakeDb() {
       return {
         bind(...args) {
           return {
-            run: async () => { if (sql.startsWith('INSERT')) rows.set(`${args[0]}|${args[1]}`, { grant_enc: args[2] }); return {}; },
+            run: async () => { if (sql.startsWith('INSERT')) rows.set(`${args[0]}|${args[1]}`, { grant_enc: args[2] }); if (sql.startsWith('DELETE')) rows.delete(`${args[0]}|${args[1]}`); return {}; },
             first: async () => rows.get(`${args[0]}|${args[1]}`) || null,
           };
         },
@@ -102,5 +103,16 @@ describe('connector grants', () => {
   test('a missing key or database stores nothing', async () => {
     expect(await saveConnectorGrant({ ...env, KEY_SECRET: '' }, 'ann', 'thor', 't1.a')).toBe(false);
     expect(await loadConnectorGrant({ ...env, DB: null }, 'ann', 'thor')).toBeNull();
+  });
+});
+
+describe('sign-out', () => {
+  test('signing out removes the saved Thor grant', async () => {
+    await saveConnectorGrant(env, 'ann', 'thor', 't1.keep-me-out');
+    expect(await loadConnectorGrant(env, 'ann', 'thor')).toBe('t1.keep-me-out');
+    const session = await makeSession(env, 'ann');
+    const r = await handle(new Request(`${ORIGIN}/auth/signout`, { headers: { cookie: session.split(';')[0], 'sec-fetch-site': 'same-origin' } }), env, {});
+    expect(r.status).toBe(303);
+    expect(await loadConnectorGrant(env, 'ann', 'thor')).toBeNull();
   });
 });

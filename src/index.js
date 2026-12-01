@@ -42,6 +42,7 @@ export * from './voice.js';
 import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 import { thorDone, thorStart } from './connect-thor.js';
+import { forgetAllConnectorGrants } from './connector-grants.js';
 export * from './limits.js';
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
@@ -629,7 +630,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // A link from another site must not sign the visitor out.
     if (request.headers.get('sec-fetch-site') === 'cross-site') return redirect('/');
     const was = await readSession(env, request);
-    if (was && !isAnon(was.login)) { await Promise.resolve(forgetGithubToken(env, was.login)).catch(() => {}); await forgetLinearKey(env, was.login); }
+    if (was && !isAnon(was.login)) { await Promise.resolve(forgetGithubToken(env, was.login)).catch(() => {}); await forgetLinearKey(env, was.login); await forgetAllConnectorGrants(env, was.login); }
     return redirect('/', { 'set-cookie': clearSession() });
   }
 

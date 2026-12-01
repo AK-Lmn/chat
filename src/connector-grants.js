@@ -21,3 +21,5 @@ export async function loadConnectorGrant(env, login, connector) {
 }
 
 export const forgetConnectorGrant = (env, login, connector) => env.DB?.prepare('DELETE FROM connector_grants WHERE login = ? AND connector = ?').bind(login, connector).run();
+// Sign-out: every connector this login saved goes, so a signed-out browser leaves no outside access behind.
+export const forgetAllConnectorGrants = (env, login) => Promise.all([...CONNECTORS].map((c) => forgetConnectorGrant(env, login, c))).catch(() => {});
