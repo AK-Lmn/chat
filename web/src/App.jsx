@@ -395,13 +395,20 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // Not on touch screens, where focus would pop the keyboard up over the page.
   const composerInput = useRef(null);
   useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
+  const pendingSend = useRef(null);
+  const [sendNow, setSendNow] = useState(0);
+  useEffect(() => { if (sendNow && pendingSend.current) { const q = pendingSend.current; pendingSend.current = null; submit(q); } }, [sendNow]);
   // A link with ?q= opens with the question in the box (see linkQuestion). The address is cleaned up after it is read.
   useEffect(() => {
     try {
-      const { q, rest, found } = linkQuestion(location.search);
+      const { q, rest, found, submit: wantsSend } = linkQuestion(location.search);
       if (!found) return;
       history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
       if (q.trim()) setValue(q);
+      // submit=1 sends it at once, but only when the server marked the visit trusted (a listed Flisk page or the Flisk browser's Ask row).
+      // It is sent from an effect after the next render, not from here: a #chat=<id> link restores a saved chat in this same mount,
+      // and this closure's submit still has the empty first chat.
+      if (q.trim() && wantsSend && BOOT.autoSubmit) { pendingSend.current = q; setSendNow(1); }
     } catch (e) { /* no URL API: the box stays empty */ }
   }, []);
   const ctx = {on: explain, show: setCaption};

@@ -99,14 +99,18 @@ export const wantsVoice = (search) => /^(1|true|talk)$/.test(new URLSearchParams
 // A link can open the chat with its question already in the box: /?mode=search&q=... (the Advanced search icon on
 // search.flisk.si and maps.flisk.si). The question is only put in the box, never sent: the visitor presses Enter.
 // `mode` means nothing here any more (the router decides), so it is dropped with `q`; other parameters stay.
+// `submit=1` asks for the question to be sent at once; the server only honours it for a trusted visit (src/link-submit.js)
+// and tells the page with BOOT.autoSubmit, so here it is only reported and dropped from the address.
 // Control characters become spaces and the question is capped at 2000.
 export const linkQuestion = (search) => {
   const sp = new URLSearchParams(search || '');
-  const found = sp.has('q') || sp.has('mode');
+  const found = sp.has('q') || sp.has('mode') || sp.has('submit');
   const q = (sp.get('q') || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').slice(0, 2000);
+  const submit = sp.get('submit') === '1';
   sp.delete('q');
   sp.delete('mode');
-  return { q, rest: sp.toString(), found };
+  sp.delete('submit');
+  return { q, rest: sp.toString(), found, submit };
 };
 
 // Formats limit reset time (in milliseconds) into words for LimitCard (#360).

@@ -67,13 +67,16 @@ test('LimitCard formats resetsIn and ensures full stop after error (#360)', asyn
 });
 
 test('a ?q= link puts the question in the box and drops mode and q from the address', async () => {
-  expect(linkQuestion('?mode=search&q=coffee')).toEqual({ q: 'coffee', rest: '', found: true });
-  expect(linkQuestion('?voice=1&q=a%0Bb&mode=search')).toEqual({ q: 'a b', rest: 'voice=1', found: true });
+  expect(linkQuestion('?mode=search&q=coffee')).toEqual({ q: 'coffee', rest: '', found: true, submit: false });
+  expect(linkQuestion('?voice=1&q=a%0Bb&mode=search')).toEqual({ q: 'a b', rest: 'voice=1', found: true, submit: false });
   expect(linkQuestion('?q=' + 'x'.repeat(3000)).q.length).toBe(2000);
   expect(linkQuestion('?q=%20%20').q.trim()).toBe('');
-  expect(linkQuestion('?voice=1')).toEqual({ q: '', rest: 'voice=1', found: false });
-  expect(linkQuestion('')).toEqual({ q: '', rest: '', found: false });
+  expect(linkQuestion('?voice=1')).toEqual({ q: '', rest: 'voice=1', found: false, submit: false });
+  expect(linkQuestion('')).toEqual({ q: '', rest: '', found: false, submit: false });
+  expect(linkQuestion('?q=hi&submit=1')).toEqual({ q: 'hi', rest: '', found: true, submit: true });
+  expect(linkQuestion('?q=test?submit=true').submit).toBe(false);   // a second ? is part of the question, not a flag
   const src = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
   expect(src).toContain('linkQuestion(location.search)');
   expect(src).toContain('if (q.trim()) setValue(q);');
+  expect(src).toContain('BOOT.autoSubmit');
 });
