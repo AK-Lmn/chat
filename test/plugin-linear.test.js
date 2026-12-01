@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseLinearCommand } from '../src/plugin-linear.js';
+import { parseLinearCommand } from 'flisk-connectors/client/linear.js';
 
 describe('parseLinearCommand', () => {
   it('parses my issues (the catalog voice phrase)', () => {

@@ -5,6 +5,7 @@
     "": {
       "name": "flisk-chat",
       "dependencies": {
+        "flisk-connectors": "github:flisk-sh/connectors#0ab3d0a168a5e58a20b624b91e5b17ade3914cb6",
         "msedge-tts": "2.1.1",
       },
       "devDependencies": {
@@ -40,6 +41,8 @@
     "es-object-atoms": ["es-object-atoms@1.1.2", "", { "dependencies": { "es-errors": "^1.3.0" } }, "sha512-HWcBoN6NileqtSydK2FqHbS/LoDd2pqrnQHLyJzBj4kOp/ky2MWMN694xOfkK8/SnUsW2DH7EfyVlydKCsm1Zw=="],
 
     "es-set-tostringtag": ["es-set-tostringtag@2.1.0", "", { "dependencies": { "es-errors": "^1.3.0", "get-intrinsic": "^1.2.6", "has-tostringtag": "^1.0.2", "hasown": "^2.0.2" } }, "sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA=="],
+
+    "flisk-connectors": ["flisk-connectors@github:flisk-sh/connectors#0ab3d0a", {}, "flisk-sh-connectors-0ab3d0a", "sha512-U3yOIloHkuTfINwu0HSbFSi93MSnbEue+PDb5udmOhGA7HuX46LYAtWsI+ZEOUUDJHXercWSK3xOkWBOTTMNkw=="],
 
     "follow-redirects": ["follow-redirects@1.16.3", "", { "peerDependencies": { "debug": "*" }, "optionalPeers": ["debug"] }, "sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A=="],
 

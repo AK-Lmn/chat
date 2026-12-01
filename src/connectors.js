@@ -9,6 +9,7 @@
 //                 so it answers "not connected" (docs/shop.md). It never adds to a cart, pays or shows a price we worked out.
 // Nothing here puts a token in an answer. Text that comes from other people (titles, bodies, snippets) is escaped so it can
 // never become markup.
+import { call as gatewayCall, gatewayOn } from './connectors-gateway.js';
 import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
 import { thorSource } from './shop-source.js';
@@ -361,7 +362,65 @@ export async function saveLinearKey(env, login, key, fetchImpl) {
 
 const issueLine = (n) => `- [${esc(n.identifier)} ${esc(clip(n.title, 100))}](${safeUrl(n.url)}) · ${esc(n.state?.name || '')}${n.priorityLabel && n.priorityLabel !== 'No priority' ? ' · ' + esc(n.priorityLabel) : ''}`;
 
+// ---- Linear through connectors.flisk.si (ADR 0101 step 2). Used only when gatewayOn(env); everything else stays the fallback. ----
+const GW_NOT_CONNECTED = 'Linear is not connected yet. Connect it in Flisk Connections (connectors.flisk.si).';
+const GW_RECONNECT = 'Linear needs to be connected again. Connect it in Flisk Connections (connectors.flisk.si).';
+const GW_WAITING = 'Nothing has changed yet. Chat sent this to Flisk Connections, which waits for your approval before Linear runs it.';
+const GW_DOWN = 'Flisk Connections could not run this just now. Try again in a minute.';
+
+// What the gateway answered for a read or a write, shaped as the markdown the old path gave.
+function linearFromGateway(req, d) {
+  if (req.cmd === 'my-issues') {
+    const nodes = d?.issues || [];
+    const line = (n) => `- [${esc(n.identifier)} ${esc(clip(n.title, 100))}](${safeUrl(n.url)}) · ${esc(n.state || '')}${n.priority && n.priority !== 'No priority' ? ' · ' + esc(n.priority) : ''}`;
+    return ok(nodes.length ? ['**Your open Linear issues**', '', ...nodes.map(line)].join('\n') : 'No open Linear issues are assigned to you.');
+  }
+  if (req.cmd === 'get-issue') {
+    if (!d) return fail(`Linear has no issue ${esc(String(req.key || ''))}.`);
+    const meta = [d.state && esc(d.state), d.assignee ? `assigned to ${esc(d.assignee)}` : 'unassigned', d.priority && d.priority !== 'No priority' && esc(d.priority), d.labels?.length ? `labels: ${d.labels.slice(0, 6).map((l) => esc(l)).join(', ')}` : ''].filter(Boolean).join(' · ');
+    const body = excerpt(d.description);
+    return ok([`**[${esc(d.identifier)} ${esc(clip(d.title, 140))}](${safeUrl(d.url)})**`, meta, body ? `> ${esc(body)}${String(d.description || '').length > 400 ? '…' : ''}` : ''].filter(Boolean).join('\n\n'));
+  }
+  if (req.cmd === 'create-issue') return ok(`Created [${esc(d?.identifier)} ${esc(clip(d?.title, 140))}](${safeUrl(d?.url)}) in ${esc(d?.team)}.`);
+  if (req.cmd === 'close-issue') return ok(d?.alreadyDone ? `${esc(d.identifier)} is already ${esc(d.state || 'done')}.` : `Closed ${esc(d?.identifier)}.`);
+  if (req.cmd === 'assign-issue') return ok(d?.assignee ? `Assigned ${esc(d.identifier)} to ${esc(d.assignee)}.` : `Unassigned ${esc(d?.identifier)}.`);
+  return fail(GW_DOWN);
+}
+
+async function runLinearViaGateway(req, ctx) {
+  const { env, login, fetchImpl } = ctx;
+  const id = String(req.key || '');
+  let action;
+  let args = {};
+  if (req.cmd === 'my-issues') action = 'list_my_issues';
+  else if (req.cmd === 'get-issue') {
+    if (!LINEAR_ID.test(id)) return fail('Say the issue key, for example "open ENG-123".');
+    action = 'get_issue';
+    args = { key: id };
+  } else if (req.cmd === 'create-issue') {
+    const title = clip(req.title, 250);
+    if (!title) return fail('Say what the issue is about: "create a linear issue for fix the login page".');
+    action = 'create_issue';
+    args = { title, ...(req.team ? { team: String(req.team).toUpperCase() } : {}) };
+  } else if (req.cmd === 'close-issue' || req.cmd === 'assign-issue') {
+    if (!LINEAR_ID.test(id)) return fail('Say the issue key in capitals, for example "close ENG-123".');
+    action = req.cmd === 'close-issue' ? 'close_issue' : 'assign_issue';
+    args = req.cmd === 'close-issue' ? { key: id } : { key: id, to: clip(req.to, 60) };
+  } else {
+    return fail('Say "my issues", "open ENG-123", "close ENG-123", "assign ENG-123 to me" or "create a linear issue for ...".');
+  }
+  const r = await gatewayCall(env, login, 'linear', action, args, fetchImpl);
+  const b = r.body || {};
+  if (r.status === 202 && b.pending) return fail(GW_WAITING);
+  if (r.status === 200 && b.result) return linearFromGateway(req, b.result.data);
+  if (r.status === 409 && (b.error === 'needs_reconnect' || b.error === 'not_connected')) return fail(b.error === 'not_connected' ? GW_NOT_CONNECTED : GW_RECONNECT, { needs: 'linear' });
+  if (r.status === 400 && b.error === 'args') return fail(esc(clip(b.message, 150)) || 'Check the request and try again.');
+  if (r.status === 502 && b.error === 'upstream') return fail(`Linear could not answer just now (${esc(clip(b.message, 120))}). Try again in a minute.`);
+  return fail(GW_DOWN);
+}
+
 async function runLinear(req, ctx) {
+  if (gatewayOn(ctx.env)) return ctx.anon ? fail('Sign in with GitHub first, then connect Linear in Flisk Connections.', { needs: 'linear' }) : runLinearViaGateway(req, ctx);
   const key = ctx.anon ? null : await loadLinearKey(ctx.env, ctx.login);
   if (!key) return fail(ctx.anon ? 'Sign in with GitHub first, then add your Linear API key in Settings, Connectors.' : linearOauthOn(ctx.env) ? NO_KEY_ONE_CLICK : NO_KEY, { needs: 'linear' });
   const { fetchImpl } = ctx;
