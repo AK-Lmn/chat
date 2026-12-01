@@ -7,6 +7,8 @@
 import { overQuota } from './limits.js';
 import { MAX_SHOP_BYTES, cleanPublicStore, cleanShop, renderShopPage, shopCsp, shopRoute } from './shop.js';
 import { PROTECTED_NOTICE, cursorOk, idOk, previewSource, publicThorSource, thorSource } from './shop-source.js';
+import { gatewayOn } from './connectors-gateway.js';
+import { gatewayThorSource } from './shop-gateway.js';
 
 const SHOP_DAYS = 7; // open decision: a shop that lasts is a poor fit for 7 days, see docs/shop.md
 const HEADERS = { 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()', 'cache-control': 'no-store' };
@@ -76,12 +78,15 @@ export async function handleShop(request, env, { fetchImpl = fetch, commerceConn
   // A public store never spends a grant. Otherwise a grant conn (none exists yet), otherwise the preview.
   const conn = spec.source === 'thor' && !spec.publicStore && commerceConn ? await commerceConn({ login, spec }, env).catch(() => null) : null;
   const preview = previewSource(spec);
-  let source = conn?.store ? thorSource({ fetchImpl, conn }) : spec.publicStore ? publicThorSource({ fetchImpl, store: spec.publicStore }) : preview;
+  const visitor = async () => `ip-${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.headers.get('cf-connecting-ip') || 'unknown')))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  // With CONNECTORS_GATEWAY on, a public store is read through connectors.flisk.si as this visitor's guest login (anon-<hex> of the
+  // same 16 hex characters visitor() gives). Off, publicThorSource is the path, as before.
+  const gateway = gatewayOn(env) && spec.publicStore && !conn?.store ? gatewayThorSource({ env, fetchImpl, store: spec.publicStore, login: `anon-${(await visitor()).slice(3)}`, now }) : null;
+  let source = conn?.store ? thorSource({ fetchImpl, conn }) : gateway || (spec.publicStore ? publicThorSource({ fetchImpl, store: spec.publicStore }) : preview);
   const market = conn?.store?.market || (spec.publicStore ? `${spec.publicStore.country}-${spec.publicStore.currency}` : '');
   // A protected Thor project answers with an auth error: the shop falls back to the preview with a plain notice. Never a token.
   let protectedStore = false;
   const guard = (r) => { if (r?.protected) { protectedStore = true; source = preview; } return r; };
-  const visitor = async () => `ip-${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.headers.get('cf-connecting-ip') || 'unknown')))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
   if (route.page === 'api') {
     if (request.method !== 'POST') return null;
@@ -89,6 +94,7 @@ export async function handleShop(request, env, { fetchImpl = fetch, commerceConn
     if (site && site !== 'same-origin') return jsonOut(403, { error: 'this only works from the shop itself' });
     if (!['cart-create', 'cart-add-line'].includes(route.op)) return jsonOut(400, { error: 'unknown operation' });
     if (!source.live) return jsonOut(409, { error: 'Cart and checkout are off in preview.' });
+    if (source.gateway) return jsonOut(409, { error: 'Cart and checkout are not on connectors.flisk.si yet.' });
     if (await overQuota(env, 'shop', { anon: true, id: await visitor() })) return jsonOut(429, { error: 'the shop is busy, try again tomorrow' });
     const text = await request.text().catch(() => '');
     if (text.length > 2000) return jsonOut(400, { error: 'that request is too big' });

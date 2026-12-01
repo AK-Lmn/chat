@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseCommerceCommand } from '../src/plugin-commerce.js';
+import { parseCommerceCommand } from 'flisk-connectors/client/commerce.js';
 import { runConnector } from '../src/connectors.js';
 import catalog from '../plugins/catalog.json';
 

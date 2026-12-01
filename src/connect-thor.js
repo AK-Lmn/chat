@@ -4,6 +4,7 @@
 import { verifyLoginToken } from './login-token.js';
 import { makeSession } from './session.js';
 import { loadConnectorGrant, saveConnectorGrant } from './connector-grants.js';
+import { connectorsOrigin, mintAppToken, readAction } from './connectors-gateway.js';
 
 const STATE = '__Host-chat_thor_state';
 const PENDING = 600;
@@ -19,6 +20,30 @@ export function thorStart(env, origin) {
   to.searchParams.set('connect', 'thor');
   to.searchParams.set('return', back.href);
   return new Response(null, { status: 302, headers: { location: to.href, 'set-cookie': stateCookie(state, PENDING), 'cache-control': 'no-store' } });
+}
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+// With CONNECTORS_GATEWAY on: a page that POSTs a form to connectors.flisk.si/connect/thor/start with a fresh manage token (field t, in the
+// body, never in a URL) and return = this chat's home. The connectors service then runs Thor's consent and stores the grant in its vault.
+// Null when no token can be minted (the caller sends the visitor to sign in). The token is short lived and sent to its own origin only.
+export async function thorGatewayStart(env, login, origin, now = Date.now()) {
+  const token = await mintAppToken(env, login, ['manage'], now);
+  if (!token) return null;
+  const action = `${connectorsOrigin(env)}/connect/thor/start`;
+  const back = new URL('/?connected=thor', origin).href;
+  const page = `<!doctype html><meta charset="utf-8"><title>Connecting Thor</title><form id="f" method="post" action="${esc(action)}"><input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="return" value="${esc(back)}"><noscript><button>Continue to Thor</button></noscript></form><script>document.getElementById("f").submit()</script>`;
+  return new Response(page, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; script-src 'unsafe-inline'; form-action ${connectorsOrigin(env)}; frame-ancestors 'none'` } });
+}
+
+// With CONNECTORS_GATEWAY on: the Thor projects this login can reach (no project), or the stores of one project (discover_store), read
+// through the gateway. Answers the gateway's answer as { status, body } with its data unwrapped.
+export async function thorGatewayStores(env, login, project = '', fetchImpl = fetch, now = Date.now()) {
+  const r = project
+    ? await readAction(env, login, 'thor', 'discover_store', { project }, fetchImpl, now)
+    : await readAction(env, login, 'thor', 'projects_list', {}, fetchImpl, now);
+  if (r.status !== 200) return { status: r.status, body: r.body };
+  return { status: 200, body: r.body?.result?.data ?? { error: 'the connectors service sent no data' } };
 }
 
 const fail = (why) => new Response(`Thor did not connect: ${why}. Go back to chat and try again.`, { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });

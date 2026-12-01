@@ -8,7 +8,9 @@ const SCOPE_NAMES = ['read', 'write', 'spend', 'approve', 'manage'];
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 
 export const gatewayOn = (env) => env.CONNECTORS_GATEWAY === '1' && !!env.CONNECTORS_APP_SECRET;
-const baseOf = (env) => String(env.CONNECTORS_ORIGIN || 'https://connectors.flisk.si').replace(/\/+$/, '');
+const GUEST = /^anon-[0-9a-f]{16}$/;
+export const connectorsOrigin = (env) => String(env.CONNECTORS_ORIGIN || 'https://connectors.flisk.si').replace(/\/+$/, '');
+const baseOf = connectorsOrigin;
 
 // base64url without padding, of UTF-8 bytes (or of raw bytes when given a Uint8Array).
 function b64url(input) {
@@ -19,9 +21,10 @@ function b64url(input) {
 }
 
 // "fa1." + b64url(JSON payload) + "." + b64url(HMAC-SHA256(secret, "fa1." + b64url(JSON payload))). Null when it cannot be minted.
-export async function mintAppToken(env, login, scopes, now = Date.now()) {
+// A signed-in login only: an anonymous login is refused here (see mintGuestToken).
+async function sign(env, login, scopes, now) {
   const secret = env.CONNECTORS_APP_SECRET;
-  if (!secret || typeof login !== 'string' || !LOGIN.test(login) || /^anon-/i.test(login)) return null;
+  if (!secret) return null;
   const granted = (Array.isArray(scopes) ? scopes : []).filter((s) => SCOPE_NAMES.includes(s));
   if (!granted.length) return null;
   const payload = b64url(JSON.stringify({ app: APP, login, exp: Math.floor(now / 1000) + TOKEN_TTL_S, scopes: granted }));
@@ -31,9 +34,22 @@ export async function mintAppToken(env, login, scopes, now = Date.now()) {
   return `${signed}.${b64url(new Uint8Array(sig))}`;
 }
 
+export async function mintAppToken(env, login, scopes, now = Date.now()) {
+  if (typeof login !== 'string' || !LOGIN.test(login) || /^anon-/i.test(login)) return null;
+  return sign(env, login, scopes, now);
+}
+
+// A guest (login anon-<16 hex>, the visitor of a public shop) gets one token, scope read only. connectors.flisk.si lets a guest run
+// kind "none" reads only (its ADR 0006), so this token can reach thor-storefront and nothing else.
+export async function mintGuestToken(env, login, scopes, now = Date.now()) {
+  if (typeof login !== 'string' || !GUEST.test(login)) return null;
+  if (!Array.isArray(scopes) || scopes.length !== 1 || scopes[0] !== 'read') return null;
+  return sign(env, login, scopes, now);
+}
+
 // Calls the connectors API and returns { status, body }. A network or parse failure is a 502 for the caller to show.
 async function request(env, login, scopes, method, path, payload, fetchImpl, now) {
-  const token = await mintAppToken(env, login, scopes, now);
+  const token = GUEST.test(login) ? await mintGuestToken(env, login, scopes, now) : await mintAppToken(env, login, scopes, now);
   if (!token) return { status: 401, body: { error: 'sign in first' } };
   const headers = { authorization: `App ${token}`, accept: 'application/json' };
   if (payload !== undefined) headers['content-type'] = 'application/json';
@@ -58,6 +74,12 @@ export async function connections(env, login, fetchImpl = fetch, now = Date.now(
 export async function call(env, login, connector, action, args, fetchImpl = fetch, now = Date.now()) {
   if (!gatewayOn(env)) return OFF;
   return request(env, login, ['read', 'write', 'spend'], 'POST', '/api/call', { connector, action, args: args ?? {} }, fetchImpl, now);
+}
+
+// One read (scope read only) of one connector action, for a signed-in login or a guest. Reads answer 200 with {result: {untrusted, source, data}}.
+export async function readAction(env, login, connector, action, args, fetchImpl = fetch, now = Date.now()) {
+  if (!gatewayOn(env)) return OFF;
+  return request(env, login, ['read'], 'POST', '/api/call', { connector, action, args: args ?? {} }, fetchImpl, now);
 }
 
 // Sign-out: every vault row this login has is marked revoked at the connectors service.
