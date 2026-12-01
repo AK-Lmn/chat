@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseNotionCommand } from '../src/plugin-notion.js';
+import { parseNotionCommand } from 'flisk-connectors/client/notion.js';
 
 describe('parseNotionCommand', () => {
   it('parses save to notion (the catalog voice phrase), with or without a title', () => {

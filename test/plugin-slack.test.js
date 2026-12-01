@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseSlackCommand } from '../src/plugin-slack.js';
+import { parseSlackCommand } from 'flisk-connectors/client/slack.js';
 import catalog from '../plugins/catalog.json';
 
 const post = (message, channel = 'general') => ({ cmd: 'post-message', channel, message });
