@@ -232,11 +232,11 @@ export function SettingsDialog({open, onClose, section, onSection, scheme, setSc
   else if (cur === 'github') body = <GitHub />;
   else body = <Computers />;
   return (
-    <Dialog isOpen={open} onOpenChange={(o) => !o && onClose()} width={920} purpose="info">
+    <Dialog isOpen={open} onOpenChange={(o) => !o && onClose()} width={920} purpose="info" aria-labelledby="settings-title">
       <div className="settings-dialog">
         <div className="settings-head">
           <VStack gap={1}>
-            <Heading level={3}>Settings</Heading>
+            <Heading level={2} id="settings-title">Settings</Heading>
             <Text type="supporting" color="secondary">Your profile, today's usage, the AI behind reviews and the computers that run your tasks.</Text>
           </VStack>
           <Button label="Close settings" variant="ghost" isIconOnly icon={ic(XMarkIcon)} onClick={onClose} />
@@ -250,10 +250,10 @@ export function SettingsDialog({open, onClose, section, onSection, scheme, setSc
               </VStack>
             ))}
           </nav>
-          <main className="settings-pane" aria-label={title}>
-            <Heading level={4}>{title}</Heading>
+          <section className="settings-pane" aria-labelledby="settings-pane-title">
+            <Heading level={3} id="settings-pane-title">{title}</Heading>
             {body}
-          </main>
+          </section>
         </div>
       </div>
     </Dialog>
