@@ -14,6 +14,7 @@ import {
   LinkIcon, ServerStackIcon, PencilSquareIcon, Squares2X2Icon, FilmIcon, FaceSmileIcon, RocketLaunchIcon,
 } from '@heroicons/react/24/outline';
 import catalog from '../../plugins/catalog.json';
+import {countPlugins, pluginStatus} from './plugin-status.js';
 
 // The plugin picker behind the + menu: the whole catalog (plugins/catalog.json), ready ones first, so nothing is offered that is not there.
 // A ready Studio plugin opens the Studio panel (studio.heic and studio.sign-pdf open their own in-browser tools, studio.ocr reads an attached photo or PDF); chat.alt-text starts an alt-text request; chat.history-search starts a chat history search; other ready ones show what to say. Coming soon ones are listed and not clickable.
@@ -67,7 +68,7 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
     setBusy('');
   };
   const account = (p) => {
-    if (p.status !== 'ready' || !acct || (p.id !== 'github' && p.id !== 'linear')) return null;
+    if (pluginStatus(p) !== 'account' || !acct) return null;
     const on = p.id === 'github' ? acct.github : acct.linear;
     if (on) return {on, label: 'Disconnect ' + p.title};
     const href = !acct.named ? '/auth/start' : p.id === 'github' ? '/auth/start?again=1' : acct.linearOauth ? '/connect/linear/start' : '';
@@ -79,7 +80,7 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
     return PLUGINS.filter((p) => has(p) && (!s || (p.title + ' ' + p.group + ' ' + p.voice.join(' ')).toLowerCase().includes(s)))
       .sort((a, b) => (a.status === b.status ? 0 : a.status === 'ready' ? -1 : 1));
   }, [q, tab]);
-  const ready = rows.filter((p) => p.status === 'ready').length;
+  const counts = countPlugins(rows);
   const clickable = (p) => canClick(p, onReadAloud, onSignPdf, onHeic, onIcons)
     || (p.status === 'ready' && p.id === 'voice.commands' && !!onVoiceCommands)
     || (p.status === 'ready' && p.id === 'chat.alt-text' && !!onAltText)
@@ -107,7 +108,7 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
         <SegmentedControl size="sm" value={tab} onChange={setTab} aria-label="Show plugins">
           {TABS.map((t) => <SegmentedControlItem key={t.id} value={t.id} label={t.label} icon={<Icon icon={t.icon} size="sm" />} />)}
         </SegmentedControl>
-        <Text type="caption" color="secondary">{ready} ready · {rows.length - ready} coming soon</Text>
+        <Text type="caption" color="secondary">{counts.ready} ready{counts.account > 0 && ` · ${counts.account} account connectors`} · {counts.soon} coming soon</Text>
         <div role="list" aria-label="Plugins" style={{overflowY: 'auto', minHeight: 0, flex: 1}}>
           {rows.map((p) => (
             <div role="listitem" key={p.id} style={{opacity: p.status === 'ready' ? 1 : 0.55}}>
@@ -118,7 +119,7 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
                     <Text weight="semibold" style={{display: 'block'}}>{p.title}</Text>
                     <Text type="supporting" color="secondary" style={{display: 'block'}}>{account(p)?.on ? 'Connected. Say "' + p.voice[0] + '"' : 'Say "' + p.voice[0] + '"'}</Text>
                   </span>
-                  {p.status === 'ready' && !account(p) ? <Badge label={opensStudio(p) || p.id === 'studio.heic' ? 'Open' : 'Ready'} variant="success" /> : p.status === 'ready' ? null : <Badge label="Soon" />}
+                  {pluginStatus(p) === 'ready' ? <Badge label={opensStudio(p) || p.id === 'studio.heic' ? 'Open' : 'Ready'} variant="success" /> : pluginStatus(p) === 'soon' ? <Badge label="Soon" /> : null}
                 </button>
                 {account(p) && (account(p).on
                   ? <Button label={account(p).label} variant="secondary" size="sm" isDisabled={busy === p.id} onClick={() => disconnect(p.id)} />

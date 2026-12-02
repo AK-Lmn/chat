@@ -1,6 +1,7 @@
 // The plugin catalog: 54 plugins, each either ready or coming soon, so the picker never offers something that is not there.
 import { describe, expect, test } from 'bun:test';
 import catalog from '../plugins/catalog.json';
+import { countPlugins, pluginStatus } from '../web/src/plugin-status.js';
 
 const list = catalog.plugins;
 describe('plugin catalog', () => {
@@ -42,7 +43,15 @@ describe('plugin picker', () => {
   });
   test('the menu text names the real counts', async () => {
     const app = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
-    expect(app).toContain(`${list.length} plugins, ${list.filter((p) => p.status === 'ready').length} ready`);
+    expect(app).toContain('countPlugins(PLUGINS)');
+    expect(app).toContain('${PLUGINS.length} plugins, ${pluginReady} ready');
+  });
+  test('the guest count keeps account connectors out of ready and coming soon', () => {
+    expect(countPlugins(list)).toEqual({ready: 34, account: 2, soon: 18});
+    const connectors = list.filter((p) => p.group === 'Connectors');
+    expect(countPlugins(connectors)).toEqual({ready: 3, account: 2, soon: 4});
+    expect(pluginStatus(connectors.find((p) => p.id === 'github'))).toBe('account');
+    expect(pluginStatus(connectors.find((p) => p.id === 'weather'))).toBe('ready');
   });
 });
 
