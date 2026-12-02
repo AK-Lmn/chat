@@ -58,6 +58,16 @@ test('a refused store read is an error, and the protected notice is flagged', as
   expect(await other.products({ after: 'x' })).toEqual({ error: 'after is not a valid cursor' });
 });
 
+test('connectors answers { error: code, message: sentence }: the sentence is shown, not the code', async () => {
+  // A protected store: connectors answers 502 upstream with the sentence in message. The shop must see the protected flag.
+  const protectedGw = gateway(502, { error: 'upstream', message: PROTECTED_NOTICE });
+  const src = gatewayThorSource({ env, fetchImpl: protectedGw.fetchImpl, store: STORE, login: GUEST, now: NOW });
+  expect(await src.products({})).toEqual({ error: PROTECTED_NOTICE, protected: true });
+  // A product that is gone: 404 not_found with a sentence. The word not_found must not reach the page.
+  const gone = gatewayThorSource({ env, fetchImpl: gateway(404, { error: 'not_found', message: 'This product is no longer available.' }).fetchImpl, store: STORE, login: GUEST, now: NOW });
+  expect(await gone.product('nope')).toEqual({ error: 'This product is no longer available.' });
+});
+
 test('cart writes are off on the gateway path and never call the gateway', async () => {
   const gw = gateway(200, { result: { data: {} } });
   const src = gatewayThorSource({ env, fetchImpl: gw.fetchImpl, store: STORE, login: GUEST, now: NOW });

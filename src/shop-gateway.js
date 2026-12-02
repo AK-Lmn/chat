@@ -27,7 +27,9 @@ export function gatewayThorSource({ env, fetchImpl = fetch, store, login, now = 
       const data = r.body?.result?.data;
       return data && typeof data === 'object' ? data : { error: 'The store answer could not be read.' };
     }
-    const message = typeof r.body?.error === 'string' && r.body.error ? r.body.error.slice(0, 300) : 'The store did not answer just now. Try again in a minute.';
+    // connectors.flisk.si answers { error: '<code>', message: '<the sentence for the person>' } (upstream, not_found, args). The sentence is in message.
+    const sentence = typeof r.body?.message === 'string' && r.body.message ? r.body.message : r.body?.error;
+    const message = typeof sentence === 'string' && sentence ? sentence.slice(0, 300) : 'The store did not answer just now. Try again in a minute.';
     return message === PROTECTED_NOTICE ? { error: message, protected: true } : { error: message };
   }
 
