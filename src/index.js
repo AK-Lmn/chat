@@ -45,7 +45,7 @@ import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 import { thorDone, thorGatewayStart, thorGatewayStores, thorStart, thorStores } from './connect-thor.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
-import { approve as gatewayApprove, connections as gatewayConnections, gatewayOn, revokeAll as gatewayRevokeAll, usesGateway } from './connectors-gateway.js';
+import { approve as gatewayApprove, connections as gatewayConnections, gatewayOn, isConnected as gatewayIsConnected, revoke as gatewayRevoke, revokeAll as gatewayRevokeAll, usesGateway } from './connectors-gateway.js';
 import { connectGatewayPage } from './connect-generic.js';
 import { gatewayLookup, gatewayRead, gatewaySearchChat, viaGateway } from './web-search-gateway.js';
 
@@ -752,7 +752,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       saved: named ? await loadSettings(env, session.login).catch(() => null) : null,
       github: named ? !!(await loadGithubToken(env, session.login).catch(() => null)) : false,
       linearOauth: linearOauthOn(env) || gatewayOn(env),
-      linear: named ? !!(await loadLinearKey(env, session.login).catch(() => null)) : false,
+      // With the gateway on, a Linear grant at connectors.flisk.si counts too (the generic connect link stores it there).
+      linear: named ? !!(await loadLinearKey(env, session.login).catch(() => null)) || (usesGateway(env, session.login) && (await gatewayIsConnected(env, session.login, 'linear', fetchImpl))) : false,
       usage: await usageToday(!!named), history: { pictures: session ? await photoHistory(env, session.login) : [] },
     });
   }
@@ -912,7 +913,12 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const body = (await readJson(request)) || {};
       if (body.id === 'github' && body.delete) { await Promise.resolve(forgetGithubToken(env, login)).catch(() => {}); return json(200, { ok: true }); }
       if (body.id !== 'linear') return json(400, { error: 'only Linear needs a key' });
-      if (body.delete) { await forgetLinearKey(env, login); return json(200, { ok: true }); }
+      if (body.delete) {
+        await forgetLinearKey(env, login);
+        // Disconnect also revokes the gateway grant, so no Linear access is left behind.
+        if (usesGateway(env, login)) await gatewayRevoke(env, login, 'linear', fetchImpl);
+        return json(200, { ok: true });
+      }
       const r = await saveLinearKey(env, login, body.key, fetchImpl);
       return r.error ? json(400, { error: r.error }) : json(200, { ok: true, name: r.name });
     }

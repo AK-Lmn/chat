@@ -88,6 +88,19 @@ export async function readAction(env, login, connector, action, args, fetchImpl 
   return request(env, login, ['read'], 'POST', '/api/call', { connector, action, args: args ?? {} }, fetchImpl, now);
 }
 
+// Disconnect one connector: its vault row for this login is marked revoked at the connectors service.
+export async function revoke(env, login, connector, fetchImpl = fetch, now = Date.now()) {
+  if (!gatewayOn(env)) return OFF;
+  return request(env, login, ['manage'], 'POST', '/api/revoke', { connector }, fetchImpl, now);
+}
+
+// True when connectors.flisk.si lists this connector as connected for the login; false on any failure.
+export async function isConnected(env, login, connector, fetchImpl = fetch, now = Date.now()) {
+  const r = await connections(env, login, fetchImpl, now);
+  const list = r.status === 200 && Array.isArray(r.body?.connections) ? r.body.connections : [];
+  return list.some((c) => c && c.name === connector && c.status === 'connected');
+}
+
 // Sign-out: every vault row this login has is marked revoked at the connectors service.
 export async function revokeAll(env, login, fetchImpl = fetch, now = Date.now()) {
   if (!gatewayOn(env)) return OFF;
