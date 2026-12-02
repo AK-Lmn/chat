@@ -291,3 +291,11 @@ describe('published pages use the page language and RTL direction (#750)', () =>
     expect(published[0]).toContain('<html lang="ja">');
   });
 });
+
+test('both published looks provide 44 px contact and 24 px footer targets', () => {
+  for (const look of ['cinematic', 'editorial']) {
+    const page = renderSite(cleanSite({ ...SAMPLES.landing, look }));
+    expect(page).toMatch(/\.nl\{[^}]*min-width:44px;min-height:44px/);
+    expect(page).toMatch(/footer a\{[^}]*min-width:24px;min-height:24px/);
+  }
+});
