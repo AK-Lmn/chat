@@ -8,15 +8,35 @@ import { runConnector } from '../src/connectors.js';
 
 const APP_SECRET = 'a'.repeat(40);
 const gwOn = { CONNECTORS_GATEWAY: '1', CONNECTORS_APP_SECRET: APP_SECRET };
-const held = (args) => ({ status: 202, body: { pending: { id: 'p-1', connector: 'linear', action: 'create_issue', args } } });
+const SUMMARY = 'Create Linear issue "Fix the login page" in team ENG';
+const held = (args) => ({ status: 202, body: { pending: { id: 'p-1', connector: 'linear', action: 'create_issue', summary: SUMMARY, args } } });
 
 describe('pendingOf carries the held args', () => {
   it('keeps the plain arguments the person approves', () => {
     expect(pendingOf(held({ title: 'Fix the login page', team: 'ENG' }))).toEqual({
       id: 'p-1',
-      summary: 'linear create_issue',
+      summary: SUMMARY,
       args: { title: 'Fix the login page', team: 'ENG' },
     });
+  });
+
+  it('shows the worker summary of a close, not the connector and action names', () => {
+    const r = pendingOf({
+      status: 202,
+      body: { pending: { id: 'p-2', connector: 'linear', action: 'close_issue', summary: "Close Linear issue ENG-12 (move it to its team's Done state)", args: { key: 'ENG-12' } } },
+    });
+    expect(r.summary).toBe("Close Linear issue ENG-12 (move it to its team's Done state)");
+  });
+
+  it('falls back to connector and action only when the worker sends no summary', () => {
+    const r = pendingOf({ status: 202, body: { pending: { id: 'p-3', connector: 'linear', action: 'close_issue', args: {} } } });
+    expect(r.summary).toBe('linear close_issue');
+  });
+
+  it('clips a long worker summary to 200 characters and strips control characters', () => {
+    const r = pendingOf({ status: 202, body: { pending: { id: 'p-4', connector: 'linear', action: 'create_issue', summary: `line\nbreak ${'s'.repeat(300)}`, args: {} } } });
+    expect(r.summary).toHaveLength(200);
+    expect(r.summary.startsWith('line break ')).toBe(true);
   });
 
   it('strips keys named token, secret or key, at any depth and in any letter case', () => {
@@ -45,14 +65,14 @@ describe('a 202 from the gateway reaches the page as a pending object with args'
     const seen = [];
     const fetchImpl = async (url, init) => {
       seen.push({ url, init });
-      return new Response(JSON.stringify({ pending: { id: 'p-9', connector: 'linear', action: 'create_issue', args: { title: 'Fix login', team: 'ENG', token: 'nope' } } }), { status: 202, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ pending: { id: 'p-9', connector: 'linear', action: 'create_issue', summary: SUMMARY, args: { title: 'Fix login', team: 'ENG', token: 'nope' } } }), { status: 202, headers: { 'content-type': 'application/json' } });
     };
     const out = await runConnector({ id: 'linear', cmd: 'create-issue', title: 'Fix login', team: 'eng' }, { env: gwOn, login: 'ada', anon: false, fetchImpl });
     expect(seen).toHaveLength(1);
     expect(seen[0].url).toBe('https://connectors.flisk.si/api/call');
     expect(out.ok).toBe(false);
     expect(out.text).toContain('waits for your approval');
-    expect(out.pending).toEqual({ id: 'p-9', summary: 'linear create_issue', args: { title: 'Fix login', team: 'ENG' } });
+    expect(out.pending).toEqual({ id: 'p-9', summary: SUMMARY, args: { title: 'Fix login', team: 'ENG' } });
   });
 
   it('a 202 without a usable id gives no pending object to the page', async () => {

@@ -154,6 +154,9 @@ export function cardArgs(args, depth = 0) {
 export function pendingOf(r) {
   const p = r?.status === 202 ? r.body?.pending : null;
   if (!p || typeof p.id !== 'string' || !PENDING_ID.test(p.id)) return null;
+  // The worker's own human summary (what the person approves, ADR 0110) wins; "connector action" is only the fallback when it is missing.
+  const clean = (s) => String(s).replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
+  const own = typeof p.summary === 'string' ? clean(p.summary).trim() : '';
   const what = [p.connector, p.action].filter((x) => typeof x === 'string' && x).join(' ');
-  return { id: p.id, summary: String(what || 'an action').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200), args: cardArgs(p.args) };
+  return { id: p.id, summary: own || clean(what || 'an action'), args: cardArgs(p.args) };
 }
