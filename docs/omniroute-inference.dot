@@ -1,0 +1,32 @@
+digraph G {
+  rankdir=LR; bgcolor="white"; fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fillcolor="#eef3fb", color="#4a6fa5"];
+  edge [fontname="Helvetica", fontsize=10];
+
+  user  [label="Developer\n(flisk code app)", fillcolor="#e8f5e9", color="#2e7d32"];
+  chat  [label="chat.flisk.si\n(this repo)", fillcolor="#e8f5e9", color="#2e7d32"];
+
+  subgraph cluster_inf {
+    label="flisk-inference (Cloudflare Worker)"; style="rounded,dashed"; color="#4a6fa5";
+    inf  [label="/v1/messages\nfi-... key, caps, usage"];
+    wolf [label="1. Wolf\n(own model, 100/day shared)"];
+    omni [label="2. OmniRoute upstream\nNEW", fillcolor="#fff3cd", color="#b8860b", penwidth=2];
+    orf  [label="3. OpenRouter free models"];
+    wai  [label="4. Workers AI"];
+  }
+
+  subgraph cluster_om {
+    label="OmniRoute gateway (public HTTPS)\nself-host or Cloud"; style="rounded,dashed"; color="#b8860b";
+    gw   [label="Gateway key\nrouting + fallback + cache", fillcolor="#fff3cd", color="#b8860b"];
+    prov [label="Allowed providers only\n(API-key / free tiers,\nno cookie routes)", fillcolor="#fff3cd", color="#b8860b"];
+  }
+
+  user -> inf [label="fi-... key"];
+  chat -> inf [label="service binding"];
+  inf -> wolf; wolf -> omni [label="if out / 429", style=dashed];
+  omni -> orf [label="if fails", style=dashed];
+  orf -> wai [style=dashed];
+  omni -> gw [label="OMNIROUTE_API_KEY\n(secret, never to user)"];
+  gw -> prov;
+  omni -> inf [label="log provider + cost\nglobal cost ceiling", style=dotted, constraint=false];
+}
