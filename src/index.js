@@ -46,6 +46,7 @@ import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBu
 import { thorDone, thorGatewayStart, thorGatewayStores, thorStart, thorStores } from './connect-thor.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
 import { approve as gatewayApprove, connections as gatewayConnections, gatewayOn, revokeAll as gatewayRevokeAll, usesGateway } from './connectors-gateway.js';
+import { connectGatewayPage } from './connect-generic.js';
 import { gatewayLookup, gatewayRead, gatewaySearchChat, viaGateway } from './web-search-gateway.js';
 
 // Web search, lookups and the web read: connectors.flisk.si for a signed-in visitor when the gateway is on (ADR 0108),
@@ -577,6 +578,14 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (!who || isAnon(who.login)) return redirect('/auth/start?next=/connect/thor/start');
     return (await thorGatewayStart(env, who.login, origin)) || redirect('/auth/start?next=/connect/thor/start');
   }
+  // Generic connect link (CONNECTORS_GATEWAY on): GET /connect/<name>, for any connector the gateway lists. Off: no such route.
+  const generic = /^\/connect\/([a-z0-9-]{1,40})$/.exec(path);
+  if (request.method === 'GET' && generic && gatewayOn(env)) {
+    const who = await readSession(env, request);
+    const next = `/auth/start?next=/connect/${generic[1]}`;
+    if (!who || isAnon(who.login)) return redirect(next);
+    return (await connectGatewayPage(env, who.login, origin, generic[1])) || redirect(next);
+  }
   if (request.method === 'POST' && path === '/connect/thor/done') return thorDone(request, env, origin);
   if (request.method === 'GET' && path === '/connect/thor/stores') {
     const who = await readSession(env, request);
@@ -635,6 +644,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     headers.append('set-cookie', '__Host-chat_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
     return new Response(null, { status: 303, headers });
   }
+  // With CONNECTORS_GATEWAY on, the Linear entry point is the generic link (chat still runs its own Linear OAuth when off).
+  if (request.method === 'GET' && path === '/connect/linear/start' && gatewayOn(env)) return redirect('/connect/linear');
   if (request.method === 'GET' && path === '/connect/linear/start') {
     const have = await readSession(env, request);
     if (!have || isAnon(have.login)) return redirect('/auth/start');
@@ -740,7 +751,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       login: named ? session.login : '', named: !!named, stored: !!env.KEY_SECRET, limit: REVIEWS_PER_DAY,
       saved: named ? await loadSettings(env, session.login).catch(() => null) : null,
       github: named ? !!(await loadGithubToken(env, session.login).catch(() => null)) : false,
-      linearOauth: linearOauthOn(env),
+      linearOauth: linearOauthOn(env) || gatewayOn(env),
       linear: named ? !!(await loadLinearKey(env, session.login).catch(() => null)) : false,
       usage: await usageToday(!!named), history: { pictures: session ? await photoHistory(env, session.login) : [] },
     });
@@ -1089,8 +1100,8 @@ export default {
   },
 };
 
-// Where sign-in goes afterwards: only a connect start (/connect/<name>/start) is allowed, so it can never send someone off site.
-const NEXT = /^\/connect\/[a-z0-9-]{1,40}\/start$/;
+// Where sign-in goes afterwards: only a connect link (/connect/<name> or /connect/<name>/start) is allowed, so it can never send someone off site.
+const NEXT = /^\/connect\/[a-z0-9-]{1,40}(\/start)?$/;
 export const nextPath = (p) => (typeof p === 'string' && NEXT.test(p) ? p : '/');
 const nextCookie = (p, age = 600) => `__Host-chat_next=${encodeURIComponent(p)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 function cookieValue(request, name) {
