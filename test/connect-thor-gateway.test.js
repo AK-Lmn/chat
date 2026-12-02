@@ -1,8 +1,9 @@
-// Thor connect from chat with CONNECTORS_GATEWAY on (ADR 0106): the visitor goes to connectors' commerce connect with a manage token
+// Thor connect from chat with CONNECTORS_GATEWAY on (ADR 0106): the visitor goes to connectors' thor (admin) connect with a manage token
 // in a form body. With the flag off, the old login connect (connect=thor, state cookie, connector_grants) is unchanged.
 import { expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
+import { thorGatewayStart, thorGatewayStores } from '../src/connect-thor.js';
 
 const ORIGIN = 'https://chat.test';
 const CONNECTORS = 'https://connectors.test';
@@ -13,13 +14,14 @@ const b64d = (s) => JSON.parse(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/
 
 const signedIn = async (env, login = 'octocat') => (await makeSession(env, login)).split(';')[0];
 
-test('flag on: a signed-in visitor gets a page that POSTs to connectors /connect/commerce/start', async () => {
+test('flag on: a signed-in visitor gets a page that POSTs to connectors /connect/thor/start', async () => {
   const cookie = await signedIn(on);
   const r = await handle(new Request(`${ORIGIN}/connect/thor/start`, { headers: { cookie } }), on, {});
   expect(r.status).toBe(200);
   expect(r.headers.get('location')).toBeNull();
   const html = await r.text();
-  expect(html).toContain(`method="post" action="${CONNECTORS}/connect/commerce/start"`);
+  expect(html).toContain(`method="post" action="${CONNECTORS}/connect/thor/start"`);
+  expect(html).not.toContain('/connect/commerce/start');
   expect(html).not.toContain('login.flisk.si');
   expect(html).toContain('name="return" value="https://chat.test/?connected=thor"');
   const token = /name="t" value="([^"]+)"/.exec(html)[1];
@@ -52,4 +54,20 @@ test('flag off: the gateway commerce connect is never used', async () => {
   const r = await handle(new Request(`${ORIGIN}/connect/thor/start`, { headers: { cookie } }), off, {});
   expect(r.status).toBe(302);
   expect(await r.text()).not.toContain('/connect/commerce/start');
+});
+
+test('the connect target and the store reads name the same connector (thor, the admin connector)', async () => {
+  const start = await thorGatewayStart(on, 'octocat', ORIGIN);
+  const action = /action="([^"]+)"/.exec(await start.text())[1];
+  const connectTarget = /\/connect\/([a-z0-9-]+)\/start$/.exec(action)[1];
+  const reads = [];
+  const fetchImpl = async (url, init) => {
+    reads.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ result: { data: { projects: [] } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  await thorGatewayStores(on, 'octocat', '', fetchImpl);
+  await thorGatewayStores(on, 'octocat', 'acme-shop', fetchImpl);
+  expect(reads.map((b) => b.connector)).toEqual(['thor', 'thor']);
+  expect(connectTarget).toBe('thor');
+  expect(new Set([connectTarget, ...reads.map((b) => b.connector)])).toEqual(new Set(['thor']));
 });

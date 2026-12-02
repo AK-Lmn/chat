@@ -81,7 +81,8 @@ test('the connect page POSTs a fresh manage token to connectors, with the chat h
   const res = await thorGatewayStart(env, 'octocat', 'https://chat.flisk.si', NOW);
   expect(res.status).toBe(200);
   const html = await res.text();
-  expect(html).toContain(`action="${CONNECTORS}/connect/commerce/start"`);
+  expect(html).toContain(`action="${CONNECTORS}/connect/thor/start"`);
+  expect(html).not.toContain('/connect/commerce/start');
   expect(html).toContain('name="return" value="https://chat.flisk.si/?connected=thor"');
   const token = /name="t" value="([^"]+)"/.exec(html)[1];
   expect(payloadOf(token)).toMatchObject({ login: 'octocat', scopes: ['manage'] });
