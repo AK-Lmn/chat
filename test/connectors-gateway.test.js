@@ -75,6 +75,21 @@ test('the default origin is connectors.flisk.si and a failed network call is a 5
   expect(down.status).toBe(502);
 });
 
+test('every gateway call carries a timeout signal', async () => {
+  const { seen, fetchImpl } = recorder();
+  await connections(on(), 'ann', fetchImpl, NOW);
+  expect(seen[0].init.signal).toBeInstanceOf(AbortSignal);
+});
+
+test('a connectors answer that never comes is cut off and reads as a 502', async () => {
+  // Accepts the connection and never answers; only the abort signal can end the call.
+  const stalled = (_url, init) => new Promise((_, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal.reason));
+  });
+  const r = await connections(on(), 'ann', stalled, NOW);
+  expect(r).toEqual({ status: 502, body: { error: 'connectors are unavailable' } });
+}, 20000);
+
 test('revoke-all uses a manage-scope token', async () => {
   const { seen, fetchImpl } = recorder({ revoked: 2 });
   expect(await revokeAll(on(), 'ann', fetchImpl, NOW)).toEqual({ status: 200, body: { revoked: 2 } });

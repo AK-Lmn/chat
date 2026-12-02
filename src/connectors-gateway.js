@@ -4,6 +4,8 @@
 const enc = new TextEncoder();
 const APP = 'chat';
 const TOKEN_TTL_S = 120;
+// A stalled connectors answer must not hold the settings page open: the call is cut off after this long and reads as a 502.
+const TIMEOUT_MS = 12000;
 const SCOPE_NAMES = ['read', 'write', 'spend', 'approve', 'manage'];
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 
@@ -60,7 +62,7 @@ async function request(env, login, scopes, method, path, payload, fetchImpl, now
   const headers = { authorization: `App ${token}`, accept: 'application/json' };
   if (payload !== undefined) headers['content-type'] = 'application/json';
   try {
-    const res = await fetchImpl(`${baseOf(env)}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), redirect: 'manual' });
+    const res = await fetchImpl(`${baseOf(env)}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
     const body = await res.json().catch(() => ({ error: 'the connectors service sent no JSON' }));
     return { status: res.status, body };
   } catch {
