@@ -52,6 +52,29 @@ html[data-scheme=earth] [role=menu],html[data-scheme=earth] [role=listbox]{backg
 @media (max-width:400px){.chat-head:has(.chat-head-end){padding-left:var(--spacing-2)!important;padding-right:var(--spacing-2)!important}.chat-head .astryx-segmented-control-item{padding-left:7px!important;padding-right:7px!important}.chat-head .chat-head-end a{padding-left:10px!important;padding-right:10px!important}}
 [role=dialog] .astryx-field,[role=dialog] input{min-width:0}
 
+/* The language pill (LangPill in web/src/App.jsx): a globe and the current language, no chevron. It is one line of fixed height and
+   never shrinks, so it stays on the bar at every width (420, 720, 1100, 1568 px and the phone widths) beside the other header items. */
+.chat-lang{position:relative;flex:none}
+.chat-lang>summary{list-style:none;display:inline-flex;align-items:center;gap:.4rem;box-sizing:border-box;height:32px;padding:0 .85rem;white-space:nowrap;cursor:pointer;color:inherit;font:inherit;font-size:.78rem;font-weight:600;border:1px solid var(--color-border,#8883);border-radius:999px;background:rgba(127,127,127,.08)}
+.chat-lang>summary::-webkit-details-marker{display:none}
+.chat-lang>summary::marker{content:""}
+.chat-lang>summary:hover,.chat-lang[open]>summary{background:rgba(127,127,127,.16)}
+.chat-lang>summary:focus-visible{outline:2px solid #6EE7A0;outline-offset:2px}
+.chat-lang>summary svg{width:1rem;height:1rem;flex:none}
+html[data-scheme=earth] .chat-lang>summary,html[data-scheme=dark] .chat-lang>summary{color:#fff;border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.05)}
+html[data-scheme=earth] .chat-lang>summary:hover,html[data-scheme=earth] .chat-lang[open]>summary,html[data-scheme=dark] .chat-lang>summary:hover,html[data-scheme=dark] .chat-lang[open]>summary{background:rgba(255,255,255,.1)}
+.chat-lang-menu{position:absolute;right:0;top:calc(100% + .25rem);z-index:60;display:flex;flex-direction:column;min-width:11rem;padding:.35rem;border:1px solid var(--color-border,#8884);border-radius:12px;background:var(--color-background-surface,#fff);color:inherit;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+html[data-scheme=earth] .chat-lang-menu,html[data-scheme=dark] .chat-lang-menu{background:#0b0b0c;color:#EDEDEE;border-color:rgba(255,255,255,.12)}
+.chat-lang-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.45rem .6rem;border-radius:8px;color:inherit;text-decoration:none;white-space:nowrap;font-size:.9rem}
+.chat-lang-row:hover,.chat-lang-row:focus-visible{background:rgba(127,127,127,.14)}
+.chat-lang-row:focus-visible{outline:2px solid #6EE7A0;outline-offset:-2px}
+.chat-lang-row[aria-current=true]{font-weight:600}
+.chat-lang-check{color:#6EE7A0}
+@media (pointer:coarse){.chat-lang>summary{min-height:44px;min-width:44px}}
+/* Phone bar up to 420 px (App.jsx HeaderEnd moves Sign in into More there): the pill is narrower, about 55 px for EN and 75 px for
+   日本語, so the title and the mode control keep their room at 360 px. */
+@media (max-width:420px){.chat-lang>summary{padding:0 .55rem;gap:.3rem}}
+
 /* Cards a turn shows beside its text (web/src/Cards.jsx), ported from /classic. */
 .wg, .wcard { border: 1px solid var(--color-border, #8883); border-radius: 12px; padding: 12px 14px; max-width: 640px; font-size: 14px; background: var(--color-background-surface, #fff); }
 /* Cards sit on a solid surface: on Earth the globe behind made text over its bright side unreadable. */

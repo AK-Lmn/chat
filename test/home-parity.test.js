@@ -191,7 +191,7 @@ test('pictures in an answer are found for their Save picture buttons (#354)', ()
 test('the phone top bar keeps every button on screen at 320, 360 and 375 px (#358)', () => {
   const css = read('web/src/app.css');
   expect(css).toContain('@media (max-width:400px){.chat-head:has(.chat-head-end)');
-  expect(app).toContain('const tiny = useNarrow(340);');
+  expect(app).toContain('const tiny = useNarrow(420);');
   expect(app).toContain('{signIn && !tiny && <Button label="Start free with GitHub"');
   expect(app).toContain("...(signIn && tiny ? [{label: 'Start free with GitHub'");
   const qa = read('scripts/mobile-qa.mjs');
