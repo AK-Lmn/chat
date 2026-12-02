@@ -105,3 +105,20 @@ export async function readVia(env, login, connector, action, args, fetchImpl = f
   if (r.status === 200 && result && typeof result === 'object') return { data: result.data };
   return { error: String(r.body?.error || `HTTP ${r.status}`).slice(0, 200) };
 }
+
+// The user's yes to a write or spend the gateway held (ADR 0005): POST /api/pending/<id>/approve with an app token that has scope approve.
+// The id is checked here so a path cannot be bent into another connectors route. 200 {result}, 410 when expired or used.
+const PENDING_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export async function approve(env, login, id, fetchImpl = fetch, now = Date.now()) {
+  if (!gatewayOn(env)) return OFF;
+  if (typeof id !== 'string' || !PENDING_ID.test(id)) return { status: 400, body: { error: 'send the pending id' } };
+  return request(env, login, ['approve'], 'POST', `/api/pending/${id}/approve`, undefined, fetchImpl, now);
+}
+
+// The pending card for a 202 answer of call(): { id, summary } the page can show, or null when the answer is not a pending one.
+export function pendingOf(r) {
+  const p = r?.status === 202 ? r.body?.pending : null;
+  if (!p || typeof p.id !== 'string' || !PENDING_ID.test(p.id)) return null;
+  const what = [p.connector, p.action].filter((x) => typeof x === 'string' && x).join(' ');
+  return { id: p.id, summary: String(what || 'an action').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200) };
+}

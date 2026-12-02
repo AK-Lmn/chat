@@ -4,6 +4,7 @@ import {focusComposer, focusComposerEnd, AnswerBar, AnswerMenu, AskFirst, Shortc
 import {Tip, ExplainContext} from './Tip.jsx';
 import {ChatRow, useCompact} from './ChatRow.jsx';
 import {AnswerActions} from './AnswerActions.jsx';
+import {PendingCard} from './PendingCard.jsx';
 import {KEYS} from './keymap.js';
 import {useHotkeys} from '@astryxdesign/core/hooks';
 import {Kbd} from '@astryxdesign/core/Kbd';
@@ -124,6 +125,7 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
       )}
       {t.outs.length > 0 && <pre style={{margin: 0, padding: 12, borderRadius: 12, background: 'var(--color-background-secondary, #8881)', overflow: 'auto', maxHeight: 220, fontSize: 12}}>{t.outs.map((o) => o.text).join('\n')}</pre>}
       {text && <AnswerActions text={text} onAgain={onAgain} onQuote={onQuote}><ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble></AnswerActions>}
+      {t.pending && <PendingCard pending={t.pending} />}
       {t.historyResults && t.historyResults.length > 0 && onOpenChat && (
         <HStack gap={2} wrap="wrap">
           {t.historyResults.slice(0, 6).map((r) => (
@@ -619,9 +621,9 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (!c) return false;
     setValue('');
     const cid = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
-    const show = (answer) => setTurns((all) => all.map((x) => (x.cid === cid ? {...x, t: {...x.t, answer}} : x)));
+    const show = (answer, pending) => setTurns((all) => all.map((x) => (x.cid === cid ? {...x, t: {...x.t, answer, pending: pending || null}} : x)));
     setTurns((all) => [...all, {cid, task: text, files: [], t: {...newTurn(text), answer: c.live ? connectorWorking(c) : connectorReply(c), status: 'Done'}}]);
-    if (c.live) runLiveConnector(c).then((r) => { show(r.text); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); }).catch(() => {});
+    if (c.live) runLiveConnector(c).then((r) => { show(r.text, r.pending); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); }).catch(() => {});
     return true;
   };
   const toHistorySearch = (text) => {

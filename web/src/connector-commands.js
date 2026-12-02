@@ -45,3 +45,16 @@ export async function runLiveConnector(c, fetchImpl = fetch) {
     return { ok: false, text: 'Could not reach chat. Check your connection and try again.' };
   }
 }
+
+// Approves a write or spend a connector held for the person (ADR 0005). Always gives { ok, text }; the server does the provider call once.
+export async function approvePending(id, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl(`/api/connectors/pending/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+    const j = await res.json().catch(() => null);
+    if (res.ok) return { ok: true, text: 'Done. The action ran once, with your approval.' };
+    if (res.status === 410) return { ok: false, text: 'This request expired or was already used. Ask again if you still want it.' };
+    return { ok: false, text: typeof j?.error === 'string' ? `Not approved: ${j.error}` : 'That did not work. Try again in a minute.' };
+  } catch {
+    return { ok: false, text: 'Could not reach chat. Check your connection and try again.' };
+  }
+}

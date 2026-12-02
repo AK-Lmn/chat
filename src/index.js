@@ -45,7 +45,7 @@ import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 import { thorDone, thorGatewayStart, thorGatewayStores, thorStart, thorStores } from './connect-thor.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
-import { connections as gatewayConnections, gatewayOn, revokeAll as gatewayRevokeAll, usesGateway } from './connectors-gateway.js';
+import { approve as gatewayApprove, connections as gatewayConnections, gatewayOn, revokeAll as gatewayRevokeAll, usesGateway } from './connectors-gateway.js';
 import { gatewayLookup, gatewayRead, gatewaySearchChat, viaGateway } from './web-search-gateway.js';
 
 // Web search, lookups and the web read: connectors.flisk.si for a signed-in visitor when the gateway is on (ADR 0108),
@@ -841,6 +841,15 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (request.method !== 'POST' || !sameOrigin(request, origin)) return json(403, { error: 'this only works from chat itself' });
     const { login } = session;
     const fleet = fleetClient(env, login, fetchImpl);
+
+    // Approve a write or spend the gateway held for the person (ADR 0005). Only the page's Approve button calls this: signed-in, same-origin POST.
+    const pendingApprove = path.match(/^\/api\/connectors\/pending\/([A-Za-z0-9_-]{1,64})\/approve$/);
+    if (pendingApprove) {
+      if (!gatewayOn(env)) return json(404, { error: 'not found' });
+      if (anon) return json(403, { error: 'sign in with GitHub first' });
+      const r = await gatewayApprove(env, login, pendingApprove[1], fetchImpl);
+      return json(r.status, r.body);
+    }
 
     // The owner attaches a PUBLIC Thor store to one of their own shops (no token; a protected store stays a preview). Never from the model.
     if (path === '/api/shop-store') {
