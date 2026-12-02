@@ -6,14 +6,14 @@
 set -uo pipefail
 ROOT=${GITHUB_WORKSPACE:-$PWD}; mkdir -p "$ROOT/results"; LOG="$ROOT/results/build-android.log"
 cd "$1" || exit 1
-FW=$2; [ "$FW" = auto ] && FW=$(bash "$ROOT/scripts/build/detect.sh")
+FW=$2; [[ "$FW" = auto ]] && FW=$(bash "$ROOT/scripts/build/detect.sh")
 echo "Framework: $FW"
 q() { "$@" >>"$LOG" 2>&1; }
 fail() { echo "::error::Android build failed ($FW): see the encrypted build log"; exit 1; }
-npm_install() { [ -f package.json ] && { q npm ci || q npm install; }; return 0; }
+npm_install() { [[ -f package.json ]] && { q npm ci || q npm install; }; return 0; }
 apk() { find "${1:-.}" -path "*build/outputs/apk/*$2*/*.apk" -not -name '*androidTest*' -not -name '*unaligned*' | head -1; }
 
-if [ -n "${BUILD_COMMAND:-}" ]; then
+if [[ -n "${BUILD_COMMAND:-}" ]]; then
   FW=custom; q bash -c "$BUILD_COMMAND" || fail; OUT=${ARTIFACT:?ARTIFACT (path of the .apk) is required with BUILD_COMMAND}
 else case "$FW" in
   flutter)
@@ -37,7 +37,7 @@ else case "$FW" in
     q dotnet workload install maui-android && q dotnet publish -f "$TF" -c Release -p:AndroidPackageFormat=apk -o "$RUNNER_TEMP/maui" || fail
     OUT=$(find "$RUNNER_TEMP/maui" -name '*-Signed.apk' | head -1) ;;
   kmp|native)
-    D=.; [ -x ./gradlew ] || D=android
+    D=.; [[ -x ./gradlew ]] || D=android
     (cd "$D" && chmod +x gradlew && q ./gradlew assembleDebug --build-cache) || fail; OUT=$(apk "$D" debug) ;;
   *) echo "::error::Unknown framework $FW"; exit 1 ;;
 esac; fi

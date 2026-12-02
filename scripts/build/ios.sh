@@ -6,18 +6,18 @@
 set -uo pipefail
 ROOT=${GITHUB_WORKSPACE:-$PWD}; mkdir -p "$ROOT/results"; LOG="$ROOT/results/build-ios.log"
 cd "$1" || exit 1
-FW=$2; [ "$FW" = auto ] && FW=$(bash "$ROOT/scripts/build/detect.sh")
+FW=$2; [[ "$FW" = auto ]] && FW=$(bash "$ROOT/scripts/build/detect.sh")
 echo "Framework: $FW"
 q() { "$@" >>"$LOG" 2>&1; }
 fail() { echo "::error::iOS build failed ($FW): see the encrypted build log"; exit 1; }
-npm_install() { [ -f package.json ] && { q npm ci || q npm install; }; return 0; }
+npm_install() { [[ -f package.json ]] && { q npm ci || q npm install; }; return 0; }
 # xcodebuild for the Simulator, arm64 only (hosted Macs are Apple Silicon: twice
 # as fast, and no Swift compiler crash on x86_64 slices of some pods)
 xcbuild() {  # $1 = folder holding the .xcworkspace / .xcodeproj
   local dir=$1 c s
   c=$(find "$dir" -maxdepth 2 -name '*.xcworkspace' -not -path '*/Pods/*' -not -path '*.xcodeproj/*' | head -1)
-  if [ -n "$c" ]; then set -- -workspace "$c"; else c=$(find "$dir" -maxdepth 2 -name '*.xcodeproj' -not -path '*/Pods/*' | head -1); set -- -project "$c"; fi
-  [ -n "$c" ] || fail
+  if [[ -n "$c" ]]; then set -- -workspace "$c"; else c=$(find "$dir" -maxdepth 2 -name '*.xcodeproj' -not -path '*/Pods/*' | head -1); set -- -project "$c"; fi
+  [[ -n "$c" ]] || fail
   # Default scheme: the app's own (a workspace also lists every Pod as a scheme)
   s=${IOS_SCHEME:-$(xcodebuild "$@" -list -json 2>/dev/null | python3 -c "import json,sys,os
 d=json.load(sys.stdin);d=d.get('workspace') or d.get('project');sc=d['schemes']
@@ -30,7 +30,7 @@ print(base if base in sc else sc[0])" "$c")}
   OUT=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -path '*iphonesimulator/*.app' -not -name '*Tests*' | head -1)
 }
 
-if [ -n "${BUILD_COMMAND:-}" ]; then
+if [[ -n "${BUILD_COMMAND:-}" ]]; then
   FW=custom; q bash -c "$BUILD_COMMAND" || fail; OUT=${ARTIFACT:?ARTIFACT (path of the .app) is required with BUILD_COMMAND}
 else case "$FW" in
   flutter)
@@ -45,7 +45,7 @@ else case "$FW" in
     npm_install; (cd ios && q pod install) || true; xcbuild ios ;;
   capacitor)
     npm_install; q npm run build --if-present; q npx cap sync ios || fail
-    [ -f ios/App/Podfile ] && (cd ios/App && q pod install); xcbuild ios/App ;;
+    [[ -f ios/App/Podfile ]] && (cd ios/App && q pod install); xcbuild ios/App ;;
   maui)
     TF=$(grep -ohE 'net[0-9.]+-ios' ./*.csproj | head -1)
     q dotnet workload install maui-ios && q dotnet build -f "$TF" -c Debug -p:RuntimeIdentifier=iossimulator-arm64 || fail
