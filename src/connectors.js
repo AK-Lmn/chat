@@ -206,7 +206,8 @@ async function weatherViaGateway(place, env, login, fetchImpl) {
   if (!hit || !Number.isFinite(Number(hit.latitude)) || !Number.isFinite(Number(hit.longitude))) return ok(`No place found for "${esc(place)}".`);
   const f = await readVia(env, login, 'weather', 'forecast', { latitude: hit.latitude, longitude: hit.longitude, days: 3 }, fetchImpl);
   if (f.error || !f.data?.now) return fail(`Open-Meteo could not give the weather just now (${f.error || 'unreadable answer'}). Try again in a minute.`);
-  const name = [hit.name, hit.country].filter(Boolean).map((x) => clip(x, 60)).join(', ');
+  // The region (admin1) tells two places of one name apart, as the in-repo path shows it.
+  const name = [hit.name, hit.admin1 && hit.admin1 !== hit.name ? hit.admin1 : '', hit.country].filter(Boolean).map((x) => clip(x, 60)).join(', ');
   const now = f.data.now;
   const days = (f.data.days || []).slice(0, 3).map((d) => `- ${esc(day(d.date))}: ${esc(skyWord(d.sky))}, ${deg(d.min)} to ${deg(d.max)}${Number.isFinite(d.rainPct) ? `, ${d.rainPct}% chance of rain` : ''}`);
   return ok([

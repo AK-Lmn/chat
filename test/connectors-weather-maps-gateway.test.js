@@ -40,6 +40,24 @@ describe('weather through the gateway', () => {
     expect(seen.includes(CALL)).toBe(false);
   });
 
+  it('the place name keeps the region (admin1) the same way the in-repo path does', async () => {
+    const { fetchImpl } = gateway({
+      'weather.find_place': { name: 'Bled', admin1: 'Upper Carniola', country: 'Slovenia', latitude: 46.37, longitude: 14.11 },
+      'weather.forecast': { units: 'c', now: { temp: 12, feelsLike: 11, sky: 'clear', windKmh: 7 }, days: [] },
+    });
+    const r = await runConnector({ id: 'weather', cmd: 'forecast', place: 'Bled' }, { env, login: 'ann', fetchImpl });
+    expect(r.text).toContain('**Weather in Bled, Upper Carniola, Slovenia** · Open-Meteo');
+  });
+
+  it('the gateway place name skips a region that repeats the name', async () => {
+    const { fetchImpl } = gateway({
+      'weather.find_place': { name: 'Bled', admin1: 'Bled', country: 'Slovenia', latitude: 46.37, longitude: 14.11 },
+      'weather.forecast': { units: 'c', now: { temp: 12, feelsLike: 11, sky: 'clear', windKmh: 7 }, days: [] },
+    });
+    const r = await runConnector({ id: 'weather', cmd: 'forecast', place: 'Bled' }, { env, login: 'ann', fetchImpl });
+    expect(r.text).toContain('**Weather in Bled, Slovenia** · Open-Meteo');
+  });
+
   it('the weather answer keeps its markdown shape when the data comes from the gateway', async () => {
     const { fetchImpl } = gateway({
       'weather.find_place': { name: 'Bled', country: 'Slovenia', latitude: 46.37, longitude: 14.11, population: 5000 },
