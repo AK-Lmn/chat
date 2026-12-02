@@ -49,6 +49,6 @@ jobs:
       - name: Unit tests (the bigger-app test starts the generated services with node)
         run: bun test test
       - name: Install Chromium for published page audits
-        run: bun x --no-install playwright install --with-deps chromium
+        run: bun x --no-install --ignore-scripts playwright install --with-deps chromium
       - name: Audit generated pages at mobile width
         run: bun scripts/published-mobile-qa.mjs
