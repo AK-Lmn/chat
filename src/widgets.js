@@ -1,5 +1,9 @@
 import { CAPABILITIES } from './capabilities.generated.js';
 import { readVia } from './connectors-gateway.js';
+// The clean checks, the weather summary and the services card are in flisk-connectors (ADR 0112): the model's input is
+// checked the same way in every app.
+import { cleanChart, cleanDayout, cleanGrow, cleanServices, cleanWeb, cleanWeather, servicesCard, weatherSummary } from 'flisk-connectors/client/widgets.js';
+import { INTERESTS } from 'flisk-connectors/client/maps.js';
 // Widgets: cards the chat draws from data, instead of one paragraph of text.
 //
 // One widget = one entry in WIDGETS below. The task loop (loop.js) lists them in the model's prompt, validates what the
@@ -35,9 +39,7 @@ const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().sl
 
 // The card and the summary the model reads. Every day's numbers are in the text, so the model must not make them up.
 function weatherResult(data) {
-  const d0 = data.days[0];
-  const dayLines = data.days.map((d) => `${d.date}: ${d.sky}, high ${d.high}${data.unit}, low ${d.low}${data.unit}, rain ${d.rain}%`).join('; ');
-  return { data, summary: `Weather card shown for ${data.place}: now ${data.now.temp}${data.unit} and ${data.now.sky.toLowerCase()}, today ${d0.low} to ${d0.high}${data.unit}, rain chance ${d0.rain}%. Next 7 days (use only these numbers): ${dayLines}.` };
+  return { data, summary: weatherSummary(data) };
 }
 
 // The forecast from connectors.flisk.si gives words, not WMO codes, so the card's icon is read off the word.
@@ -96,14 +98,6 @@ async function weather({ place, units }, { fetch, gateway }) {
   return weatherResult(data);
 }
 
-function chartClean(i) {
-  const type = i.type === 'bar' ? 'bar' : i.type === 'area' ? 'area' : 'line';
-  const labels = Array.isArray(i.labels) ? i.labels.slice(0, 60).map((l) => str(l, 24)) : [];
-  const series = (Array.isArray(i.series) ? i.series : []).slice(0, 6).map((s) => ({ name: str(s?.name, 40), values: Array.isArray(s?.values) ? s.values.slice(0, 60).map(num) : [] }));
-  if (labels.length < 2 || !series.length || series.some((s) => s.values.length !== labels.length || s.values.every((v) => v === null))) return null;
-  return { type, title: str(i.title, 80), unit: str(i.unit, 12), source: str(i.source, 120), labels, series };
-}
-
 // flisk status only sees a project from inside its folder, and the computer starts in the home folder: go to the
 // project first (the Flisk recipe's ~/app, the system action's /tmp/flisk-system, or any folder under home that has
 // a .flisk folder or service.json files), then ask.
@@ -119,17 +113,7 @@ export const SERVICES_CMD = [
 async function services(_input, { computer, podId }) {
   const r = await computer.run(podId, SERVICES_CMD);
   if (r.error) return { error: r.error };
-  let j;
-  try { j = JSON.parse(r.data.stdout); } catch { return { error: 'there is no running Flisk project on this computer yet (run flisk up first)' }; }
-  const d = j?.data || j;
-  const native = d?.runtime === 'native';
-  const list = (Array.isArray(d?.resources) ? d.resources : []).slice(0, 30).map((x) => ({
-    name: str(x.name, 40), type: str(x.type, 24), stack: str(x.stack, 24),
-    status: str(x.status || x.state || (d?.tilt?.readiness?.ready ? 'ready' : 'starting'), 24),
-    port: num(x.port) ?? num(Array.isArray(x.ports) ? x.ports[0] : null),
-  })).filter((x) => x.name);
-  if (!list.length) return { error: 'flisk status shows no services' };
-  return { data: { runtime: native ? 'local processes' : 'containers', ready: !!d?.tilt?.readiness?.ready, services: list }, summary: `Services card shown: ${list.map((x) => `${x.name} (${x.status})`).join(', ')}.` };
+  return servicesCard(r.data.stdout);
 }
 
 // Grow: the last step after a build. The model writes the words (who would buy, where they are, email drafts) and chat adds
@@ -138,23 +122,6 @@ async function services(_input, { computer, podId }) {
 // Citable runs on the same Cloudflare account, so the Worker reaches it through a service binding (ctx.citable); a Worker
 // cannot fetch another Worker by its public address on the same domain.
 export const CITABLE_URL = 'https://citable.flisk.si/api/check?url=';
-const httpUrl = (v) => {
-  try { const u = new URL(str(v, 300)); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
-};
-function growClean(i) {
-  const url = httpUrl(i.url);
-  const product = str(i.product, 160);
-  const buyers = str(i.buyers, 400);
-  const pitch = str(i.pitch, 200);
-  const places = (Array.isArray(i.places) ? i.places : []).slice(0, 10)
-    .map((p) => ({ name: str(p?.name, 60), why: str(p?.why, 160), url: httpUrl(p?.url) }))
-    .filter((p) => p.name);
-  const emails = (Array.isArray(i.emails) ? i.emails : []).slice(0, 10)
-    .map((e) => ({ to: str(e?.to, 80), subject: str(e?.subject, 120), body: String(e?.body ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 1500) }))
-    .filter((e) => e.subject && e.body);
-  if (!url || !buyers || !places.length || !emails.length) return null;
-  return { url, product, buyers, pitch, places, emails };
-}
 async function grow(input, { fetch, citable }) {
   const call = citable || fetch;
   let check = null;
@@ -177,20 +144,6 @@ async function grow(input, { fetch, citable }) {
 // Day out ideas from maps.flisk.si (/api/dayout, described in capabilities/maps.json): places for a group near a place
 // on a date, with the forecast; indoor first in rain, too-old or closed places left out with the reason.
 export const DAYOUT_URL = 'https://maps.flisk.si/api/dayout';
-const INTERESTS = ['rides', 'swimming', 'animals', 'museum', 'skating', 'christmas', 'fairytales', 'playground', 'bowling', 'active', 'sights'];
-function dayoutClean(i) {
-  const near = str(i.near, 100);
-  if (!near) return null;
-  // A date in the past or months ahead is a guess by the model (it has been told today's date): use today instead.
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(i.date || '')) ? String(i.date) : '';
-  const ahead = day ? (Date.parse(day) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5 : NaN;
-  const date = ahead >= 0 && ahead <= 60 ? day : '';
-  const adults = Number.isInteger(i.adults) && i.adults >= 0 && i.adults <= 20 ? i.adults : 2;
-  const kids = (Array.isArray(i.kids) ? i.kids : []).filter((k) => Number.isInteger(k) && k >= 0 && k <= 17).slice(0, 12);
-  const km = [5, 10, 25, 50, 100].includes(i.km) ? i.km : 25;
-  const want = (Array.isArray(i.want) ? i.want : []).map((w) => String(w).toLowerCase()).filter((w) => INTERESTS.includes(w));
-  return { near, date, adults, kids, km, want, indoor: i.indoor === true };
-}
 // The day out through connectors.flisk.si (maps.day_out). The input is already cleaned by dayoutClean, so the gateway's
 // own checks pass, and its places are put in the card's shape.
 async function dayoutViaGateway(input, gateway, fetch) {
@@ -294,37 +247,37 @@ export const WIDGETS = {
   web: {
     id: 'web', title: 'Web',
     prompt: '{"widget": {"kind": "web", "url": "<public https address>"}} reads a web page, an RSS feed or a JSON API without a key and gives you its text (feeds as titles with links). Works with no computer and with the in-tab computer that has no internet. Use it for news (https://feeds.bbci.co.uk/news/rss.xml, https://hnrss.org/frontpage, https://news.google.com/rss), prices, lookups and any page; if one address fails, try another. In "say", write each item as a "- [title](link)" line so the user can open it.',
-    clean: (i) => (str(i.url, 500) ? { url: str(i.url, 500) } : null),
+    clean: cleanWeb,
     run: web,
   },
   weather: {
     id: 'weather', title: 'Weather',
     prompt: '{"widget": {"kind": "weather", "place": "<city>", "units": "c"}} for the weather or a forecast anywhere ("units": "f" for Fahrenheit and mph). Draws a card with now, the next hours and 7 days. No computer is needed. Then "say" one line on now, a Day | Sky | High / Low | Rain table of the 7 days copied exactly from the result, and two or three bullets on what it means (a coat, rain, a good day for a walk).',
-    clean: (i) => (str(i.place, 80) ? { place: str(i.place, 80), units: i.units === 'f' ? 'f' : 'c' } : null),
+    clean: cleanWeather,
     run: weather,
   },
   chart: {
     id: 'chart', title: 'Chart',
     prompt: '{"widget": {"kind": "chart", "type": "line", "title": "<title>", "unit": "<unit>", "source": "<where the numbers come from>", "labels": ["Mon", "Tue"], "series": [{"name": "<name>", "values": [1, 2]}]}} to draw a colourful interactive chart (hover shows the numbers, the legend hides a series): "type" is "line", "bar" or "area". Use it for any stats, numbers, trends or data request, with real numbers you have read (up to 60 points, 6 series, every series as long as labels). For big data compute it on the computer first and send only the points to plot. Then "say" what the chart shows in one or two sentences.',
-    clean: chartClean,
+    clean: cleanChart,
     run: (input) => ({ data: input, summary: `Chart "${input.title}" shown with ${input.labels.length} points.` }),
   },
   services: {
     id: 'services', title: 'Services', needsComputer: true,
     prompt: '{"widget": {"kind": "services"}} after "flisk up" has started a project on the computer: draws each service with its state. Then "say" which one to open or what is not ready.',
-    clean: () => ({}),
+    clean: cleanServices,
     run: services,
   },
   dayout: {
     id: 'dayout', title: 'Day out',
     prompt: '{"widget": {"kind": "dayout", "near": "<town, place or lat,lon>", "date": "YYYY-MM-DD", "adults": 2, "kids": [3, 7], "km": 25, "want": ["swimming"], "indoor": true}} when the user wants ideas for a day out, a trip or an outing, things to do with kids or family, or where to go when it rains: real places from maps.flisk.si (playgrounds, indoor play, pools, zoos, museums, theme parks, ice rinks, national parks, sights) checked against the forecast, the children\'s ages and opening days. "kids" are the ages; leave out what the user did not say ("date" is today, "km" 25: one of 5, 10, 25, 50, 100). "want" is any of ' + INTERESTS.join(', ') + '. Send "indoor": true when the user asks for indoor places, or says they want to stay inside, out of the rain or cold; leave it out otherwise. Ask nothing first: use what the user said, or their town from this chat. No computer is needed. Then "say" the two or three best picks and why in a few bullets, and what was left out if it matters (rain, closed, too young). Any of these asks means this card: ' + asksOf('day_out').map((a) => `"${a}"`).join(', ') + '.',
-    clean: dayoutClean,
+    clean: cleanDayout,
     run: dayout,
   },
   grow: {
     id: 'grow', title: 'Grow it',
     prompt: '{"widget": {"kind": "grow", "url": "<the live link from this chat>", "product": "<what it is, one line>", "buyers": "<who would pay for it and why, two sentences, specific: role, size of business, the problem>", "pitch": "<one line that would make them reply>", "places": [{"name": "<a real community, directory, subreddit, newsletter or event where those buyers are>", "why": "<one short line>", "url": "<its address if you are sure, else leave it out>"}], "emails": [{"to": "<the kind of person, never a name or address>", "subject": "<short>", "body": "<under 90 words, plain, one question at the end, sign off with [Your name]>"}]}} when the user says "Grow it", or asks to promote, market or advertise their website or app, or asks how to find customers, users or visitors for it (also in the same message that asks for a site: build the site first, then this card with its published link): 5 to 8 places, 5 emails, each to a different kind of buyer. Use what you know of the product from this chat; no computer is needed. The card also checks whether AI search can read the live page. Then "say" the first step to take today in one or two sentences. Any of these asks means this card: ' + asksOf('grow').map((a) => `"${a}"`).join(', ') + '.',
-    clean: growClean,
+    clean: cleanGrow,
     run: grow,
   },
 };
