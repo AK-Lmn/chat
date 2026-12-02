@@ -11,8 +11,9 @@
 
 import { FRAUNCES, INTER, MONO } from './fonts.js';
 import { detectLang, pageLangAttr } from './lang.js';
+import { cleanQuestions, renderQuiz } from './quiz-site.js';
 
-export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices'];
+export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices', 'quiz'];
 export const LOOKS = ['cinematic', 'editorial'];
 
 // Accents from flisk-themes: [accent, accent text on dark, accent text on paper, text on the accent, dark page background].
@@ -28,6 +29,7 @@ const DEFAULTS = {
   menu: ['cinematic', 'forest'],
   event: ['cinematic', 'graphite'],
   prices: ['editorial', 'flisk'],
+  quiz: ['editorial', 'midnight'],
 };
 
 // What the model is told, added to its instructions.
@@ -38,7 +40,8 @@ Extra fields per layout (all optional, short words, only what the user gave or p
 - portfolio: "skills": ["..."], "projects": [{"title": "", "text": "", "tag": ""}]
 - menu: "sections": [{"name": "Breakfast", "items": [{"name": "", "price": "", "text": ""}]}], "hours": ["Mon-Fri 8:00-18:00"]
 - event: "when": "", "where": "<venue or city>", "button": "", "schedule": [{"time": "", "title": "", "text": ""}], "speakers": [{"name": "", "text": ""}]
-- prices: "plans": [{"name": "", "price": "", "per": "month", "features": [""], "best": true}], "faq": [{"q": "", "a": ""}]`;
+- prices: "plans": [{"name": "", "price": "", "per": "month", "features": [""], "best": true}], "faq": [{"q": "", "a": ""}]
+- quiz: "questions": [{"prompt": "", "choices": ["...", "..."], "correctIndex": 0}] (required, 1 to 20 questions with 2 to 6 distinct choices and a zero-based correct index; no photo needed)`;
 
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi;
 const PHONEISH = /\+?\(?\d[\d\s().-]{7,}\d/g;
@@ -79,6 +82,10 @@ export function cleanSite(raw) {
     button: str(raw.button, 40),
   };
   if (layout === 'landing') s.features = list(raw.features, 6, card);
+  if (layout === 'quiz') {
+    s.questions = cleanQuestions(raw.questions, str);
+    if (!s.questions) return null;
+  }
   if (layout === 'portfolio') {
     s.skills = list(raw.skills, 12, (x) => str(x, 40));
     s.projects = list(raw.projects, 8, (o) => {
@@ -304,6 +311,7 @@ export function renderSite(s, photo = '', lang = '') {
   const hasPhoto = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo);
   let pageLang = String(lang || '').trim().slice(0, 2).toLowerCase();
   if (!pageLang || pageLang === 'en') pageLang = detectLang([s.title, s.tagline, s.about].filter(Boolean).join(' ')) || pageLang || 'en';
+  if (s.layout === 'quiz') return renderQuiz(s, pageLang, esc);
   const desc = s.tagline || s.about.slice(0, 150) || s.title;
   const meta = s.layout === 'event' ? [s.when, s.where].filter(Boolean).join(' · ') : KIND[s.layout];
   const fl = facts(s);
