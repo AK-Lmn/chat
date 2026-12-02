@@ -164,3 +164,54 @@ describe('GitHub gateway errors show the message, not the gateway code', () => {
     expect(r2.text).not.toContain('upstream');
   });
 });
+
+// A person with no GitHub grant on the gateway still gets a public pull request or issue, as with the gateway off.
+// api.github.com is stubbed for the public read: it sees no token, and only public repositories are asked for.
+describe('a public GitHub read still works when the gateway has no grant', () => {
+  const publicGithub = (calls, answers) => async (url, init) => {
+    const u = String(url);
+    if (u === `${ORIGIN}/api/call`) {
+      calls.push({ host: 'gateway', auth: init.headers.authorization });
+      return Response.json({ error: 'not_connected' }, { status: 409 });
+    }
+    calls.push({ host: 'github', url: u, auth: init.headers.authorization });
+    const a = answers[u.replace('https://api.github.com', '')];
+    if (!a) return Response.json({ message: 'Not Found' }, { status: 404 });
+    return Response.json(a);
+  };
+
+  it('get-pr with a repo reads the public pull request without a grant', async () => {
+    const calls = [];
+    const fetchImpl = publicGithub(calls, {
+      '/repos/flisk-sh/chat/pulls/12': {
+        title: 'Public PR', html_url: 'https://github.com/flisk-sh/chat/pull/12', state: 'closed', merged: true, draft: false,
+        user: { login: 'ann' }, base: { ref: 'main' }, head: { ref: 'feat/p', sha: 'abc123' }, labels: [], additions: 1, deletions: 0,
+        changed_files: 1, comments: 0, review_comments: 0, updated_at: '2026-11-29T00:00:00Z', body: '',
+      },
+    });
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 12, repo: 'flisk-sh/chat' }, ctxOf(fetchImpl));
+    expect(r.ok).toBe(true);
+    expect(r.text).toContain('**[flisk-sh/chat#12 Public PR](https://github.com/flisk-sh/chat/pull/12)**');
+    expect(r.text).not.toContain('not connected');
+    expect(calls.find((c) => c.host === 'github')).toEqual({ host: 'github', url: 'https://api.github.com/repos/flisk-sh/chat/pulls/12', auth: undefined });
+  });
+
+  it('get-issue with a repo reads the public issue without a grant', async () => {
+    const calls = [];
+    const fetchImpl = publicGithub(calls, {
+      '/repos/x/y/issues/7': { title: 'Public issue', html_url: 'https://github.com/x/y/issues/7', state: 'open', user: { login: 'ann' }, labels: [], comments: 0, updated_at: '2026-11-20T00:00:00Z', body: '' },
+    });
+    const r = await runConnector({ id: 'github', cmd: 'get-issue', number: 7, repo: 'x/y' }, ctxOf(fetchImpl));
+    expect(r.ok).toBe(true);
+    expect(r.text).toContain('**[x/y#7 Public issue](https://github.com/x/y/issues/7)**');
+  });
+
+  it('a bare number with no grant asks to name the repo, the same as with the gateway off', async () => {
+    const calls = [];
+    const fetchImpl = publicGithub(calls, {});
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 12 }, ctxOf(fetchImpl));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain('owner/repo#12');
+    expect(r.text).not.toContain('not connected');
+  });
+});

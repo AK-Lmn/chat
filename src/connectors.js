@@ -340,7 +340,8 @@ async function ghCall(ctx, action, args, what) {
   const data = r.body?.result?.data;
   if (r.status === 200 && data !== undefined && data !== null) return { data };
   // The gateway owns the GitHub grant: its connect page (/connect/github), not chat's own GitHub sign-in (/auth/start), creates it.
-  if (r.status === 401 || r.status === 403 || r.status === 409) return { error: GW_GITHUB_CONNECT };
+  // notConnected lets a public read fall back to chat's own direct read (runGithubGateway).
+  if (r.status === 401 || r.status === 403 || r.status === 409) return { error: GW_GITHUB_CONNECT, notConnected: true };
   // The gateway's error is a code ('upstream', 'not_found'); its message is the sentence to show. A bare code is not shown: gone() words it.
   const sentence = [r.body?.message, r.body?.error].find((t) => typeof t === 'string' && t.trim() && t !== 'upstream' && /\s/.test(t.trim()));
   if ([400, 404, 502].includes(r.status) && sentence) return { error: esc(clip(sentence, 200)) };
@@ -350,7 +351,7 @@ async function ghCall(ctx, action, args, what) {
 async function ghRepoOf(ctx, number, kind) {
   const args = kind === 'item' ? { number } : { number, kind };
   const r = await ghCall(ctx, 'find_item_repo', args, 'Your pull requests and issues');
-  if (r.error) return { error: r.error };
+  if (r.error) return { error: r.error, notConnected: r.notConnected };
   const repos = Array.isArray(r.data.repos) ? r.data.repos : [];
   if (repos.length === 1) return { repo: repos[0] };
   if (!repos.length) return { error: `Chat did not find #${number} among your pull requests and issues. Say the repo: "open pr owner/repo#${number}".` };
@@ -385,9 +386,10 @@ async function ghMyPulls(ctx) {
 }
 
 // A pull request, or an issue number: the issue is read first, and a number that is a pull request also gets its details.
+// Returns null when the gateway has no GitHub grant, so the caller can read the public item directly.
 async function ghItemView(ctx, repo, number) {
   const r = await ghCall(ctx, 'get_issue', { repo, number }, `${repo}#${number}`);
-  if (r.error) return fail(r.error);
+  if (r.error) return r.notConnected ? null : fail(r.error);
   if (r.data.isPullRequest) {
     const p = await ghCall(ctx, 'get_pull_request', { repo, number }, `${repo}#${number}`);
     if (!p.error) return ghPrCard(p.data);
@@ -405,18 +407,24 @@ async function runGithubGateway(req, ctx) {
   if (repo && !validRepo(repo)) return fail('That is not a repository name. Write it as owner/repo.');
   if (!repo) {
     const f = await ghRepoOf(ctx, number, kind);
+    if (f.notConnected) return null;
     if (f.error) return fail(f.error);
     repo = f.repo;
   }
   if (kind === 'pr') {
     const p = await ghCall(ctx, 'get_pull_request', { repo, number }, `${repo}#${number}`);
+    if (p.notConnected) return null;
     return p.error ? fail(p.error) : ghPrCard(p.data);
   }
   return ghItemView(ctx, repo, number);
 }
 
 async function runGithub(req, ctx) {
-  if (gatewayOn(ctx.env) && !ctx.anon && ctx.login) return runGithubGateway(req, ctx);
+  if (gatewayOn(ctx.env) && !ctx.anon && ctx.login) {
+    const viaGateway = await runGithubGateway(req, ctx);
+    // No GitHub grant on the gateway: a public pull request or issue is still read directly, as it is with the gateway off.
+    if (viaGateway) return viaGateway;
+  }
   const stored = ctx.anon || !ctx.login ? null : await loadGithubToken(ctx.env, ctx.login).catch(() => null);
   const gh = { token: stored?.token || '' };
   if (req.cmd === 'my-prs') return gh.token ? myPulls(ctx, gh) : fail(signInHint(ctx));
