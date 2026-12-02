@@ -136,3 +136,31 @@ describe('GitHub connector through the gateway', () => {
     expect(r.text).toContain('Sign in with GitHub');
   });
 });
+
+describe('GitHub gateway errors show the message, not the gateway code', () => {
+  it('a 502 upstream failure shows the gateway message, never the word upstream', async () => {
+    const g = gateway({ get_pull_request: { status: 502, body: { error: 'upstream', message: 'flisk-sh/nope#1 was not found. Chat can only read public repositories.' } } });
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 1, repo: 'flisk-sh/nope' }, ctxOf(g.fetchImpl));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain('was not found. Chat can only read public repositories.');
+    expect(r.text).not.toContain('upstream');
+  });
+
+  it('a 502 upstream failure with no message gives the direct-path wording, not the code', async () => {
+    const g = gateway({ get_pull_request: { status: 502, body: { error: 'upstream' } } });
+    const r = await runConnector({ id: 'github', cmd: 'get-pr', number: 1, repo: 'flisk-sh/nope' }, ctxOf(g.fetchImpl));
+    expect(r.text).toContain('could not answer just now');
+    expect(r.text).not.toContain('upstream');
+  });
+
+  it('a gateway 404 with only a code shows the was-not-found wording, and a 429 shows the rate-limit wording', async () => {
+    const missing = gateway({ get_pull_request: { status: 404, body: { error: 'not_found' } } });
+    const r1 = await runConnector({ id: 'github', cmd: 'get-pr', number: 1, repo: 'flisk-sh/nope' }, ctxOf(missing.fetchImpl));
+    expect(r1.text).toContain('flisk-sh/nope#1 was not found. Chat can only read public repositories.');
+
+    const limited = gateway({ my_pull_requests: { status: 429, body: { error: 'upstream', message: 'rate limited' } } });
+    const r2 = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(limited.fetchImpl));
+    expect(r2.text).toContain('GitHub is limiting requests right now.');
+    expect(r2.text).not.toContain('upstream');
+  });
+});

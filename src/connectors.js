@@ -340,7 +340,9 @@ async function ghCall(ctx, action, args, what) {
   if (r.status === 200 && data !== undefined && data !== null) return { data };
   // The gateway owns the GitHub grant: its connect page (/connect/github), not chat's own GitHub sign-in (/auth/start), creates it.
   if (r.status === 401 || r.status === 403 || r.status === 409) return { error: GW_GITHUB_CONNECT };
-  if ([400, 404, 502].includes(r.status) && typeof r.body?.error === 'string') return { error: esc(clip(r.body.error, 200)) };
+  // The gateway's error is a code ('upstream', 'not_found'); its message is the sentence to show. A bare code is not shown: gone() words it.
+  const sentence = [r.body?.message, r.body?.error].find((t) => typeof t === 'string' && t.trim() && t !== 'upstream' && /\s/.test(t.trim()));
+  if ([400, 404, 502].includes(r.status) && sentence) return { error: esc(clip(sentence, 200)) };
   return { error: gone(r.status, what) };
 }
 
