@@ -24,13 +24,14 @@ export function thorStart(env, origin) {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-// With CONNECTORS_GATEWAY on: a page that POSTs a form to connectors.flisk.si/connect/thor/start with a fresh manage token (field t, in the
-// body, never in a URL) and return = this chat's home. The connectors service then runs Thor's consent and stores the grant in its vault.
+// With CONNECTORS_GATEWAY on: a page that POSTs a form to connectors.flisk.si/connect/commerce/start with a fresh manage token (field t, in the
+// body, never in a URL) and return = this chat's home (ADR 0106: the storefront grant is the commerce connector's). The connectors service
+// then runs Thor's consent and stores the grant in its vault.
 // Null when no token can be minted (the caller sends the visitor to sign in). The token is short lived and sent to its own origin only.
 export async function thorGatewayStart(env, login, origin, now = Date.now()) {
   const token = await mintAppToken(env, login, ['manage'], now);
   if (!token) return null;
-  const action = `${connectorsOrigin(env)}/connect/thor/start`;
+  const action = `${connectorsOrigin(env)}/connect/commerce/start`;
   const back = new URL('/?connected=thor', origin).href;
   const page = `<!doctype html><meta charset="utf-8"><title>Connecting Thor</title><form id="f" method="post" action="${esc(action)}"><input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="return" value="${esc(back)}"><noscript><button>Continue to Thor</button></noscript></form><script>document.getElementById("f").submit()</script>`;
   return new Response(page, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; script-src 'unsafe-inline'; form-action ${connectorsOrigin(env)}; frame-ancestors 'none'` } });
