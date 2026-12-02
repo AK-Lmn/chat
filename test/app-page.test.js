@@ -151,3 +151,14 @@ test('all locale meta descriptions stay within 160 characters', () => {
     expect(twDesc).toBe(desc);
   }
 });
+
+test('localized pages emit og:title and twitter:title matching <title>', () => {
+  for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es']) {
+    const html = chatPage({ lang });
+    const title = /<title>([^<]+)<\/title>/.exec(html)[1];
+    const ogTitle = /property="og:title" content="([^"]+)"/.exec(html)[1];
+    const twTitle = /name="twitter:title" content="([^"]+)"/.exec(html)[1];
+    expect(ogTitle).toBe(title);
+    expect(twTitle).toBe(title);
+  }
+});

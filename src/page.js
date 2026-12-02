@@ -572,11 +572,12 @@ const SEO = {
   da: { url: 'https://chat.flisk.si/da/', locale: 'da_DK', desc: "Flisk Chat: beskriv en hjemmeside, app eller opgave. Den kører på en rigtig computer og giver dig resultatet og et offentligt link. Gratis, uden tilmelding.", alt: "Flisk Chat: åbn browseren, skriv, færdig" },
   es: { url: 'https://chat.flisk.si/es/', locale: 'es_ES', desc: "Flisk Chat: describe un sitio web, app o tarea. Se ejecuta en un ordenador real y te da el resultado y un enlace público. Gratis y sin registro.", alt: "Flisk Chat: abre el navegador, escribe, listo" },
 };
-export const seoHead = (lang = 'en') => {
+export const seoHead = (lang = 'en', title = 'Flisk Chat') => {
   const { url, locale, desc, alt } = SEO[lang] || SEO.en;
+  const safeTitle = esc(title);
   const alternates = Object.entries(SEO).map(([l, v]) => `<link rel="alternate" hreflang="${l}" href="${v.url}">`).join('') + '<link rel="alternate" hreflang="x-default" href="https://chat.flisk.si/">';
   const others = Object.values(SEO).filter((v) => v.locale !== locale).map((v) => `<meta property="og:locale:alternate" content="${v.locale}">`).join('');
-  return `<meta name="robots" content="index,follow"><link rel="canonical" href="${url}">${alternates}<meta property="og:title" content="Flisk Chat"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:type" content="website"><meta property="og:locale" content="${locale}">${others}<meta property="og:image" content="https://chat.flisk.si/og.png?v=1"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${alt}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Flisk Chat"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="https://chat.flisk.si/og.png?v=1"><meta name="description" content="${desc}">`;
+  return `<meta name="robots" content="index,follow"><link rel="canonical" href="${url}">${alternates}<meta property="og:title" content="${safeTitle}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:type" content="website"><meta property="og:locale" content="${locale}">${others}<meta property="og:image" content="https://chat.flisk.si/og.png?v=1"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${alt}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${safeTitle}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="https://chat.flisk.si/og.png?v=1"><meta name="description" content="${desc}">`;
 };
 export const SEO_HEAD = seoHead('en');
 export const ICON_HEAD = `<link rel="icon" href="${FAVICON}"><link rel="apple-touch-icon" href="/apple-touch-icon.png">`;
