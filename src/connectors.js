@@ -13,7 +13,7 @@ import { call as gatewayCall, gatewayOn, pendingOf } from './connectors-gateway.
 import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
 import { thorSource } from './shop-source.js';
-import { readVia, usesGateway } from './connectors-gateway.js';
+import { readAction, readVia, usesGateway } from './connectors-gateway.js';
 import { gatewaySearch, viaGateway } from './web-search-gateway.js';
 import { formatDirections } from 'flisk-connectors/client/maps.js';
 
@@ -650,29 +650,81 @@ async function runLinear(req, ctx) {
 // ---- Thor commerce (read only) ----
 // ctx.commerce is the injected store grant { base, grant, store, shopUrl? } or nothing. Nothing provides one yet.
 const NO_STORE = 'No Thor store is connected to chat yet, so there is nothing to show. Login does not hand out store access yet; see docs/shop.md in flisk-sh/chat.';
+// Thor commerce through connectors.flisk.si, when CONNECTORS_GATEWAY is on and the visitor is signed in: the gateway's vault holds the store grant.
+const GW_STORE_NOT_CONNECTED = 'No Thor store is connected yet. Connect Thor in Flisk Connections (connectors.flisk.si), then ask again.';
+const GW_STORE_DOWN = 'Flisk Connections could not read the store just now. Try again in a minute.';
+
+// The gateway read of one commerce action, as the same { data } or { error, needs } shape the in-repo source returns.
+async function commerceGatewayRead(ctx, action, args) {
+  const r = await readAction(ctx.env, ctx.login, 'commerce', action, args, ctx.fetchImpl);
+  const b = r.body || {};
+  if (r.status === 200 && b.result && typeof b.result === 'object') return { data: b.result.data };
+  if (r.status === 409 && (b.error === 'not_connected' || b.error === 'needs_reconnect')) return { error: GW_STORE_NOT_CONNECTED, needs: 'commerce' };
+  if (r.status === 400 && b.error === 'args') return { error: clip(b.message, 150) || 'Check the request and try again.' };
+  return { error: GW_STORE_DOWN };
+}
+
+// The same source shape thorSource gives (products, product, collections), read through the gateway.
+function commerceGatewaySource(ctx) {
+  return {
+    products: async () => {
+      const r = await commerceGatewayRead(ctx, 'products_list', {});
+      if (r.error) return r;
+      const d = r.data || {};
+      return { products: Array.isArray(d.products) ? d.products : [], pageInfo: d.pageInfo || {} };
+    },
+    product: async (handle) => {
+      const r = await commerceGatewayRead(ctx, 'product_get', { id: handle });
+      if (r.error) return r;
+      const p = r.data?.product ?? r.data;
+      return p && typeof p === 'object' ? { product: p } : { error: 'Thor has no such product.' };
+    },
+    collections: async () => {
+      const r = await commerceGatewayRead(ctx, 'collections', {});
+      if (r.error) return r;
+      const d = r.data;
+      const list = Array.isArray(d) ? d : d?.collections || d?.categories || [];
+      return { names: list.map((c) => (typeof c === 'string' ? c : c?.name)).filter(Boolean) };
+    },
+  };
+}
+
 async function runCommerce(req, ctx) {
+  if (gatewayOn(ctx.env) && !ctx.anon && ctx.login) return commerceAnswer(req, commerceGatewaySource(ctx), '');
   if (!ctx.commerce) return fail(NO_STORE);
   const source = thorSource({ fetchImpl: ctx.fetchImpl, conn: ctx.commerce });
-  const shop = safeUrl(ctx.commerce.shopUrl).replace(/\/$/, '');
+  // The in-repo source: collections are the categories of the products Thor lists.
+  const thorCollections = async () => {
+    const r = await source.products({});
+    if (r.error) return r;
+    const seen = new Map();
+    for (const p of r.products) for (const c of p.categories || []) seen.set(c.id, c.name);
+    return { names: [...seen.values()] };
+  };
+  return commerceAnswer(req, { ...source, collections: thorCollections }, ctx.commerce.shopUrl);
+}
+
+async function commerceAnswer(req, source, shopUrl) {
+  const shop = safeUrl(shopUrl).replace(/\/$/, '');
   const link = (p) => (shop ? `[${esc(clip(p.name, 100))}](${safeUrl(`${shop}/products/${encodeURIComponent(p.handle)}`)})` : esc(clip(p.name, 100)));
   const line = (p) => `- ${link(p)}${p.priceText ? ` · ${esc(clip(p.priceText, 40))}` : ''}`;
   if (req.cmd === 'products') {
     const r = await source.products({});
-    if (r.error) return fail(esc(r.error));
+    if (r.error) return fail(esc(r.error), r.needs ? { needs: r.needs } : {});
     if (!r.products.length) return ok('The store has no products to show right now.');
     return ok(['**Products** · prices as Thor gives them', '', ...r.products.slice(0, 12).map(line), ...(r.pageInfo.hasNext ? ['', '_There are more; open the shop to see them all._'] : [])].join('\n'));
   }
   if (req.cmd === 'collections') {
-    const r = await source.products({});
-    if (r.error) return fail(esc(r.error));
-    const seen = new Map();
-    for (const p of r.products) for (const c of p.categories || []) seen.set(c.id, c.name);
-    if (!seen.size) return ok('The store has no categories to show right now.');
-    return ok(['**Collections** · the store\'s categories', '', ...[...seen.values()].slice(0, 20).map((n) => `- ${esc(clip(n, 60))}`)].join('\n'));
+    const r = await source.collections();
+    if (r.error) return fail(esc(r.error), r.needs ? { needs: r.needs } : {});
+    if (!r.names.length) return ok('The store has no categories to show right now.');
+    return ok(['**Collections** · the store\'s categories', '', ...r.names.slice(0, 20).map((n) => `- ${esc(clip(n, 60))}`)].join('\n'));
   }
   if (req.cmd === 'get-product') {
-    const r = await source.product(String(req.handle || ''));
-    if (r.error) return fail(esc(r.error));
+    const handle = String(req.handle || '');
+    if (!handle) return fail('Say which product, for example "open product <handle>".');
+    const r = await source.product(handle);
+    if (r.error) return fail(esc(r.error), r.needs ? { needs: r.needs } : {});
     const p = r.product;
     const vs = (p.variants || []).slice(0, 8).map((v) => `- ${esc(clip(v.name, 80))}${v.priceText ? ` · ${esc(clip(v.priceText, 40))}` : ''}${v.available === false ? ' · not available' : ''}`);
     return ok([`**${esc(clip(p.name, 120))}**${p.priceText ? ` · ${esc(clip(p.priceText, 40))}` : ''}`, ...(p.description ? ['', esc(clip(p.description, 400))] : []), ...(vs.length ? ['', ...vs] : []), ...(shop ? ['', `[Open in the shop](${safeUrl(`${shop}/products/${encodeURIComponent(p.handle)}`)})`] : [])].join('\n'));
