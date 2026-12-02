@@ -9,6 +9,7 @@ import { cleanSystem, makeSystem } from './system.js';
 import { cleanShare, KEEP_DAYS, shareApp } from './share.js';
 import { SHOP_ASK, cleanShop, shouldAskShop } from './shop.js';
 import { cleanSite, LAYOUTS, photoPrompt, renderSite } from './sites.js';
+import { withPageLang } from './lang.js';
 import { scrub, setupGithub } from './github.js';
 import { searchWords, sourcesNote, splitPoints, wantsLookup, withSources } from './lookup.js';
 import { answerFromWeb, cleanQuery, formatResults, modeNote, searchWeb } from './search.js';
@@ -1059,7 +1060,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         // The photo is a nice extra: when it cannot be drawn the page is published with its plain hero.
         emit({ type: 'photo', title: action.spec.title });
         const pic = await photo(photoPrompt(action.spec)).catch(() => '');
-        const made = await publish(renderSite(action.spec, pic || ''), { limit: MAX_LAYOUT_BYTES });
+        const made = await publish(renderSite(action.spec, pic || '', lang), { limit: MAX_LAYOUT_BYTES });
         if (made.error) shown = { error: made.error };
         else {
           links.push(made.url);
@@ -1092,7 +1093,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         else if (page.missing.length) shown = { error: `the page links ${page.missing.join(', ')}, which could not be read next to it: write ${page.missing.length === 1 ? 'that file' : 'those files'} first, then publish again` };
         else {
           // A page that carries its pictures is bigger than a plain one: it gets the room a layout page with a photo has.
-          const made = await publish(page.html, page.pictures ? { limit: MAX_LAYOUT_BYTES } : undefined);
+          const made = await publish(withPageLang(page.html, lang), page.pictures ? { limit: MAX_LAYOUT_BYTES } : undefined);
           if (made.error) shown = { error: made.error };
           else {
             links.push(made.url);

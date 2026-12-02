@@ -10,6 +10,7 @@
 // looks like an email address or a phone number is removed from the words, so a page never shows invented contacts.
 
 import { FRAUNCES, INTER, MONO } from './fonts.js';
+import { detectLang, pageLangAttr } from './lang.js';
 
 export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices'];
 export const LOOKS = ['cinematic', 'editorial'];
@@ -299,8 +300,10 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;paddin
 
 // The whole page: one self-contained HTML file with its fonts built in, no scripts and no outside requests.
 // photo is a data: URL (from photo.js) or empty; it is written once, as a CSS variable, and used by the hero and the band.
-export function renderSite(s, photo = '') {
+export function renderSite(s, photo = '', lang = '') {
   const hasPhoto = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo);
+  let pageLang = String(lang || '').trim().slice(0, 2).toLowerCase();
+  if (!pageLang || pageLang === 'en') pageLang = detectLang([s.title, s.tagline, s.about].filter(Boolean).join(' ')) || pageLang || 'en';
   const desc = s.tagline || s.about.slice(0, 150) || s.title;
   const meta = s.layout === 'event' ? [s.when, s.where].filter(Boolean).join(' · ') : KIND[s.layout];
   const fl = facts(s);
@@ -310,7 +313,7 @@ export function renderSite(s, photo = '') {
   const contactRows = `<div class="rows">${contact.map((r) => `<div class="r"><span class="n">${r.n}</span><b>${esc(r.t)}</b></div>`).join('')}</div>`;
   const vars = hasPhoto ? `:root{--photo:url(${photo})}` : '';
   const head = (css) =>
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${s.look === 'editorial' ? '#EEECE5' : ACCENTS[s.accent][4]}"><title>${esc(s.title)}</title><meta name="description" content="${esc(desc)}"><style>${vars}${css}</style></head><body>`;
+    `<!doctype html><html ${pageLangAttr(pageLang)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${s.look === 'editorial' ? '#EEECE5' : ACCENTS[s.accent][4]}"><title>${esc(s.title)}</title><meta name="description" content="${esc(desc)}"><style>${vars}${css}</style></head><body>`;
   const foot = `<footer>${s.look === 'editorial' ? '' : '<div class="w">'}<span>© ${esc(s.title)}</span><span>Made with <a href="https://chat.flisk.si">Flisk Chat</a></span>${s.look === 'editorial' ? '' : '</div>'}</footer>`;
 
   if (s.look === 'editorial') {

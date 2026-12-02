@@ -47,6 +47,45 @@ export function resolveLang({ text = '', heard = '', sticky = '', ui = '' } = {}
 
 export const LANG_NAMES = { en: 'English', uk: 'Ukrainian', ru: 'Russian', es: 'Spanish', de: 'German', fr: 'French', it: 'Italian', pt: 'Portuguese', pl: 'Polish', nl: 'Dutch', tr: 'Turkish', cs: 'Czech', sk: 'Slovak', ro: 'Romanian', hu: 'Hungarian', sv: 'Swedish', da: 'Danish', no: 'Norwegian', fi: 'Finnish', el: 'Greek', bg: 'Bulgarian', sr: 'Serbian', hr: 'Croatian', be: 'Belarusian', ka: 'Georgian', he: 'Hebrew', ar: 'Arabic', fa: 'Persian', hi: 'Hindi', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', vi: 'Vietnamese', th: 'Thai', id: 'Indonesian', ms: 'Malay', kk: 'Kazakh', lt: 'Lithuanian', lv: 'Latvian', et: 'Estonian', sl: 'Slovenian' };
 
+export const RTL_LANGS = new Set(['ar', 'he', 'fa']);
+
+export function pageLangAttr(lang) {
+  const code = /^[a-z]{2}$/i.test(String(lang || '').trim().slice(0, 2)) ? String(lang).trim().slice(0, 2).toLowerCase() : 'en';
+  return `lang="${code}"${RTL_LANGS.has(code) ? ' dir="rtl"' : ''}`;
+}
+
+// Ensures a published HTML page carries the right <html lang="..."> (and dir="rtl" for RTL languages)
+// instead of a hard-coded or model-defaulted lang="en".
+export function withPageLang(html, lang = '') {
+  const s = String(html ?? '');
+  const m = /<html(\b[^>]*)>/i.exec(s);
+  if (!m) return s;
+  let code = String(lang || '').trim().slice(0, 2).toLowerCase();
+  if (!/^[a-z]{2}$/.test(code)) code = '';
+  if (!code || code === 'en') {
+    const text = s.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<[^>]+>/gi, ' ');
+    const detected = detectLang(text);
+    if (detected) code = detected;
+  }
+  if (!code) code = 'en';
+  const attrs = m[1];
+  const langMatch = /(?:^|\s)(lang\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))/i.exec(attrs);
+  const existing = (langMatch?.[2] ?? langMatch?.[3] ?? langMatch?.[4] ?? '').trim().toLowerCase();
+  let nextAttrs = attrs;
+  if (!langMatch) {
+    nextAttrs = ` lang="${code}"${attrs}`;
+  } else if (existing === '' || (existing === 'en' && code !== 'en')) {
+    nextAttrs = attrs.replace(langMatch[1], `lang="${code}"`);
+  }
+  const effective = existing && existing !== 'en' ? existing.slice(0, 2) : code;
+  const dirMatch = /(?:^|\s)(dir\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))/i.exec(nextAttrs);
+  if (RTL_LANGS.has(effective)) {
+    if (!dirMatch) nextAttrs += ' dir="rtl"';
+    else if (!existing || existing === 'en') nextAttrs = nextAttrs.replace(dirMatch[1], 'dir="rtl"');
+  }
+  return s.slice(0, m.index) + `<html${nextAttrs}>` + s.slice(m.index + m[0].length);
+}
+
 // An explicit rule for the model: a small model copies the language of the history, so the turn's language is stated, not hoped for.
 export const replyRule = (lang) => {
   const code = String(lang || '').slice(0, 2).toLowerCase();

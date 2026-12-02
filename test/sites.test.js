@@ -3,6 +3,7 @@ import { MAX_LAYOUT_BYTES, parseAction, runTask } from '../src/loop.js';
 import { SYSTEM } from '../src/prompt.js';
 import { BROWSER_NOTE } from '../src/browserpod.js';
 import { ACCENTS, cleanSite, LAYOUTS, photoPrompt, renderSite } from '../src/sites.js';
+import { withPageLang } from '../src/lang.js';
 import { PHOTOS_PER_DAY, PHOTOS_PER_LOGIN, pollinationsPhoto, sitePhoto } from '../src/photo.js';
 
 const PHOTO = `data:image/jpeg;base64,${'A'.repeat(800 * 1024)}`;
@@ -238,5 +239,55 @@ describe('drawing the photo', () => {
     urls.length = 0;
     expect(await sitePhoto({ DB: fakeDb(), NO_POLLINATIONS: '1' }, 'a', 'x', { fetchImpl })).toBe('');
     expect(urls).toEqual([]);
+  });
+});
+
+describe('published pages use the page language and RTL direction (#750)', () => {
+  const LOCALES = ['en', 'ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es'];
+
+  test('renderSite sets <html lang> across all 10 supported locales and dir="rtl" for Arabic', () => {
+    const spec = cleanSite(SAMPLES.landing);
+    for (const loc of LOCALES) {
+      const html = renderSite(spec, '', loc);
+      expect(html).toContain(`<html lang="${loc}"${loc === 'ar' ? ' dir="rtl"' : ''}>`);
+    }
+    // Without an explicit lang (or when defaulted to 'en'), non-Latin text in the spec still sets the language.
+    expect(renderSite(cleanSite({ ...SAMPLES.landing, title: 'カフェ東京' }))).toContain('<html lang="ja">');
+    expect(renderSite(cleanSite({ ...SAMPLES.landing, title: 'مقهى' }), '', 'en')).toContain('<html lang="ar" dir="rtl">');
+  });
+
+  test('withPageLang rewrites default lang="en" or missing lang across all 10 locales, preserves data-* attrs, and fixes stale dir="ltr"', () => {
+    for (const loc of LOCALES) {
+      const out = withPageLang('<!doctype html><html lang="en"><body><p>Hello</p></body></html>', loc);
+      expect(out).toContain(`<html lang="${loc}"${loc === 'ar' ? ' dir="rtl"' : ''}>`);
+      const noLang = withPageLang('<!doctype html><html><body><p>Hello</p></body></html>', loc);
+      expect(noLang).toContain(`<html lang="${loc}"${loc === 'ar' ? ' dir="rtl"' : ''}>`);
+    }
+    expect(withPageLang('<!doctype html><html data-lang="en" data-dir="ltr"><body><p>Hi</p></body></html>', 'ar'))
+      .toContain('<html lang="ar" data-lang="en" data-dir="ltr" dir="rtl">');
+    expect(withPageLang('<!doctype html><html lang="en" dir="ltr"><body><h1>مرحبا</h1></body></html>', 'ar'))
+      .toContain('<html lang="ar" dir="rtl">');
+    expect(withPageLang('<!doctype html><html lang="en"><body><h1>カフェへようこそ</h1></body></html>', '')).toContain('<html lang="ja">');
+    expect(withPageLang('<!doctype html><html lang="en"><body><h1>مرحبا</h1></body></html>', 'en')).toContain('<html lang="ar" dir="rtl">');
+  });
+
+  test('runTask publishes a Japanese custom page with <html lang="ja">', async () => {
+    const files = {};
+    const computer = { start: async () => ({ status: 201, data: { id: 'p1' } }), stop: async () => ({ status: 200, data: {} }), run: async () => ({ status: 200, data: { exitCode: 0 } }), write: async (id, path, content) => ((files[path] = content), { status: 200, data: {} }), read: async (id, path) => (path in files ? { status: 200, data: { encoding: 'utf8', content: files[path] } } : { error: 'ENOENT' }) };
+    const published = [];
+    const out = await runTask({
+      task: 'カフェのランディングページを作ってください',
+      lang: 'ja',
+      computer,
+      model: scripted(
+        JSON.stringify({ write: { path: '~/site/index.html', content: '<!doctype html><html lang="en"><body><h1>カフェ</h1></body></html>' } }),
+        '{"publish": "~/site/index.html"}',
+        '{"say": "公開しました: https://chat.flisk.si/s/abc"}',
+      ),
+      publish: async (html) => (published.push(html), { url: 'https://chat.flisk.si/s/abc' }),
+    });
+    expect(out.stats.errors).toBe(0);
+    expect(published).toHaveLength(1);
+    expect(published[0]).toContain('<html lang="ja">');
   });
 });
