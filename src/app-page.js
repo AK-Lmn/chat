@@ -13,6 +13,7 @@ import { NL, NL_PATTERNS } from './i18n-nl.js';
 import { AR, AR_PATTERNS } from './i18n-ar.js';
 import { FR, FR_PATTERNS } from './i18n-fr.js';
 import { ES, ES_PATTERNS } from './i18n-es.js';
+import { DA, DA_PATTERNS } from './i18n-da.js';
 import { JA, JA_PATTERNS } from './i18n-ja.js';
 import { langScript, wantsAsian } from './i18n-script.js';
 import { CATS, ICON_HEAD, KEY_PAGES, PROVIDER_CARDS, PROVIDER_NAMES, GITHUB_APP_URL, seoHead, loginHook } from './page.js';
@@ -27,7 +28,7 @@ const BAR_JS = `(function(){var r=document.documentElement,h;function find(){ret
 // The Ukrainian dictionary (about 40 KB) goes only to a visit from Ukraine or from a browser that asks for Ukrainian; everyone else keeps the small page.
 export const wantsUk = (geo, acceptLanguage) => geo === 'UA' || /(^|[,;\s])uk\b/i.test(String(acceptLanguage || ''));
 
-const TITLES = { uk: "Flisk Chat: сайт і застосунок одним реченням", nl: "Flisk Chat: een website en app bouwen met één zin", ar: "Flisk Chat: بناء موقع وتطبيق بجملة واحدة", fr: "Flisk Chat : créer un site et une appli en une phrase", es: "Flisk Chat: crea una web y una app con una frase", de: 'Flisk Chat: Website und App aus einem Satz bauen', hi: 'Flisk Chat: एक वाक्य से वेबसाइट और ऐप बनाएँ', ja: 'Flisk Chat: 一言でウェブサイトとアプリを作る', zh: 'Flisk Chat: 一句话做出网站和应用' };
+const TITLES = { da: "Flisk Chat: byg en hjemmeside og app med én sætning", uk: "Flisk Chat: сайт і застосунок одним реченням", nl: "Flisk Chat: een website en app bouwen met één zin", ar: "Flisk Chat: بناء موقع وتطبيق بجملة واحدة", fr: "Flisk Chat : créer un site et une appli en une phrase", es: "Flisk Chat: crea una web y una app con una frase", de: 'Flisk Chat: Website und App aus einem Satz bauen', hi: 'Flisk Chat: एक वाक्य से वेबसाइट और ऐप बनाएँ', ja: 'Flisk Chat: 一言でウェブサイトとアプリを作る', zh: 'Flisk Chat: 一句话做出网站和应用' };
 // The language script a page ships. /ja/ and /zh/ are in that language on purpose; at / the browser language (or, failing that, the
 // visitor's country) picks Ukrainian, Japanese or Chinese, and a saved "English" choice turns it off. English visitors get no dictionary.
 function pageLangScript(lang, geo, acceptLanguage) {
@@ -38,6 +39,7 @@ function pageLangScript(lang, geo, acceptLanguage) {
   if (lang === 'nl') return `\n<script>${langScript('nl', NL, NL_PATTERNS, true)}</script>`;
   if (lang === 'ar') return `\n<script>${langScript('ar', AR, AR_PATTERNS, true)}</script>`;
   if (lang === 'fr') return `\n<script>${langScript('fr', FR, FR_PATTERNS, true)}</script>`;
+  if (lang === 'da') return `\n<script>${langScript('da', DA, DA_PATTERNS, true)}</script>`;
   if (lang === 'es') return `\n<script>${langScript('es', ES, ES_PATTERNS, true)}</script>`;
   if (lang === 'zh') return `\n<script>${langScript('zh', ZH, ZH_PATTERNS, true, ZH_HELPERS)}</script>`;
   const asian = wantsAsian(geo, acceptLanguage);
@@ -53,7 +55,7 @@ export const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
 
 export function chatPage({ login = null, anon = false, connected = [], models = [], names = {}, theme = 'earth', here = null, pod = '', inf = '', embed = false, autoSubmit = false, lang = 'en', geo = '', acceptLanguage = '' } = {}) {
   const boot = { embed, autoSubmit, login, anon, connected, models, names, theme, here, pod, inf, cats: CATS, cards: PROVIDER_CARDS, providerNames: PROVIDER_NAMES, keyPages: KEY_PAGES, appUrl: GITHUB_APP_URL, computersUrl: COMPUTERS_URL };
-  const LANGS = ['ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es'];
+  const LANGS = ['ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es', 'da'];
   return `<!doctype html><html lang="${LANGS.includes(lang) ? lang : 'en'}"${RTL_LANGS.has(lang) ? ' dir="rtl"' : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>${TITLES[lang] || 'Flisk Chat'}</title>${seoHead(lang)}

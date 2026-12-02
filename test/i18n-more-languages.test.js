@@ -5,6 +5,7 @@ import { NL, NL_PATTERNS, nlScript } from '../src/i18n-nl.js';
 import { AR, AR_PATTERNS, arScript } from '../src/i18n-ar.js';
 import { FR, FR_PATTERNS, frScript } from '../src/i18n-fr.js';
 import { ES, ES_PATTERNS, esScript } from '../src/i18n-es.js';
+import { DA, DA_PATTERNS, daScript } from '../src/i18n-da.js';
 import { chatPage } from '../src/app-page.js';
 import worker from '../src/index.js';
 
@@ -14,6 +15,7 @@ const LANGS = [
   ['ar', AR, AR_PATTERNS, arScript],
   ['fr', FR, FR_PATTERNS, frScript],
   ['es', ES, ES_PATTERNS, esScript],
+  ['da', DA, DA_PATTERNS, daScript],
 ];
 
 for (const [code, dict, patterns, script] of LANGS) {
@@ -48,7 +50,7 @@ test('Arabic is right to left on its page and in no other language', () => {
 
 test('the sitemap lists all new languages with the full hreflang set', async () => {
   const xml = await (await worker.fetch(new Request('https://chat.flisk.si/sitemap.xml'), {}, { waitUntil() {} })).text();
-  for (const c of ['uk', 'nl', 'ar', 'fr', 'es']) {
+  for (const c of ['uk', 'nl', 'ar', 'fr', 'es', 'da']) {
     expect(xml).toContain(`<loc>https://chat.flisk.si/${c}/</loc>`);
     expect(xml).toContain(`hreflang="${c}" href="https://chat.flisk.si/${c}/"`);
   }
@@ -56,5 +58,5 @@ test('the sitemap lists all new languages with the full hreflang set', async () 
 
 test('robots.txt allows the new language pages', async () => {
   const txt = await (await worker.fetch(new Request('https://chat.flisk.si/robots.txt'), {}, { waitUntil() {} })).text();
-  for (const c of ['uk', 'nl', 'ar', 'fr', 'es']) expect(txt).toContain(`Allow: /${c}/$`);
+  for (const c of ['uk', 'nl', 'ar', 'fr', 'es', 'da']) expect(txt).toContain(`Allow: /${c}/$`);
 });

@@ -46,7 +46,7 @@ function fix(root){if(!on||busy)return;busy=true;try{
 function start(){document.documentElement.lang=on?L:'en';
   if(on){fix(document.body);new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='characterData')fix(m.target);else if(m.type==='attributes')fix(m.target);else m.addedNodes.forEach(fix);});})
     .observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});}
-  var a=document.createElement('a');a.id='langsw';a.href=F?'/':'#';a.lang=on?'en':L;a.textContent=on?'English':${safeJson(({ ja: '日本語', zh: '中文', hi: 'हिन्दी', de: 'Deutsch', uk: 'Українська', nl: 'Nederlands', ar: 'العربية', fr: 'Français', es: 'Español' })[code])};
+  var a=document.createElement('a');a.id='langsw';a.href=F?'/':'#';a.lang=on?'en':L;a.textContent=on?'English':${safeJson(({ ja: '日本語', zh: '中文', hi: 'हिन्दी', de: 'Deutsch', uk: 'Українська', nl: 'Nederlands', ar: 'العربية', fr: 'Français', es: 'Español', da: 'Dansk' })[code])};
   a.style.cssText='position:fixed;right:10px;bottom:6px;z-index:5;font:12px/1 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:5px 9px;opacity:.9;text-decoration:none';
   a.onclick=function(e){try{localStorage.setItem('chat_lang',on?'en':L);}catch(x){}if(!F){e.preventDefault();location.reload();}};document.body.appendChild(a);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();})();`;

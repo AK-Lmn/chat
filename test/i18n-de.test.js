@@ -4,7 +4,7 @@ import { chatPage } from '../src/app-page.js';
 import worker from '../src/index.js';
 
 const hreflangs = (html) => [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
-const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'zh https://chat.flisk.si/zh/', 'de https://chat.flisk.si/de/', 'hi https://chat.flisk.si/hi/', 'uk https://chat.flisk.si/uk/', 'nl https://chat.flisk.si/nl/', 'ar https://chat.flisk.si/ar/', 'fr https://chat.flisk.si/fr/', 'es https://chat.flisk.si/es/', 'x-default https://chat.flisk.si/'];
+const SET = ['en https://chat.flisk.si/', 'ja https://chat.flisk.si/ja/', 'zh https://chat.flisk.si/zh/', 'de https://chat.flisk.si/de/', 'hi https://chat.flisk.si/hi/', 'uk https://chat.flisk.si/uk/', 'nl https://chat.flisk.si/nl/', 'ar https://chat.flisk.si/ar/', 'fr https://chat.flisk.si/fr/', 'da https://chat.flisk.si/da/', 'es https://chat.flisk.si/es/', 'x-default https://chat.flisk.si/'];
 
 test('/de/ is lang de, canonical to itself, lists the same hreflang set, and English at / is unchanged', () => {
   const html = chatPage({ login: 'ada', lang: 'de' });

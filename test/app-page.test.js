@@ -126,7 +126,7 @@ test('the computers dialog uses a short key placeholder that fits', async () => 
 });
 
 test('all locale meta descriptions stay within 160 characters', () => {
-  for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es']) {
+  for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es', 'da']) {
     const html = chatPage({ lang });
     const desc = /name="description" content="([^"]+)"/.exec(html)[1];
     const ogDesc = /property="og:description" content="([^"]+)"/.exec(html)[1];
