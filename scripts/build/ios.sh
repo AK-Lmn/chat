@@ -53,8 +53,8 @@ else case "$FW" in
   kmp)
     xcbuild "$(dirname "$(find . -maxdepth 3 -name '*.xcodeproj' -not -path '*/Pods/*' | head -1)")" ;;
   native)
-    [ -f Podfile ] && q pod install; [ -f ios/Podfile ] && (cd ios && q pod install); xcbuild . ;;
+    [[ -f Podfile ]] && q pod install; [[ -f ios/Podfile ]] && (cd ios && q pod install); xcbuild . ;;
   *) echo "::error::Unknown framework $FW"; exit 1 ;;
 esac; fi
-[ -n "${OUT:-}" ] && [ -d "$OUT" ] || { echo "::error::No Simulator .app found after the $FW build"; exit 1; }
+[[ -n "${OUT:-}" ]] && [[ -d "$OUT" ]] || { echo "::error::No Simulator .app found after the $FW build"; exit 1; }
 tar czf "$ROOT/app-ios.tgz" -C "$(dirname "$OUT")" "$(basename "$OUT")"; echo "Simulator app ready ($FW)"

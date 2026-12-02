@@ -41,5 +41,5 @@ else case "$FW" in
     (cd "$D" && chmod +x gradlew && q ./gradlew assembleDebug --build-cache) || fail; OUT=$(apk "$D" debug) ;;
   *) echo "::error::Unknown framework $FW"; exit 1 ;;
 esac; fi
-[ -n "${OUT:-}" ] && [ -f "$OUT" ] || { echo "::error::No APK found after the $FW build"; exit 1; }
+[[ -n "${OUT:-}" ]] && [[ -f "$OUT" ]] || { echo "::error::No APK found after the $FW build"; exit 1; }
 cp "$OUT" "$ROOT/app.apk"; echo "APK ready ($FW)"
