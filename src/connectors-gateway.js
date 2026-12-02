@@ -128,10 +128,30 @@ export async function approve(env, login, id, fetchImpl = fetch, now = Date.now(
   return request(env, login, ['approve'], 'POST', `/api/pending/${id}/approve`, undefined, fetchImpl, now);
 }
 
-// The pending card for a 202 answer of call(): { id, summary } the page can show, or null when the answer is not a pending one.
+// The held args the pending card shows. A key named token, secret or key is dropped at any depth, so a credential never reaches the page.
+// Every value becomes plain text, cut to 200 characters; at most 20 keys are kept.
+const SECRET_KEY = /^(token|secret|key)$/i;
+const ARG_KEYS = 20;
+const ARG_TEXT = 200;
+const clipText = (s) => String(s).replace(/[\u0000-\u001f]/g, ' ').slice(0, ARG_TEXT);
+export function cardArgs(args, depth = 0) {
+  if (!args || typeof args !== 'object' || Array.isArray(args) || depth > 3) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(args).slice(0, ARG_KEYS)) {
+    if (SECRET_KEY.test(k) || v === undefined || v === null) continue;
+    const name = clipText(k).slice(0, 60);
+    if (typeof v === 'string') out[name] = clipText(v);
+    else if (typeof v === 'number' || typeof v === 'boolean') out[name] = String(v);
+    else if (typeof v === 'object') out[name] = clipText(JSON.stringify(cardArgs(v, depth + 1)));
+  }
+  return out;
+}
+
+// The pending card for a 202 answer of call(): { id, summary, args } the page can show, or null when the answer is not a pending one.
+// args holds the held arguments as text (see cardArgs); it is {} when the held action had none.
 export function pendingOf(r) {
   const p = r?.status === 202 ? r.body?.pending : null;
   if (!p || typeof p.id !== 'string' || !PENDING_ID.test(p.id)) return null;
   const what = [p.connector, p.action].filter((x) => typeof x === 'string' && x).join(' ');
-  return { id: p.id, summary: String(what || 'an action').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200) };
+  return { id: p.id, summary: String(what || 'an action').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200), args: cardArgs(p.args) };
 }

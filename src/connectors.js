@@ -9,7 +9,7 @@
 //                 so it answers "not connected" (docs/shop.md). It never adds to a cart, pays or shows a price we worked out.
 // Nothing here puts a token in an answer. Text that comes from other people (titles, bodies, snippets) is escaped so it can
 // never become markup.
-import { call as gatewayCall, gatewayOn } from './connectors-gateway.js';
+import { call as gatewayCall, gatewayOn, pendingOf } from './connectors-gateway.js';
 import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
 import { thorSource } from './shop-source.js';
@@ -554,7 +554,8 @@ async function runLinearViaGateway(req, ctx) {
   }
   const r = await gatewayCall(env, login, 'linear', action, args, fetchImpl);
   const b = r.body || {};
-  if (r.status === 202 && b.pending) return fail(GW_WAITING);
+  // The held action goes to the page as pending (id, summary, args) so its card shows what the person approves.
+  if (r.status === 202 && b.pending) return fail(GW_WAITING, { pending: pendingOf(r) });
   if (r.status === 200 && b.result) return linearFromGateway(req, b.result.data);
   if (r.status === 409 && (b.error === 'needs_reconnect' || b.error === 'not_connected')) return fail(b.error === 'not_connected' ? GW_NOT_CONNECTED : GW_RECONNECT, { needs: 'linear' });
   if (r.status === 400 && b.error === 'args') return fail(esc(clip(b.message, 150)) || 'Check the request and try again.');

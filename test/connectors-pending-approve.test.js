@@ -54,7 +54,7 @@ test('a connectors outage is a 502 for the page', async () => {
 });
 
 test('pendingOf turns a 202 answer into the card the page shows, and nothing else', () => {
-  expect(pendingOf({ status: 202, body: { pending: { id: 'p1', connector: 'linear', action: 'close_issue', args: {} } } })).toEqual({ id: 'p1', summary: 'linear close_issue' });
+  expect(pendingOf({ status: 202, body: { pending: { id: 'p1', connector: 'linear', action: 'close_issue', args: {} } } })).toEqual({ id: 'p1', summary: 'linear close_issue', args: {} });
   expect(pendingOf({ status: 200, body: { result: {} } })).toBeNull();
   expect(pendingOf({ status: 202, body: { pending: { id: '../bad' } } })).toBeNull();
 });
