@@ -269,7 +269,13 @@ function LangPill() {
     };
   }, []);
   return (
-    <details ref={ref} className="chat-lang" onToggle={(e) => { if (e.currentTarget.open) setHere({path: location.pathname, hash: location.hash}); }}>
+    <details ref={ref} className="chat-lang" onToggle={(e) => {
+      if (!e.currentTarget.open) return;
+      setHere({path: location.pathname, hash: location.hash});
+      // The header can wrap so the pill sits at the left edge; a menu pinned to its right edge would then open off screen.
+      const r = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.dataset.edge = r.right < 220 ? 'start' : 'end';
+    }}>
       <summary aria-label="Language"><Icon icon={GlobeAltIcon} size="sm" /><span>{short}</span></summary>
       <div className="chat-lang-menu">
         {LANG_PAGES.map(([code, name, path]) => {

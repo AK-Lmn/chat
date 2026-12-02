@@ -81,3 +81,8 @@ test('the pill never wraps and keeps its size in the header, and is compact up t
   expect(css).toMatch(/\.chat-lang\{[^}]*flex:none/);
   expect(css).toMatch(/@media \(max-width:420px\)\{\.chat-lang>summary\{padding:0 \.55rem/);
 });
+
+test('the menu opens from the pill left edge when the pill sits at the left of a wrapped header, so it is never off screen', () => {
+  expect(pill).toContain("dataset.edge = r.right < 220 ? 'start' : 'end'");
+  expect(css).toMatch(/\.chat-lang\[data-edge=start\] \.chat-lang-menu\{left:0;right:auto\}/);
+});
