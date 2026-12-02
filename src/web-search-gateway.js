@@ -35,8 +35,8 @@ export async function gatewayLookup(env, login, task, fetchImpl = fetch) {
     ? await call(env, login, 'web-search', 'mentions', { name }, fetchImpl)
     : await call(env, login, 'web-search', 'lookup', { query: String(task ?? '') }, fetchImpl);
   const d = dataOf(r);
-  if (!d) return [];
-  return (name ? d.sources : d.pages) ?? [];
+  // The connector answers a bare list for both actions; the gateway wraps it as {result: {data: [...]}}.
+  return Array.isArray(d) ? d : [];
 }
 
 // -> { data: {url, host, count}, summary } like the web widget's read, or { error }. The gateway does the private-address

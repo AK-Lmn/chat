@@ -71,7 +71,9 @@ async function weatherViaGateway({ place, units }, gateway, fetch) {
 // With ctx.gateway (the flag is on and the visitor is signed in) the same lookup goes through connectors.flisk.si.
 async function weather({ place, units }, { fetch, gateway }) {
   if (gateway) return weatherViaGateway({ place, units }, gateway, fetch);
-  const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=${encodeURIComponent(place)}`).then((r) => r.json()).catch(() => null);
+  // Cyrillic names (Львів) are only in Open-Meteo's Ukrainian list, the same language choice as weatherNote's geocode().
+  const lang = /\p{Script=Cyrillic}/u.test(place) ? 'uk' : 'en';
+  const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=${lang}&name=${encodeURIComponent(place)}`).then((r) => r.json()).catch(() => null);
   const g = geo?.results?.[0];
   if (!g) return { error: `I could not find a place called "${place}"` };
   const f = units === 'f';

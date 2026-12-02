@@ -47,6 +47,23 @@ describe('widgets registry', () => {
     expect((await WIDGETS.weather.run({ place: 'Nowhereville', units: 'c' }, { fetch: fakeFetch })).error).toContain('Nowhereville');
     expect(calls.some((c) => c.includes('fahrenheit'))).toBe(false);
   });
+  test('weather: a Cyrillic place name is looked up in Ukrainian, the same as the voice path', async () => {
+    // Open-Meteo only knows "Львів" when asked in Ukrainian; with language=en the widget said "could not find" (gateway on found it).
+    const seen = [];
+    const ukFetch = async (url) => {
+      const u = new URL(String(url));
+      if (u.host === 'geocoding-api.open-meteo.com') {
+        seen.push(u.searchParams.get('language'));
+        const hit = u.searchParams.get('language') === 'uk' && u.searchParams.get('name') === 'Львів';
+        return Response.json(hit ? { results: [{ name: 'Львів', admin1: 'Львівська область', country: 'Україна', latitude: 49.84, longitude: 24.03 }] } : {});
+      }
+      return Response.json(forecast);
+    };
+    const r = await WIDGETS.weather.run({ place: 'Львів', units: 'c' }, { fetch: ukFetch });
+    expect(r.error).toBeUndefined();
+    expect(r.data.place).toBe('Львів, Львівська область, Україна');
+    expect(seen).toEqual(['uk']);
+  });
   test('chart: area type, source and up to six series', () => {
     const series = Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, values: [1, 2] }));
     const r = parseWidget({ kind: 'chart', type: 'area', source: 'SpaceX API', labels: ['2019', '2020'], series });

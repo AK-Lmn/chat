@@ -42,12 +42,23 @@ test('a gateway failure is an error, not a crash', async () => {
 });
 
 test('gatewayLookup uses mentions for a who-cited question and lookup otherwise', async () => {
-  const m = gateway({ sources: [{ title: 'HN: x', url: 'https://news.ycombinator.com/item?id=1', text: 'hi' }] });
+  const m = gateway([{ title: 'HN: x', url: 'https://news.ycombinator.com/item?id=1', text: 'hi' }]);
   expect((await gatewayLookup(on, 'ann', 'who cited flisk.sh', m.fetchImpl))[0].title).toBe('HN: x');
   expect(m.seen[0].body.action).toBe('mentions');
-  const l = gateway({ pages: [{ title: 'Inception', url: 'https://en.wikipedia.org/wiki/Inception', text: 'a film' }] });
+  const l = gateway([{ title: 'Inception', url: 'https://en.wikipedia.org/wiki/Inception', text: 'a film' }]);
   expect((await gatewayLookup(on, 'ann', 'is Inception a good movie', l.fetchImpl))[0].title).toBe('Inception');
   expect(l.seen[0].body.action).toBe('lookup');
+});
+
+test('gatewayLookup returns the bare list the connector sends, for both mentions and lookup (regression: was always [])', async () => {
+  const list = [{ title: 'Ada Lovelace', url: 'https://en.wikipedia.org/wiki/Ada_Lovelace', text: 'mathematician' }];
+  const l = gateway(list);
+  const pages = await gatewayLookup(on, 'ann', 'Who was Ada Lovelace?', l.fetchImpl);
+  expect(pages).toEqual(list);
+  const m = gateway(list);
+  const sources = await gatewayLookup(on, 'ann', 'who cited flisk.sh', m.fetchImpl);
+  expect(sources).toEqual(list);
+  expect(await gatewayLookup(on, 'ann', 'Who was Ada Lovelace?', gateway({ unexpected: true }).fetchImpl)).toEqual([]);
 });
 
 test('gatewayRead gives the widget its summary from feed items', async () => {
