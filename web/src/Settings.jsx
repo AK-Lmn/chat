@@ -13,9 +13,10 @@ import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {
   UserIcon, ChartBarIcon, SparklesIcon, CodeBracketSquareIcon, ComputerDesktopIcon, XMarkIcon, SunIcon, QuestionMarkCircleIcon,
-  ClockIcon, KeyIcon, ArrowTopRightOnSquareIcon, ClipboardDocumentIcon, LinkIcon, MagnifyingGlassIcon, MapPinIcon,
+  ClockIcon, KeyIcon, ArrowTopRightOnSquareIcon, ClipboardDocumentIcon, LinkIcon, MagnifyingGlassIcon, MapPinIcon, CloudIcon,
 } from '@heroicons/react/24/outline';
 import {BOOT} from './api.js';
+import {SETUP_FREE_CONNECTORS, SOON_CONNECTORS} from './connector-commands.js';
 
 // The settings dialog, built like the Astryx "settings-dialog" template: a modal with a grouped section list on the left and, on
 // the right, the chosen section as headed cards of rows (icon, label, hint, control).
@@ -161,7 +162,10 @@ function GitHub() {
   );
 }
 
-// Connectors: web search and maps need nothing, GitHub uses the sign-in, Linear needs the visitor's own API key (checked with
+const CONNECTOR_ICONS = {search: MagnifyingGlassIcon, maps: MapPinIcon, weather: CloudIcon};
+const connectorNames = new Intl.ListFormat('en');
+
+// Ready connectors can run without setup unless they need sign-in. GitHub uses the sign-in, Linear needs the visitor's own API key (checked with
 // Linear, encrypted before it is stored, never shown again).
 function Connectors({data, reload}) {
   const [key, setKey] = useState('');
@@ -180,10 +184,11 @@ function Connectors({data, reload}) {
   if (!data) return <Text color="secondary">Loading…</Text>;
   return (
     <VStack gap={5}>
-      <Text color="secondary">Type a request and chat answers it straight from the service, without the model. Slack, Google Drive and Notion are still coming soon.</Text>
+      <Text color="secondary">Type a request and chat answers it straight from the service, without the model.</Text>
+      {SOON_CONNECTORS.length > 0 && <Text color="secondary">Coming soon: {connectorNames.format(SOON_CONNECTORS.map((connector) => connector.title))}.</Text>}
       <Group title="Nothing to set up">
-        <Row icon={MagnifyingGlassIcon} label="Web search" description={<>Say <code>search the web for cheap flights</code>. Results come from search.flisk.si.</>} />
-        <Row icon={MapPinIcon} label="Maps" description={<>Say <code>directions from Ljubljana to Bled by bike</code> or <code>find place pharmacy</code>. Maps come from maps.flisk.si.</>} />
+        {SETUP_FREE_CONNECTORS.map((connector) => <Row key={connector.id} icon={CONNECTOR_ICONS[connector.id] || LinkIcon} label={connector.title}
+          description={connector.voice.map((example, i) => <span key={example}>{i > 0 && <br />}<code>{example}</code></span>)} />)}
       </Group>
       <Group title="GitHub">
         <Row icon={CodeBracketSquareIcon} label="GitHub"
