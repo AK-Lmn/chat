@@ -332,12 +332,14 @@ async function showItem(ctx, gh, repo, number, kind) {
 // GitHub through connectors.flisk.si (ADR 0102), when CONNECTORS_GATEWAY is on. The gateway answers structured data
 // ({result: {data}}) and the card below is the same markdown the direct path gives. No GitHub token is read here.
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const GW_GITHUB_CONNECT = 'GitHub is not connected to Flisk Connections yet. [Connect GitHub](/connect/github) with one click, then ask again.';
 
 async function ghCall(ctx, action, args, what) {
   const r = await gatewayCall(ctx.env, ctx.login, 'github', action, args, ctx.fetchImpl);
   const data = r.body?.result?.data;
   if (r.status === 200 && data !== undefined && data !== null) return { data };
-  if (r.status === 401 || r.status === 403 || r.status === 409) return { error: signInHint(ctx) };
+  // The gateway owns the GitHub grant: its connect page (/connect/github), not chat's own GitHub sign-in (/auth/start), creates it.
+  if (r.status === 401 || r.status === 403 || r.status === 409) return { error: GW_GITHUB_CONNECT };
   if ([400, 404, 502].includes(r.status) && typeof r.body?.error === 'string') return { error: esc(clip(r.body.error, 200)) };
   return { error: gone(r.status, what) };
 }

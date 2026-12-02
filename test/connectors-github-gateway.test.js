@@ -117,7 +117,16 @@ describe('GitHub connector through the gateway', () => {
     const refused = gateway({ my_pull_requests: { status: 401, body: { error: 'needs_reconnect' } } });
     const r2 = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(refused.fetchImpl));
     expect(r2.ok).toBe(false);
-    expect(r2.text).toContain('Chat has no GitHub access for @ann yet');
+    expect(r2.text).toContain('[Connect GitHub](/connect/github)');
+    expect(r2.text).not.toContain('/auth/start');
+  });
+
+  it('a missing gateway connection sends the person to the gateway connect page, not chat sign-in', async () => {
+    const g = gateway({ my_pull_requests: { status: 409, body: { error: 'not_connected' } } });
+    const r = await runConnector({ id: 'github', cmd: 'my-prs' }, ctxOf(g.fetchImpl));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain('[Connect GitHub](/connect/github)');
+    expect(r.text).not.toContain('/auth/start');
   });
 
   it('a guest never reaches the gateway, and gets the sign-in hint', async () => {
