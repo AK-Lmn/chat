@@ -584,7 +584,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const who = await readSession(env, request);
     const next = `/auth/start?next=/connect/${generic[1]}`;
     if (!who || isAnon(who.login)) return redirect(next);
-    return (await connectGatewayPage(env, who.login, origin, generic[1])) || redirect(next);
+    return (await connectGatewayPage(env, who.login, origin, generic[1], Date.now(), fetchImpl)) || redirect(next);
   }
   if (request.method === 'POST' && path === '/connect/thor/done') return thorDone(request, env, origin);
   if (request.method === 'GET' && path === '/connect/thor/stores') {

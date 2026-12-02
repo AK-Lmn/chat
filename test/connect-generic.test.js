@@ -7,7 +7,14 @@ const ORIGIN = 'https://chat.flisk.si';
 const CONNECTORS = 'https://connectors.flisk.si';
 const base = { PUBLIC_ORIGIN: ORIGIN, SESSION_SECRET: 's3' };
 const on = { ...base, CONNECTORS_GATEWAY: '1', CONNECTORS_APP_SECRET: 'app-secret' };
-const get = (e, path, cookie = '') => handle(new Request(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {} }), e, {});
+// connectors.flisk.si's /api/connections lists the whole catalog (every name, with its status for this login).
+const CATALOG = ['linear', 'google-drive', 'notion'];
+const catalogFetch = async (url) => {
+  if (!String(url).endsWith('/api/connections')) throw new Error(`unexpected ${url}`);
+  const connections = CATALOG.map((name) => ({ name, kind: 'oauth', title: name, status: 'not_connected', actions: 1 }));
+  return new Response(JSON.stringify({ connections }), { status: 200, headers: { 'content-type': 'application/json' } });
+};
+const get = (e, path, cookie = '', fetchImpl = catalogFetch) => handle(new Request(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {} }), e, { fetchImpl });
 const named = async (e) => (await makeSession(e, 'octocat')).split(';')[0];
 const payloadOf = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 const formOf = async (res) => {
@@ -55,6 +62,29 @@ test('names outside the charset get no connect page', async () => {
     const res = await get(on, path, await named(on));
     expect(await res.text()).not.toContain('name="t"');
   }
+});
+
+test('a name the gateway does not list gets a 404, never a connect form', async () => {
+  const res = await get(on, '/connect/nope', await named(on));
+  expect(res.status).toBe(404);
+  expect(await res.text()).not.toContain('name="t"');
+});
+
+test('the name is checked against the catalog the connectors service lists for this login', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push(String(url));
+    return catalogFetch(url, init);
+  };
+  await get(on, '/connect/notion', await named(on), fetchImpl);
+  expect(seen).toEqual([`${CONNECTORS}/api/connections`]);
+});
+
+test('a catalog that cannot be read gets a 502, not a connect form', async () => {
+  const down = async () => new Response('nope', { status: 503 });
+  const res = await get(on, '/connect/linear', await named(on), down);
+  expect(res.status).toBe(502);
+  expect(await res.text()).not.toContain('name="t"');
 });
 
 test('with the gateway off there is no generic connect route', async () => {
