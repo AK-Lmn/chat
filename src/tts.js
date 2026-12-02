@@ -112,7 +112,7 @@ function ask(words, lang, open, totalMs, rec = {}, t0 = Date.now()) {
 // async function giving a stream) when there is one, else Microsoft again on a new connection. Whichever speaks first
 // is streamed; the other is given up. 'info' gets how many asks it took (tries), which one spoke (won, from 1), each
 // ask's timings (asks) and, when the backup spoke, its content type (type).
-export async function speakStream(text, lang = '', { firstMs = 5500, totalMs = 60000, hedgeMs = 800, open = openSocket, backup = null, info = {} } = {}) {
+export async function speakStream(text, lang = '', { firstMs = 5500, totalMs = 120000, hedgeMs = 800, open = openSocket, backup = null, info = {} } = {}) {
   const words = String(text || '').trim();
   if (!words) throw new Error('nothing to say');
   const asks = [], t0 = Date.now();

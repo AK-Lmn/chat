@@ -376,6 +376,22 @@ test('voice: both asks failing, or nothing at all in time, still rejects so the 
   await expect(speakStream('  ', '', { open: v.open })).rejects.toThrow('nothing to say');
 });
 
+// A 1200-character read-aloud can run past a minute of audio: the ask's total cap must not cut it at 60 s. The cap is
+// checked through the timer it sets, so the test does not wait a minute.
+test('voice: the default total cap for one ask is 120 s, so a long read-aloud is not cut at 60 s', async () => {
+  const delays = [];
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms, ...a) => { delays.push(ms); return real(f, ms, ...a); };
+  try {
+    const v = fakeVoice([10]);
+    expect(await firstByte(await speakStream('hi', '', { open: v.open, hedgeMs: 200 }))).toBe(1);
+  } finally {
+    globalThis.setTimeout = real;
+  }
+  expect(delays).toContain(120000);
+  expect(delays).not.toContain(60000);
+});
+
 // The browser voice (used when Ava is slow) must be a lady's voice too: a Mac lists Daniel and Google UK English Male
 // before Samantha, and the old picker took the first "good" name it met.
 test('the browser fallback voice is a lady, never Daniel or a Male voice when a lady is there', () => {
