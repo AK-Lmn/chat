@@ -179,7 +179,7 @@ export function cspWithPod(pod, origin) {
   const ws = origin.replace(/^http/, 'ws');
   return SECURITY['content-security-policy'].replace("script-src 'unsafe-inline'", `script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: ${from} ${new URL('../cfworker2browser/', from).href}`).replace("connect-src 'self'", `connect-src 'self' ${ws} ${from}`) + `; worker-src blob: ${new URL('../cfworker2browser/', from).href}`;
 }
-const html = (body, status = 200, extra = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...extra } });
+const html = (body, status = 200, extra = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', vary: 'Accept-Encoding', ...SECURITY, ...extra } });
 // '2 tries, won 2 | 1 at0 o412 s520 a- x | 2 at800 o1190 s1290 a1450': for each ask of the voice, ms from the request
 // to its start (at), socket open (o), Microsoft's turn start (s) and first audio (a); x = it failed.
 export function voiceDesc(info = {}) {
@@ -543,7 +543,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
   if (request.method === 'POST' && path === '/github/run-result') return runResult(request, { ...env, PUBLIC_ORIGIN: origin }, { fetchImpl, waitUntil });
 
   // The app kit (Astryx look) as a stylesheet, for pages and apps that are not published as one file.
-  if (request.method === 'GET' && path === '/_kit/astryx.css') return new Response(KIT_CSS, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } });
+  if (request.method === 'GET' && path === '/_kit/astryx.css') return new Response(KIT_CSS, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff', vary: 'Accept-Encoding' } });
 
   if (path.startsWith('/shop/')) {
     const shop = await handleShop(request, env, { fetchImpl, commerceConn, now });

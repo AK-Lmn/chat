@@ -91,5 +91,5 @@ export function appAsset(path) {
   else if (name === 'app' && ext === 'js') body = APP_JS;
   else if (name === 'app' && ext === 'css') body = APP_CSS;
   else return null;
-  return new Response(body, { headers: { 'content-type': TYPES[ext], 'cache-control': now ? 'public, max-age=31536000, immutable' : 'no-store', 'x-content-type-options': 'nosniff' } });
+  return new Response(body, { headers: { 'content-type': TYPES[ext], 'cache-control': now ? 'public, max-age=31536000, immutable' : 'no-store', 'x-content-type-options': 'nosniff', ...(ext !== 'woff2' ? { vary: 'Accept-Encoding' } : {}) } });
 }

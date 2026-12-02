@@ -125,6 +125,21 @@ test('the computers dialog uses a short key placeholder that fits', async () => 
   expect(src).toContain('placeholder="Paste key"');
 });
 
+test('compressible HTML and /_app/ JS/CSS responses carry Vary: Accept-Encoding while fonts do not (#716)', async () => {
+  const { default: worker } = await import('../src/index.js');
+  const env = { SESSION_SECRET: 'x'.repeat(32) };
+  const get = (p) => worker.fetch(new Request('https://chat.test' + p), env);
+  for (const p of ['/', '/ja/', APP_JS_PATH, APP_CSS_PATH]) {
+    const r = await get(p);
+    expect(r.headers.get('vary')).toBe('Accept-Encoding');
+  }
+  const firstFont = Object.keys(APP_FONTS)[0];
+  if (firstFont) {
+    const rf = await get(firstFont);
+    expect(rf.headers.get('vary')).toBe(null);
+  }
+});
+
 test('all locale meta descriptions stay within 160 characters', () => {
   for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es', 'da']) {
     const html = chatPage({ lang });
