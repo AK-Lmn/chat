@@ -46,7 +46,7 @@ function Weather({d}) {
         <div className="wbig"><SkyIcon kind={d.now.icon} size={56} /><span className="wtemp">{fmtT(d.now.temp)}</span><span className="wunit">{d.unit}</span></div>
         <div className="wmeta">
           <span>{d.now.sky}</span><span>{'Feels like ' + fmtT(d.now.feels)}</span>
-          <span>{'Humidity ' + (d.now.humidity == null ? '–' : d.now.humidity + '%')}</span>
+          {d.now.humidity == null ? null : <span>{'Humidity ' + d.now.humidity + '%'}</span>}
           <span>{'Wind ' + (d.now.wind == null ? '–' : Math.round(d.now.wind) + ' ' + d.wind)}</span>
         </div>
         <div className="wplace">{d.place}</div>

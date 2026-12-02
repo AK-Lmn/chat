@@ -714,7 +714,7 @@ const WIDGET_DRAW={
   web(d){const c=node('div','wg wgweb');c.appendChild(node('span','','Read '+d.host+(d.count?' ('+d.count+' items)':'')));return c;},
   weather(d){const c=node('div','wg wgw');
     const top=node('div','wtop'),big=node('div','wbig');big.appendChild(skyIcon(d.now.icon,56));big.appendChild(node('span','wtemp',fmtT(d.now.temp)));big.appendChild(node('span','wunit',d.unit));
-    const meta=node('div','wmeta');[d.now.sky,'Feels like '+fmtT(d.now.feels),'Humidity '+(d.now.humidity==null?'–':d.now.humidity+'%'),'Wind '+(d.now.wind==null?'–':Math.round(d.now.wind)+' '+d.wind)].forEach(t=>meta.appendChild(node('span','',t)));
+    const meta=node('div','wmeta');[d.now.sky,'Feels like '+fmtT(d.now.feels),d.now.humidity==null?null:'Humidity '+d.now.humidity+'%','Wind '+(d.now.wind==null?'–':Math.round(d.now.wind)+' '+d.wind)].filter(t=>t!=null).forEach(t=>meta.appendChild(node('span','',t)));
     top.append(big,meta,node('div','wplace',d.place));c.appendChild(top);
     const ts=d.hours.map(h=>h.temp).filter(v=>v!=null);
     if(ts.length>1){const lo=Math.min.apply(null,ts),hi=Math.max.apply(null,ts),W=560,H=70,pad=14,n=d.hours.length;
