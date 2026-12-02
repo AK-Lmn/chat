@@ -48,10 +48,13 @@ function pageLangScript(lang, geo, acceptLanguage) {
   return wantsUk(geo, acceptLanguage) ? `\n<script>${geo === 'UA' ? 'window.__GEO="UA";' : ''}${i18nScript()}</script>` : '';
 }
 
+// Locales that read right-to-left. Only `ar` ships today; he/fa/ur stay listed so a future language page gets dir=rtl without another pass (#731).
+export const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
+
 export function chatPage({ login = null, anon = false, connected = [], models = [], names = {}, theme = 'earth', here = null, pod = '', inf = '', embed = false, autoSubmit = false, lang = 'en', geo = '', acceptLanguage = '' } = {}) {
   const boot = { embed, autoSubmit, login, anon, connected, models, names, theme, here, pod, inf, cats: CATS, cards: PROVIDER_CARDS, providerNames: PROVIDER_NAMES, keyPages: KEY_PAGES, appUrl: GITHUB_APP_URL, computersUrl: COMPUTERS_URL };
   const LANGS = ['ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es'];
-  return `<!doctype html><html lang="${LANGS.includes(lang) ? lang : 'en'}"${lang === 'ar' ? ' dir="rtl"' : ''}><head><meta charset="utf-8">
+  return `<!doctype html><html lang="${LANGS.includes(lang) ? lang : 'en'}"${RTL_LANGS.has(lang) ? ' dir="rtl"' : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>${TITLES[lang] || 'Flisk Chat'}</title>${seoHead(lang)}
 ${ICON_HEAD}

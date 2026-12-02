@@ -317,3 +317,6 @@ html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-contro
 @media (max-width:600px){
 html .astryx-chat-composer.astryx-chat-composer.one-row [contenteditable]{max-height:66px!important;overflow-y:auto!important}
 }
+
+/* Shortcut keycaps are physical keys: keep ⌘ ⇧ O left-to-right on RTL pages (#731). The cluster still sits at the button's inline-end. */
+.astryx-kbd{direction:ltr;unicode-bidi:isolate}
