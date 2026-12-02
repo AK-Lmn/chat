@@ -73,6 +73,9 @@ try {
   await page.clock.runFor(800);
   assert.equal(await question.textContent(), 'Quiz complete');
   assert.equal(await score.textContent(), 'Score: 1/2');
+  // Every button left after a full run must be a working restart control.
+  const completionButtons = page.locator('#quiz button');
+  assert.deepEqual(await completionButtons.evaluateAll((buttons) => buttons.map((button) => button.id)), ['quiz-restart']);
   await restart.click();
   assert.equal(await question.textContent(), questions[0].prompt);
   assert.equal(await score.textContent(), 'Score: 0/2');
