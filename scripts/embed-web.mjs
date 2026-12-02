@@ -1,5 +1,5 @@
 // Turns web/dist (one app.js + one app.css) into src/app.generated.js, which the Worker imports.
-// Run through `cd web && bun run build`. The generated file is committed, so deploys need no build step.
+// Run through `cd web && bun run build`. The generated file and public/_app/ are NOT committed (gitignored): CI and deploy run the build, so PRs never conflict on the bundle.
 // The Worker serves the JS, the CSS and the fonts as files at /_app/<name>.<hash>.<ext> that browsers keep for a year
 // (#351), so the per-visitor HTML stays small. The hash changes whenever the content does.
 import {readFileSync, writeFileSync, existsSync, mkdirSync, rmSync} from 'node:fs';

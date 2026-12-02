@@ -6,3 +6,7 @@ evals/answers/last-run.md
 # Decrypted run output stays on this machine. Only the encrypted copies under runs/<id>/enc/ are committed.
 runs/*/*
 !runs/*/enc/
+
+# Built by `cd web && bun run build` (scripts/embed-web.mjs). CI and deploy build them; never commit.
+src/app.generated.js
+public/_app/
