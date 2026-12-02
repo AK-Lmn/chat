@@ -988,8 +988,8 @@ describe('the bar on a published page', () => {
     for (const html of ['<html><body><footer>last line</footer></body></html>', '<html><footer>no body tag</footer></html>']) {
       const made = await publishSite(e, 'octo', html, ORIGIN);
       const text = await (await handle(new Request(made.url), e, {})).text();
-      expect(text).toContain('body{padding-bottom:40px!important}');
-      expect(text.indexOf('padding-bottom:40px')).toBeLessThan(text.indexOf('Made with Flisk Chat'));
+      expect(text).toContain('body{padding-bottom:80px!important}');
+      expect(text.indexOf('padding-bottom:80px')).toBeLessThan(text.indexOf('Made with Flisk Chat'));
       expect(text).toContain('https://github.com/flisk-sh/chat/issues/new');
       expect(text).not.toContain('flisk-sh/fleet');
       expect(text).toContain(html.includes('last') ? 'last line' : 'no body tag');
@@ -1057,7 +1057,7 @@ describe('a published page can save to localStorage inside the sandbox', () => {
     expect(win.name).toBe('');
   });
 
-  test('the served page carries the shim and a one-line bar that lets taps through', async () => {
+  test('the served page carries the shim and a wrapping warning bar that lets taps through', async () => {
     const e = env();
     const made = await publishSite(e, 'octo', '<html><head></head><body><script>localStorage.setItem("k","v")</script></body></html>', ORIGIN);
     const pageRes = await handle(new Request(made.url), e, {});
@@ -1067,7 +1067,9 @@ describe('a published page can save to localStorage inside the sandbox', () => {
     expect(text.indexOf('flisk-site-storage')).toBeLessThan(text.indexOf('localStorage.setItem("k"'));
     const bar = text.slice(text.indexOf('Made with Flisk Chat') - 400);
     expect(bar).toContain('pointer-events:none');
-    expect(bar).toContain('white-space:nowrap');
+    expect(bar).toContain('overflow-wrap:anywhere');
+    expect(bar).toContain('Avoid entering private information.');
+    expect(bar).toContain('min-width:44px;min-height:44px');
     expect(bar).toMatch(/<a [^>]*pointer-events:auto[^>]*>report<\/a>/);
   });
 });
