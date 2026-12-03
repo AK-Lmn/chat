@@ -60,7 +60,7 @@ export * from './limits.js';
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
 const SECURITY_TXT = `Contact: https://github.com/flisk-sh/chat/security/advisories/new
-Expires: 2027-06-01T00:00:00Z
+Expires: 2027-12-01T00:00:00Z
 Preferred-Languages: en
 Canonical: https://chat.flisk.si/.well-known/security.txt
 `;
@@ -402,7 +402,7 @@ let touchIconETag;
 async function siteResponse(request, row) {
   // One line that never wraps (a wrapped bar grew to 3 lines on a phone and sat over the page's bottom tabs), and it lets taps through
   // to the page below; only the report link takes taps.
-  const bar = `<div style="position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;background:#111;color:#eee;font:12px/16px ui-monospace,Menlo,monospace;padding:4px 10px;z-index:2147483647;pointer-events:none"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Made with Flisk Chat by @${String(row.login).replace(/[^A-Za-z0-9-]/g, '')} · anyone can make a page here, so only enter what you would enter on any site</span><a style="color:#7ee787;flex:none;pointer-events:auto" href="https://github.com/flisk-sh/chat/issues/new?title=Report%20chat%20page%20${row.id}">report</a></div>`; (fix: revalidate published pages and touch icon)
+  const bar = `<div style="position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;background:#111;color:#eee;font:12px/16px ui-monospace,Menlo,monospace;padding:4px 10px;z-index:2147483647;pointer-events:none"><span style="flex:1;min-width:0;overflow-wrap:anywhere">Made with Flisk Chat by @${String(row.login).replace(/[^A-Za-z0-9-]/g, '')} · Avoid entering private information.</span><a style="color:#7ee787;flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;pointer-events:auto" href="https://github.com/flisk-sh/chat/issues/new?title=Report%20chat%20page%20${row.id}">report</a></div>`;
   // The bar is fixed to the bottom edge: leave room under the page so its last line is not hidden behind it.
   const room = '<style>body{padding-bottom:80px!important}</style>';
   const page = withStorageShim(withKit(row.html));
