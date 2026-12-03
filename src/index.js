@@ -60,7 +60,7 @@ export * from './limits.js';
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
 const SECURITY_TXT = `Contact: https://github.com/flisk-sh/chat/security/advisories/new
-Expires: 2027-06-01T00:00:00Z
+Expires: 2027-11-01T00:00:00Z
 Preferred-Languages: en
 Canonical: https://chat.flisk.si/.well-known/security.txt
 `;
