@@ -25,6 +25,9 @@ LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 FLEET_URL = "https://fleet.flisk.si"
 INFERENCE_URL = "https://inference.flisk.si/v1/chat/completions"
 INFERENCE_MODEL = "flisk-wolf-chat"
+# Connectors (connectors.flisk.si, flisk-sh/connectors) for signed-in visitors: weather, maps, web search, GitHub, Linear, Thor and the
+# rest. Needs the secret CONNECTORS_APP_SECRET (the "chat" entry of the connectors APP_SECRETS). Set to "0" to go back to the old paths.
+CONNECTORS_GATEWAY = "1"
 # Links on our own host. Set only after DNS and routes exist (an A record for app.flisk.si and a wildcard *.app.flisk.si, proxied, and
 # routes app.flisk.si/* and *.app.flisk.si/* to this Worker): APP_ORIGIN is where published pages are linked, APP_HOST where sandbox
 # previews are shown as <name>-<port>.APP_HOST.
@@ -46,6 +49,11 @@ service = "citable"
 [[services]]
 binding = "MAPS"
 service = "flisk-maps"
+
+# connectors.flisk.si for every connector call (src/connectors-gateway.js). Same reason as above.
+[[services]]
+binding = "CONNECTORS"
+service = "flisk-connectors"
 
 # Problems go to traces.flisk.si (flisk-sh/traces). Secret TRACE_KEY is this app's key there.
 [[services]]
