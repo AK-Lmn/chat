@@ -45,10 +45,8 @@ function weatherResult(data) {
 // The forecast from connectors.flisk.si gives words, not WMO codes, so the card's icon is read off the word.
 const iconOf = (label) => (/thunder/i.test(label) ? 'storm' : /snow/i.test(label) ? 'snow' : /rain|drizzle|shower/i.test(label) ? 'rain' : /clear/i.test(label) ? 'sun' : /partly/i.test(label) ? 'partly' : 'cloud');
 
-// The same card through connectors.flisk.si (weather.find_place, then weather.forecast). The gateway's forecast has no
-// hourly line and no humidity (ADR 0109: forecast returns now and days only), so those are left empty. The card then
-// draws without its 24-hour line and without a humidity item (web/src/Cards.jsx, src/page.js), not with a placeholder.
-// Restoring them needs hourly and humidity in the connectors forecast contract, which is a connectors change.
+// The same card through connectors.flisk.si (weather.find_place, then weather.forecast). The forecast carries humidity
+// and the next 24 hours (connectors #292); an older connectors build without them leaves those parts of the card out.
 async function weatherViaGateway({ place, units }, gateway, fetch) {
   const f = units === 'f';
   const found = await readVia(gateway.env, gateway.login, 'weather', 'find_place', { name: place }, fetch);
@@ -61,8 +59,9 @@ async function weatherViaGateway({ place, units }, gateway, fetch) {
   const days = w.days.map((d) => ({ date: d.date, sky: d.sky, icon: iconOf(d.sky), high: num(d.max), low: num(d.min), rain: num(d.rainPct) }));
   const data = {
     place: [g.name, g.country].filter(Boolean).join(', '), unit: f ? '°F' : '°C', wind: f ? 'mph' : 'km/h',
-    now: { temp: num(w.now.temp), feels: num(w.now.feelsLike), humidity: null, wind: f && num(w.now.windKmh) !== null ? Math.round(w.now.windKmh * 0.621371 * 10) / 10 : num(w.now.windKmh), sky: w.now.sky, icon: iconOf(w.now.sky) },
-    hours: [], days,
+    now: { temp: num(w.now.temp), feels: num(w.now.feelsLike), humidity: num(w.now.humidity), wind: f && num(w.now.windKmh) !== null ? Math.round(w.now.windKmh * 0.621371 * 10) / 10 : num(w.now.windKmh), sky: w.now.sky, icon: iconOf(w.now.sky) },
+    hours: (Array.isArray(w.hours) ? w.hours : []).slice(0, 8).filter((h) => h && typeof h.time === 'string' && /^\d\d:\d\d$/.test(h.time)).map((h) => ({ time: h.time, temp: num(h.temp) })),
+    days,
   };
   return weatherResult(data);
 }
