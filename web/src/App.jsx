@@ -486,13 +486,13 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
 
   // Take your time: the plain request answers first; this second request works longer and fills a pill under the answer.
   const longCtl = useRef([]);
-  const startLong = useCallback((idx, payload) => {
+  const startLong = useCallback((idx, payload, rid) => {
     const ac = new AbortController(); longCtl.current.push(ac);
     let lt = newTurn(payload.task);
-    const putL = (nt, state) => { lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state}}; return c; }); };
+    const putL = (nt, state, limit) => { lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state, ...(limit ? {limit} : {})}}; return c; }); };
     putL(lt, 'cook');
-    runTask({...payload, task: frame(payload.task, 'long')}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
-      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done'); })
+    runTask({...payload, task: frame(payload.task, 'long'), ...(rid ? {longOf: rid} : {})}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
+      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done', res.status === 429 ? limitInfo(res.body, payload.task) : undefined); })
       .catch(() => { if (!ac.signal.aborted) putL(lt, 'error'); });
   }, []);
   const switchLong = (i) => {
@@ -514,10 +514,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t}]));
     setLimit(null); setBusy(true);
     const ac = new AbortController(); ctl.current = ac;
+    const rid = opts.long && !opts.reuse ? crypto.randomUUID() : '';
     const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
-    if (opts.long && !opts.reuse) startLong(idx, payload);
+    if (opts.long && !opts.reuse) startLong(idx, payload, rid);
     let res;
-    try { res = await runTask(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
+    try { res = await runTask(rid ? {...payload, rid} : payload, (ev) => put(applyEv(t, ev)), ac.signal); }
     catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; if (res.status === -1) put({...t, error: {message: 'Could not reach Chat. Check your connection and try again.', kind: 'busy'}}); }
     setBusy(false); ctl.current = null;
     if (res.status === 401) {

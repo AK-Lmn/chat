@@ -1070,7 +1070,21 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const missing = order.find((p) => !connections[p]);
       if (missing) return json(400, { error: `${missing} is not connected yet. Connect it, or tick another computer` });
       // Only the shared free model counts against the daily cap; the visitor's own key costs us nothing.
-      const admitted = await admitTask(login, chosen);
+      const rid = typeof body.rid === 'string' && body.rid.length > 0 && body.rid.length <= 64 ? body.rid : '';
+      const longOf = typeof body.longOf === 'string' && body.longOf.length > 0 && body.longOf.length <= 64 ? body.longOf : '';
+      const cache = globalThis.caches?.default;
+      const whoId = await who(login);
+      const ridUrl = (id) => `https://flisk.internal/long-rid/${encodeURIComponent(whoId)}/${encodeURIComponent(id)}`;
+      let admitted;
+      if (longOf && chosen.free && cache && (await cache.match(ridUrl(longOf)))) {
+        await cache.delete(ridUrl(longOf));
+        admitted = { m: answeredModel(modelFrom(env, fetchImpl, chosen, freeModelOpts(env, whoId, anon))), refund: async () => false };
+      } else {
+        admitted = await admitTask(login, chosen);
+        if (!admitted.refuse && rid && chosen.free && cache) {
+          await cache.put(ridUrl(rid), new Response('1', { headers: { 'cache-control': 'max-age=90000' } }));
+        }
+      }
       if (admitted.refuse) { await sendTrace(env, { route: '/api/run', kind: 'capped', why: 'the free daily limit stopped a task', status: 429 }, fetchImpl); return json(429, admitted.refuse); }
       const { m, refund } = admitted;
       const { readable, writable } = new TransformStream();
