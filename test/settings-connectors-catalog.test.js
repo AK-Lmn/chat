@@ -12,3 +12,10 @@ test('Settings draws ready and soon connectors from the Plugins catalog', () => 
   expect(settings).toContain('SOON_CONNECTORS.map');
   expect(settings).toContain('connector.voice.map');
 });
+
+test('Settings confirms which connector was disconnected', () => {
+  const settings = readFileSync(new URL('../web/src/Settings.jsx', import.meta.url), 'utf8');
+  expect(settings).toContain("github: 'GitHub disconnected. Chat can no longer read your pull requests and issues.'");
+  expect(settings).toContain("linear: 'Linear disconnected. Chat no longer has your Linear key.'");
+  expect(settings).toContain("body.delete ? (DISCONNECT_MESSAGES[body.id] || 'Disconnected.')");
+});

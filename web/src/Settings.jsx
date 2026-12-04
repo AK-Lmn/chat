@@ -165,6 +165,11 @@ function GitHub() {
 const CONNECTOR_ICONS = {search: MagnifyingGlassIcon, maps: MapPinIcon, weather: CloudIcon};
 const connectorNames = new Intl.ListFormat('en');
 
+const DISCONNECT_MESSAGES = {
+  github: 'GitHub disconnected. Chat can no longer read your pull requests and issues.',
+  linear: 'Linear disconnected. Chat no longer has your Linear key.',
+};
+
 // Ready connectors can run without setup unless they need sign-in. GitHub uses the sign-in, Linear needs the visitor's own API key (checked with
 // Linear, encrypted before it is stored, never shown again).
 function Connectors({data, reload}) {
@@ -177,7 +182,7 @@ function Connectors({data, reload}) {
       const r = await fetch('/api/connector-key', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setMsg({text: 'Not saved: ' + (j.error || 'try again'), bad: true});
-      else { setMsg({text: body.delete ? 'Deleted. Chat no longer has your Linear key.' : 'Saved' + (j.name ? ' for ' + j.name : '') + '. Try saying "my issues".', bad: false}); setKey(''); reload(); }
+      else { setMsg({text: body.delete ? (DISCONNECT_MESSAGES[body.id] || 'Disconnected.') : 'Saved' + (j.name ? ' for ' + j.name : '') + '. Try saying "my issues".', bad: false}); setKey(''); reload(); }
     } catch (_) { setMsg({text: 'Could not reach the server. Try again.', bad: true}); }
     setBusy(false);
   }, [reload]);
