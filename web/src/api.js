@@ -69,7 +69,10 @@ export const saveSecret = (k, v) => {
   return run;
 };
 export const lsSet = (k, v) => {
-  if (isSecret(k)) return saveSecret(k, v);
+  if (isSecret(k)) {
+    void saveSecret(k, v);
+    return;
+  }
   try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
 };
 export const keyFor = (prov) => lsGet('chat_key_' + prov);

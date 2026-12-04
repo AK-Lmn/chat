@@ -69,32 +69,33 @@ afterEach(() => {
 });
 
 describe('browser vault persistence', () => {
-  test('returns false and keeps key in memory only when indexedDB is missing', async () => {
-    delete globalThis.indexedDB;
-    const api = await loadApi('missing-1');
+  test.each([
+    {
+      name: 'indexedDB is missing',
+      tag: 'missing',
+      provider: 'openrouter',
+      value: 'sk-or-v1-TESTKEY',
+      setup: () => { delete globalThis.indexedDB; },
+    },
+    {
+      name: 'indexedDB.open rejects',
+      tag: 'reject',
+      provider: 'anthropic',
+      value: 'sk-ant-TESTKEY',
+      setup: () => { globalThis.indexedDB = makeFakeIdb({ failOpen: true }); },
+    },
+  ])('returns false when $name and loses the key on reload', async ({ tag, provider, value, setup }) => {
+    setup();
+    const api = await loadApi(`${tag}-1`);
     expect(await api.vaultReady).toBe(false);
     expect(api.vaultOk()).toBe(false);
-    expect(await api.saveSecret('chat_key_openrouter', 'sk-or-v1-TESTKEY')).toBe(false);
-    expect(api.keyFor('openrouter')).toBe('sk-or-v1-TESTKEY');
-    expect(api.keyPersisted('openrouter')).toBe(false);
+    expect(await api.saveSecret(`chat_key_${provider}`, value)).toBe(false);
+    expect(api.keyFor(provider)).toBe(value);
+    expect(api.keyPersisted(provider)).toBe(false);
 
-    const reloaded = await loadApi('missing-2');
+    const reloaded = await loadApi(`${tag}-2`);
     expect(await reloaded.vaultReady).toBe(false);
-    expect(reloaded.keyFor('openrouter')).toBe('');
-  });
-
-  test('returns false when indexedDB.open rejects and loses the key on reload', async () => {
-    globalThis.indexedDB = makeFakeIdb({ failOpen: true });
-    const api = await loadApi('reject-1');
-    expect(await api.vaultReady).toBe(false);
-    expect(api.vaultOk()).toBe(false);
-    expect(await api.saveSecret('chat_key_anthropic', 'sk-ant-TESTKEY')).toBe(false);
-    expect(api.keyFor('anthropic')).toBe('sk-ant-TESTKEY');
-    expect(api.keyPersisted('anthropic')).toBe(false);
-
-    const reloaded = await loadApi('reject-2');
-    expect(await reloaded.vaultReady).toBe(false);
-    expect(reloaded.keyFor('anthropic')).toBe('');
+    expect(reloaded.keyFor(provider)).toBe('');
   });
 
   test('persists encrypted keys across reloads when indexedDB works and preserves master migration', async () => {
@@ -138,15 +139,18 @@ describe('browser vault persistence', () => {
   });
 
   test('saveSecret awaits pending vaultReady and lsSet delegates for chat_key_*', async () => {
-    globalThis.indexedDB = makeFakeIdb({ failOpen: true });
+    const stores = new Map();
+    globalThis.indexedDB = makeFakeIdb({ stores });
     const api = await loadApi('race');
     // Intentionally do not await api.vaultReady before calling saveSecret / lsSet.
     const first = api.saveSecret('chat_key_anthropic', 'sk-ant-race');
-    const second = api.lsSet('chat_key_openai', 'sk-openai-race');
-    expect(await first).toBe(false);
-    expect(await second).toBe(false);
+    api.lsSet('chat_key_openai', 'sk-openai-race');
+    expect(await first).toBe(true);
+    // Subsequent queued secret save waits behind lsSet's queued vault write.
+    expect(await api.saveSecret('chat_key_probe', 'sk-probe')).toBe(true);
     expect(api.keyFor('anthropic')).toBe('sk-ant-race');
     expect(api.keyFor('openai')).toBe('sk-openai-race');
+    expect(api.keyPersisted('openai')).toBe(true);
   });
 });
 
