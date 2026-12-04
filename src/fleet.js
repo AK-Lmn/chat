@@ -24,7 +24,11 @@ export function fleetClient(env, login, fetchImpl = fetch) {
     return { status: res.status, data, error: res.status >= 400 ? data.error || `fleet answered ${res.status}` : null };
   };
   return {
-    connections: async () => (await call('GET', '/v1/connections')).data.connections || {},
+    connections: async () => {
+      const r = await call('GET', '/v1/connections');
+      if (r.error) throw new Error(r.error);
+      return r.data.connections || {};
+    },
     connect: async (provider, key) => call('PUT', `/v1/connections/${encodeURIComponent(provider)}`, { key }),
     // order: provider ids to use, in this order; empty means fleet picks the cheapest of the connected ones.
     // public: a computer that can later give a port a public URL (share.js). Fleet starts a normal one where that is not possible.
