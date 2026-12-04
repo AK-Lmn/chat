@@ -1,4 +1,6 @@
 // Plugin chat.history-search: searches past chats stored in this browser by spoken or typed phrase.
+import {chatLabel} from './chat-store.js';
+
 const QUESTION = /^(?:how|why|when|where|explain)\b|^what\s+(?:is|are|was|were)\b/i;
 const LEAD = /^(?:(?:please|can you|could you|hey flisk|flisk)[,\s]+)*/i;
 
@@ -58,6 +60,7 @@ export function searchChatHistory(chats, query) {
   for (const c of chats) {
     if (!c || typeof c !== 'object') continue;
     const title = String(c.title || '');
+    const name = String(c.name || '').trim();
     const memo = String(c.memo || '');
     const msgs = Array.isArray(c.msgs) ? c.msgs : [];
     let bestScore = 0;
@@ -81,26 +84,28 @@ export function searchChatHistory(chats, query) {
       else if (terms.length > 1 && terms.every((t) => low.includes(t))) consider(user ? 45 : 25, user ? 'user' : 'assistant', content);
     }
 
-    const tLow = title.toLowerCase();
-    if (tLow.includes(q)) consider(80, 'title', title);
-    else if (terms.length > 1 && terms.every((t) => tLow.includes(t))) consider(30, 'title', title);
+    for (const label of [name, title]) {
+      const low = label.toLowerCase();
+      if (low.includes(q)) consider(80, 'title', label);
+      else if (terms.length > 1 && terms.every((t) => low.includes(t))) consider(30, 'title', label);
+    }
 
     const mLow = memo.toLowerCase();
     if (mLow.includes(q)) consider(50, 'memo', memo);
     else if (terms.length > 1 && terms.every((t) => mLow.includes(t))) consider(20, 'memo', memo);
 
     if (!bestScore && terms.length > 1) {
-      const joined = [title, memo, ...msgs.map((m) => (m && m.content) || '')].join('\n').toLowerCase();
+      const joined = [name, title, memo, ...msgs.map((m) => (m && m.content) || '')].join('\n').toLowerCase();
       if (terms.every((t) => joined.includes(t))) {
         const firstMatch = msgs.find((m) => m && m.content && terms.some((t) => m.content.toLowerCase().includes(t)));
-        consider(15, firstMatch?.role === 'user' ? 'user' : 'assistant', (firstMatch && firstMatch.content) || title || memo);
+        consider(15, firstMatch?.role === 'user' ? 'user' : 'assistant', (firstMatch && firstMatch.content) || name || title || memo);
       }
     }
 
     if (bestScore > 0) {
       hits.push({
         id: c.id,
-        title: title || 'Untitled',
+        title: chatLabel(c),
         at: Number(c.at) || 0,
         role: bestRole,
         snippet: snippetFor(bestText, terms, q),

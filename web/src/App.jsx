@@ -641,8 +641,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       setNotice('Type a topic to search your chat history, e.g. "find what I asked about pdfs".');
       return true;
     }
-    const current = hist.current.length ? [{id: chatId, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}] : [];
-    const pool = [...current, ...chats.filter((c) => c.id !== chatId)];
+    const current = chats.find((c) => c.id === chatId);
+    const pool = hist.current.length
+      ? [{...current, id: chatId, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}, ...chats.filter((c) => c.id !== chatId)]
+      : chats;
     const results = searchChatHistory(pool, q);
     setFilter(results.length ? q : '');
     setNotice(results.length ? 'Found ' + results.length + (results.length === 1 ? ' matching chat.' : ' matching chats.') : 'No past chats matched "' + q + '".');
