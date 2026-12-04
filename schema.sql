@@ -153,3 +153,12 @@ CREATE TABLE IF NOT EXISTS connector_grants (
   updated TEXT NOT NULL,
   PRIMARY KEY (login, connector)
 );
+
+-- Atomic daily and burst rate-limit counters (src/limits.js).
+CREATE TABLE IF NOT EXISTS limits (
+  day TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, scope, id)
+);
