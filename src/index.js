@@ -481,7 +481,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     }
     const probe = async (u, call = fetchImpl) => {
       try {
-        const r = await call(u, { method: 'GET', headers: { 'user-agent': 'flisk-chat-health' } });
+        const r = await call(u, { method: 'GET', headers: { 'user-agent': 'flisk-chat-health' }, signal: AbortSignal.timeout(5000) });
         const text = r.status >= 500 || r.status === 403 ? (await r.text()).slice(0, 120) : '';
         return { status: r.status, ...(text ? { body: text } : {}) };
       } catch (e) {

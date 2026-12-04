@@ -14,17 +14,18 @@ function route(action, id) {
 
 export function fleetClient(env, login, fetchImpl = fetch) {
   const base = (env.FLEET_URL || 'https://fleet.flisk.si').replace(/\/$/, '');
-  const call = async (method, path, body) => {
+  const call = async (method, path, body, timeoutMs = 10_000) => {
     const res = await fetchImpl(`${base}${path}`, {
       method,
       headers: { authorization: `Bearer ${env.FLEET_SERVICE_SECRET}`, 'x-on-behalf-of': login, 'content-type': 'application/json', 'user-agent': 'flisk-chat' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data, error: res.status >= 400 ? data.error || `fleet answered ${res.status}` : null };
   };
   return {
-    connections: async () => (await call('GET', '/v1/connections')).data.connections || {},
+    connections: async () => (await call('GET', '/v1/connections', undefined, 8_000)).data.connections || {},
     connect: async (provider, key) => call('PUT', `/v1/connections/${encodeURIComponent(provider)}`, { key }),
     // order: provider ids to use, in this order; empty means fleet picks the cheapest of the connected ones.
     // public: a computer that can later give a port a public URL (share.js). Fleet starts a normal one where that is not possible.
