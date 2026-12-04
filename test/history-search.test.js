@@ -118,6 +118,15 @@ describe('chat history matching and ranking', () => {
     expect(summary).toContain('**Coffee shop website** — You asked:');
     expect(formatHistorySummary('k8s', [])).toBe('No past chats in this browser matched "k8s".');
   });
+
+  test('escapes Markdown punctuation in a custom name and its matching snippet', () => {
+    const renamed = renameChat(chats, 'c1', 'Taxes *2026* [draft]');
+    const hits = searchChatHistory(renamed, '2026');
+    const summary = formatHistorySummary('2026', hits);
+    const escaped = String.raw`Taxes \*2026\* \[draft\]`;
+    expect(summary).toContain(`**${escaped}**`);
+    expect(summary).toContain(`Title: ${escaped}`);
+  });
 });
 
 describe('App.jsx and Plugins.jsx wiring', () => {

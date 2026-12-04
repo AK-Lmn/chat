@@ -317,6 +317,7 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 @media (prefers-reduced-motion:reduce){.ans-tools{transition:none}}
 
 /* Chat rows: the pin, rename and delete icons show on hover or keyboard focus, and on the open chat; always on touch screens. */
+.chat-row[data-name-match]{outline:1px solid currentColor;outline-offset:-1px}
 .chat-row .row-actions{opacity:0;transition:opacity .12s ease}
 .chat-row:hover .row-actions,.chat-row:focus-within .row-actions,.chat-row[data-selected] .row-actions{opacity:1}
 @media (hover:none){.chat-row .row-actions{opacity:1}}

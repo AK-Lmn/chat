@@ -26,7 +26,7 @@ const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 
 // One past chat in the sidebar. Click opens it. Hover or focus shows pin, rename and delete (each with a tooltip and its key);
 // right-click, the context-menu key or a long press shows the full menu, every item with its key. F2 renames, Delete removes
 // (with Undo). Rename happens in place: Enter saves, Esc and clicking away cancel.
-export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, onDelete, onCopyLink, onNewTab}) {
+export function ChatRow({chat, selected, nameMatch, onOpen, onRename, onPin, onDuplicate, onDelete, onCopyLink, onNewTab}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const box = useRef(null);
@@ -64,7 +64,7 @@ export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, o
 
   return (
     <ContextMenu label={'Actions for chat: ' + label} items={items}>
-      <div className="chat-row" data-selected={selected ? '' : undefined} title={ago(chat.at)}>
+      <div className="chat-row" data-selected={selected ? '' : undefined} data-name-match={nameMatch ? '' : undefined} title={ago(chat.at)}>
         <SideNavItem label={label} icon={chat.pinned ? MapPinIcon : ChatBubbleLeftIcon} isSelected={selected} onClick={() => onOpen(chat)}
           onKeyDown={(e) => {
             if (e.key === 'F2') { e.preventDefault(); start(); }

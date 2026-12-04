@@ -124,14 +124,17 @@ export function matchesChat(chat, query) {
   return searchChatHistory([chat], q).length > 0;
 }
 
+// CommonMark backslash escapes apply to ASCII punctuation inside inline text.
+const markdownText = (text) => String(text).replace(/[\r\n]+/g, ' ').replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g, '\\$&');
+
 export function formatHistorySummary(query, results) {
   if (!results || !results.length) {
-    return `No past chats in this browser matched "${query}".`;
+    return `No past chats in this browser matched "${markdownText(query)}".`;
   }
   const count = results.length === 1 ? '1 matching chat' : `${results.length} matching chats`;
   const lines = results.slice(0, 6).map((r) => {
     const who = r.role === 'user' ? 'You asked' : r.role === 'assistant' ? 'Reply' : r.role === 'memo' ? 'Summary' : 'Title';
-    return `- **${r.title}** — ${who}: ${r.snippet}`;
+    return `- **${markdownText(r.title)}** — ${who}: ${markdownText(r.snippet)}`;
   });
-  return `Found ${count} for **${query}**:\n\n${lines.join('\n')}`;
+  return `Found ${count} for **${markdownText(query)}**:\n\n${lines.join('\n')}`;
 }
