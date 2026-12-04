@@ -332,6 +332,33 @@ export async function cleanPods(env, fetchImpl = fetch, now = new Date().toISOSt
   return { due: results.length, stopped };
 }
 
+const ANALYTICS_DAYS = 90;
+
+export async function cleanExpired(env, nowMs = Date.now(), batchLimit = 200) {
+  if (!env?.DB) return { sites: 0, videos: 0, images: 0, site_photos: 0, task_runs: 0, review_runs: 0, user_days: 0 };
+  const siteCutoff = new Date(nowMs - SITE_DAYS * 86400_000).toISOString();
+  const imageCutoff = new Date(nowMs - IMAGE_DAYS * 86400_000).toISOString();
+  const analyticsCutoff = new Date(nowMs - ANALYTICS_DAYS * 86400_000).toISOString();
+  const dayCutoff = analyticsCutoff.slice(0, 10);
+
+  const del = async (table, col, cutoff) => {
+    const res = await env.DB.prepare(
+      `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${col} < ? LIMIT ?)`
+    ).bind(cutoff, batchLimit).run();
+    return res?.meta?.changes ?? 0;
+  };
+
+  return {
+    sites: await del('sites', 'created', siteCutoff),
+    videos: await del('videos', 'created', siteCutoff),
+    images: await del('images', 'created', imageCutoff),
+    site_photos: await del('site_photos', 'day', dayCutoff),
+    task_runs: await del('task_runs', 'created', analyticsCutoff),
+    review_runs: await del('review_runs', 'created', analyticsCutoff),
+    user_days: await del('user_days', 'day', dayCutoff),
+  };
+}
+
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 // Serves the mp4 with byte ranges, which Safari needs to play a <video>.
@@ -1124,6 +1151,7 @@ export default {
   // Hourly (wrangler.toml [triggers]): delete computers that are past their time.
   scheduled: (event, env, ectx) => {
     ectx.waitUntil(cleanPods(env).then((r) => console.log('cleanPods', JSON.stringify(r))));
+    ectx.waitUntil(cleanExpired(env).then((r) => console.log('cleanExpired', JSON.stringify(r))).catch((e) => console.log('cleanExpired failed', String(e?.message || e))));
     ectx.waitUntil(reportLostReviews(env).then((r) => console.log('lostReviews', JSON.stringify(r))).catch((e) => console.log('lostReviews failed', String(e?.message || e))));
   },
 };
