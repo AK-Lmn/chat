@@ -567,6 +567,8 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   }, [busy]);
 
   const toast = useToast();
+  // The phone chat drawer. Declared before the runner below, which takes setNavOpen at render time (TDZ otherwise: blank page).
+  const [navOpen, setNavOpen] = useState(false);
   const runnerRef = useRef(null);
   const stateRef = useRef(null);
   const persist = useCallback((id) => runnerRef.current.persist(id), []);
@@ -852,7 +854,6 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   };
   pick.free = sel.free;
 
-  const [navOpen, setNavOpen] = useState(false); // the phone chat drawer
   const newChat = () => runnerRef.current.newChat();
   // Delete one past chat from this browser (#355). Deleting the open chat starts a new one.
   // No confirm box: the chat goes at once and a toast offers Undo for a few seconds.
