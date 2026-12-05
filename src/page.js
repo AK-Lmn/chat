@@ -543,7 +543,9 @@ html .side .newchat,html .side .search{display:flex;align-items:center;justify-c
 `;
 
 const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist+Mono:wght@400;500;600&display=swap">';
-const FAVICON = `data:image/svg+xml,${encodeURIComponent(icon('chat', 32).replace(' aria-hidden="true" focusable="false"', ''))}`;
+// The chat bubble, inline on every page and served on its own at /favicon.ico (#627).
+export const FAVICON_SVG = icon('chat', 32).replace(' aria-hidden="true" focusable="false"', '');
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`;
 
 const DESC = 'Flisk Chat: describe a website, app, or task. It runs on a real computer and gives you the result and a live link. Free model, no sign-in needed.';
 // iPhone Safari does not shrink the page when the keyboard opens, so the full-height chat hides its
