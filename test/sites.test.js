@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { MAX_LAYOUT_BYTES, parseAction, runTask } from '../src/loop.js';
 import { SYSTEM } from '../src/prompt.js';
 import { BROWSER_NOTE } from '../src/browserpod.js';
-import { ACCENTS, cleanSite, LAYOUTS, photoPrompt, renderSite } from '../src/sites.js';
+import { ACCENTS, SITE_HELP, cleanSite, LAYOUTS, money, photoPrompt, renderSite } from '../src/sites.js';
 import { withPageLang } from '../src/lang.js';
 import { PHOTOS_PER_DAY, PHOTOS_PER_LOGIN, pollinationsPhoto, sitePhoto } from '../src/photo.js';
 
@@ -304,4 +304,47 @@ test('published About copy renders inline formatting, line breaks and lists', ()
   const html = renderSite(cleanSite({ layout: 'landing', title: 'カフェ東京', about: '**営業時間**\r\n月〜金 8:00–19:00\r\n- __土・日__\r\n- `水曜日`' }));
   expect(html).toContain('<p><strong>営業時間</strong><br>月〜金 8:00–19:00</p>');
   expect(html).toContain('<ul><li><strong>土・日</strong></li><li><code>水曜日</code></li></ul>');
+});
+
+describe('a price says which currency it is in (#826)', () => {
+  const plan = (price, extra = {}) => ({ layout: 'prices', title: 'Tidy', about: 'Weekly cleaning.', plans: [{ name: 'Basic', price, per: 'month', features: ['Kitchen'] }], ...extra });
+
+  test('a bare number takes the page currency, in the plans and in the facts strip', () => {
+    const html = renderSite(cleanSite(plan('29', { currency: '€' })));
+    expect(html).toContain('€29<small> / month</small>');
+    expect(html).not.toContain('>29<small>');
+    expect(html).toContain('Basic €29');
+  });
+
+  test('a price that already carries a symbol is left as the model wrote it', () => {
+    const html = renderSite(cleanSite(plan('£29', { currency: '€' })));
+    expect(html).toContain('£29<small> / month</small>');
+    expect(html).not.toContain('€£29');
+  });
+
+  test('a decimal price takes the currency too', () => {
+    const html = renderSite(cleanSite(plan('4.50', { currency: '$' })));
+    expect(html).toContain('$4.50');
+  });
+
+  test('menu items get it as well', () => {
+    const raw = { layout: 'menu', title: 'Hearth & Crumb', about: 'Bread every morning.', currency: '£', sections: [{ name: 'Bread', items: [{ name: 'Sourdough', price: '4.50' }] }] };
+    expect(renderSite(cleanSite(raw))).toContain('£4.50');
+  });
+
+  test('with no page currency a bare price is shown as it came', () => {
+    expect(renderSite(cleanSite(plan('29')))).toContain('>29<small> / month</small>');
+  });
+
+  test('the prompt the model reads shows a currency in both price examples', () => {
+    expect(SITE_HELP).toContain('"price": "€29"');
+    expect(SITE_HELP).toContain('"price": "£4.50"');
+    expect(SITE_HELP).toContain('"currency"');
+  });
+
+  test('money leaves a symbol-carrying price alone and prefixes a bare one', () => {
+    expect(money('£29', '€')).toBe('£29');
+    expect(money('29', '€')).toBe('€29');
+    expect(money('', '€')).toBe('');
+  });
 });

@@ -36,9 +36,10 @@ export const SITE_HELP = `{"site": {"layout": "landing", "look": "<cinematic|edi
 Extra fields per layout (all optional, short words, only what the user gave or plain sensible text; never invent a phone number, email or street address, chat adds "Add your ... here" lines itself):
 - landing: "button": "<call to action>", "features": [{"title": "", "text": ""}] (3 to 6)
 - portfolio: "skills": ["..."], "projects": [{"title": "", "text": "", "tag": ""}]
-- menu: "sections": [{"name": "Breakfast", "items": [{"name": "", "price": "", "text": ""}]}], "hours": ["Mon-Fri 8:00-18:00"]
+- menu: "sections": [{"name": "Breakfast", "items": [{"name": "", "price": "£4.50", "text": ""}]}], "hours": ["Mon-Fri 8:00-18:00"]
 - event: "when": "", "where": "<venue or city>", "button": "", "schedule": [{"time": "", "title": "", "text": ""}], "speakers": [{"name": "", "text": ""}]
-- prices: "plans": [{"name": "", "price": "", "per": "month", "features": [""], "best": true}], "faq": [{"q": "", "a": ""}]`;
+- prices: "currency": "<the symbol the user gave, e.g. £, €, $>", "plans": [{"name": "", "price": "€29", "per": "month", "features": [""], "best": true}], "faq": [{"q": "", "a": ""}]
+Every price carries its currency symbol ("€29", "£4.50"); a bare number ("29") is shown with the page's "currency" symbol instead.`;
 
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi;
 const PHONEISH = /\+?\(?\d[\d\s().-]{7,}\d/g;
@@ -51,6 +52,10 @@ export const str = (v, max = 160) => {
   return noContacts(String(v)).replace(/\s+/g, ' ').trim().slice(0, max);
 };
 const list = (v, n, fn) => (Array.isArray(v) ? v.slice(0, n).map(fn).filter(Boolean) : []);
+// A price written as a bare number ("29", "4.50") takes the page's currency symbol; one that already carries a
+// symbol ("£29") is left as the model wrote it (#826).
+const BARE_PRICE = /^\d[\d.,\s]*$/;
+export const money = (price, currency) => (currency && BARE_PRICE.test(price || '') ? `${currency}${price}` : price);
 const card = (o) => {
   const title = str(o?.title ?? o?.name, 80);
   const text = str(o?.text, 280);
@@ -79,6 +84,7 @@ export function cleanSite(raw) {
       ? noContacts(String(raw.about)).replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim().slice(0, 700)
       : '',
     button: str(raw.button, 40),
+    currency: str(raw.currency, 4),
   };
   if (layout === 'landing') s.features = list(raw.features, 6, card);
   if (layout === 'portfolio') {
@@ -193,7 +199,7 @@ function parts(s) {
   if (s.layout === 'menu') {
     if (s.about) out.push(['About', s.tagline || s.title, lead]);
     for (const m of s.sections)
-      out.push(['Menu', m.name || 'Menu', `<ul class="menu">${m.items.map((it) => `<li><div class="ln"><b>${esc(it.name)}</b><i></i>${it.price ? `<span class="pr">${esc(it.price)}</span>` : ''}</div>${it.text ? `<p>${esc(it.text)}</p>` : ''}</li>`).join('')}</ul>`]);
+      out.push(['Menu', m.name || 'Menu', `<ul class="menu">${m.items.map((it) => `<li><div class="ln"><b>${esc(it.name)}</b><i></i>${it.price ? `<span class="pr">${esc(money(it.price, s.currency))}</span>` : ''}</div>${it.text ? `<p>${esc(it.text)}</p>` : ''}</li>`).join('')}</ul>`]);
     if (s.hours.length) out.push(['Visit', 'Opening hours', rows(s.hours.map((h) => { const m = /^(\S+(?:\s*[-–]\s*\S+)?)\s+(.+)$/.exec(h); return m ? { n: m[1], t: m[2] } : { n: '', t: h }; }))]);
   }
   if (s.layout === 'event') {
@@ -203,7 +209,7 @@ function parts(s) {
   }
   if (s.layout === 'prices') {
     if (s.plans.length)
-      out.push(['Plans', 'Pick a plan', `<div class="grid plans">${s.plans.map((p) => `<div class="cell plan${p.best ? ' best' : ''}"><span class="n">${p.best ? 'Most popular' : esc(p.name)}</span>${p.best ? `<h3>${esc(p.name)}</h3>` : ''}<p class="price">${esc(p.price)}${p.per ? `<small> / ${esc(p.per)}</small>` : ''}</p>${p.features.length ? `<ul class="ticks">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<a class="btn ${p.best ? '' : 'ghost'}" href="#contact">Choose ${esc(p.name)} <span aria-hidden="true">→</span></a></div>`).join('')}</div>`]);
+      out.push(['Plans', 'Pick a plan', `<div class="grid plans">${s.plans.map((p) => `<div class="cell plan${p.best ? ' best' : ''}"><span class="n">${p.best ? 'Most popular' : esc(p.name)}</span>${p.best ? `<h3>${esc(p.name)}</h3>` : ''}<p class="price">${esc(money(p.price, s.currency))}${p.per ? `<small> / ${esc(p.per)}</small>` : ''}</p>${p.features.length ? `<ul class="ticks">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<a class="btn ${p.best ? '' : 'ghost'}" href="#contact">Choose ${esc(p.name)} <span aria-hidden="true">→</span></a></div>`).join('')}</div>`]);
     if (s.about) out.push(['About', s.tagline || s.title, lead]);
     if (s.faq.length) out.push(['Questions', 'Good to know', s.faq.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')]);
   }
@@ -215,7 +221,7 @@ function facts(s) {
   if (s.layout === 'event') return [s.when, s.where].filter(Boolean);
   if (s.layout === 'portfolio') return s.skills.slice(0, 3);
   if (s.layout === 'menu') return s.hours.slice(0, 3);
-  if (s.layout === 'prices') return s.plans.slice(0, 3).map((p) => `${p.name} ${p.price}`.trim());
+  if (s.layout === 'prices') return s.plans.slice(0, 3).map((p) => `${p.name} ${money(p.price, s.currency)}`.trim());
   return s.features.slice(0, 3).map((f) => f.title).filter(Boolean);
 }
 

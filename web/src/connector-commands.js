@@ -18,6 +18,7 @@ const PARSERS = { slack: parseSlackCommand, linear: parseLinearCommand, github: 
 
 export const CONNECTORS = catalog.plugins.filter((p) => p.group === 'Connectors');
 export const SOON_CONNECTORS = CONNECTORS.filter((p) => p.status === 'soon');
+export const SETUP_FREE_CONNECTORS = CONNECTORS.filter((p) => p.status === 'ready' && p.id !== 'github' && p.id !== 'linear');
 
 // { id, title, live, action, args } or null. args is what the parser read (cmd plus its fields); live says the server can run it.
 export function parseConnectorCommand(text) {
