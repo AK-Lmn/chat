@@ -30,6 +30,16 @@ bun test test
 node --test scripts/*.test.mjs evals/answers/*.test.mjs
 ```
 
+## What makes a good first issue
+
+- Name the file and function or component to edit.
+- Keep the fix to one or two files where possible.
+- Describe the expected behavior and how to reproduce the problem.
+- Include a test or command that verifies the fix without secrets or deployment access.
+- Add one difficulty label. Reserve `good first issue` for `difficulty: easy` issues that meet the criteria above.
+
+Run `bash scripts/gfi-audit.sh` to review open issues before triage. Review results manually before changing labels.
+
 ## Developer Certificate of Origin (DCO)
 
 All commits must be signed off to certify agreement with the [Developer Certificate of Origin](https://developercertificate.org/):
