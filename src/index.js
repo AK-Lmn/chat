@@ -338,13 +338,17 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function videoResponse(env, id, request) {
   const { results = [] } = await env.DB.prepare('SELECT part, data, created FROM videos WHERE id = ? ORDER BY part').bind(id).all();
   if (!results.length || Date.now() - Date.parse(results[0].created) > SITE_DAYS * 86400_000) return null;
+  const isHead = request.method === 'HEAD';
   const chunks = results.map((r) => unb64(r.data));
   const size = chunks.reduce((n, c) => n + c.length, 0);
-  const all = new Uint8Array(size);
-  let o = 0;
-  for (const c of chunks) {
-    all.set(c, o);
-    o += c.length;
+  let all = null;
+  if (!isHead) {
+    all = new Uint8Array(size);
+    let o = 0;
+    for (const c of chunks) {
+      all.set(c, o);
+      o += c.length;
+    }
   }
   const headers = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' };
   const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '');
@@ -352,9 +356,9 @@ async function videoResponse(env, id, request) {
     let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
     let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
     if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
-    return new Response(all.slice(start, end + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) } });
+    return new Response(isHead ? null : all.slice(start, end + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) } });
   }
-  return new Response(all, { headers: { ...headers, 'content-length': String(size) } });
+  return new Response(isHead ? null : all, { headers: { ...headers, 'content-length': String(size) } });
 }
 
 // The page opens in its own sandbox (no cookies, no access to chat), with a bar saying who made it.
@@ -427,7 +431,7 @@ export async function handle(request, env = {}, opts = {}) {
     url.protocol = 'https:';
     return Response.redirect(url.toString(), 301);
   }
-  if (request.method === 'HEAD' && !/^\/v\//.test(new URL(request.url).pathname)) {
+  if (request.method === 'HEAD' && !/^\/v\/[a-f0-9]{16}\.mp4\/?$/.test(url.pathname)) {
     const res = await handleRequest(new Request(request.url, { method: 'GET', headers: request.headers }), env, opts);
     return new Response(null, { status: res.status, headers: res.headers });
   }
@@ -593,7 +597,9 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
   const vm = /^\/v\/([a-f0-9]{16})\.mp4$/.exec(path);
   if (vm && (request.method === 'GET' || request.method === 'HEAD')) {
     const res = await videoResponse(env, vm[1], request);
-    return res || html(notFoundPage('Video not found', 'This video expired or never existed.'), 404);
+    if (res) return res;
+    const notFound = html(notFoundPage('Video not found', 'This video expired or never existed.'), 404);
+    return request.method === 'HEAD' ? new Response(null, { status: notFound.status, headers: notFound.headers }) : notFound;
   }
 
   if (request.method === 'GET' && path === '/connect/thor/start') {
