@@ -895,7 +895,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           footer={
             <HStack gap={2} align="center" justify="space-between" style={{width: '100%'}}>
               <HStack gap={2} align="center">
-                <Avatar name={userLabel()} size="sm" />
+                <Avatar name={userLabel()} size="sm" tooltip={false} aria-hidden="true" />
                 <Text type="supporting">{userLabel()}</Text>
               </HStack>
               {(!BOOT.login || BOOT.anon) && <Button label="Sign in with GitHub" variant="ghost" size="sm" href="/auth/start" />}
