@@ -62,7 +62,10 @@ async function request(env, login, scopes, method, path, payload, fetchImpl, now
   const headers = { authorization: `App ${token}`, accept: 'application/json' };
   if (payload !== undefined) headers['content-type'] = 'application/json';
   try {
-    const res = await fetchImpl(`${baseOf(env)}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // In production the CONNECTORS service binding carries the call: a Worker cannot fetch another Worker's public address on the
+    // same zone (Cloudflare refuses it). Tests and local runs have no binding and use fetchImpl.
+    const send = env.CONNECTORS && typeof env.CONNECTORS.fetch === 'function' ? (url, init) => env.CONNECTORS.fetch(url, init) : fetchImpl;
+    const res = await send(`${baseOf(env)}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
     const body = await res.json().catch(() => ({ error: 'the connectors service sent no JSON' }));
     return { status: res.status, body };
   } catch {

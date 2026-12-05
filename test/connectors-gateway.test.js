@@ -144,3 +144,14 @@ test('GET /api/connections is 404 when off, 401 without a named session', async 
   const none = await handle(new Request(`${ORIGIN}/api/connections`), on({ SESSION_SECRET: 's' }), { fetchImpl: recorder().fetchImpl });
   expect(none.status).toBe(401);
 });
+
+test('with the CONNECTORS service binding the call goes through the binding, not the public fetch', async () => {
+  const seen = [];
+  const binding = { fetch: async (url, init) => { seen.push({ url: String(url), auth: init.headers.authorization }); return new Response(JSON.stringify({ connections: [] }), { status: 200 }); } };
+  const publicFetch = async () => { throw new Error('the public fetch must not be used when the binding exists'); };
+  const r = await connections({ ...on(), CONNECTORS: binding }, 'ann', publicFetch);
+  expect(r.status).toBe(200);
+  expect(seen).toHaveLength(1);
+  expect(seen[0].url).toBe('https://connectors.test/api/connections');
+  expect(seen[0].auth).toMatch(/^App fa1\./);
+});
