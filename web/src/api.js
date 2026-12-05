@@ -1,3 +1,4 @@
+import { connectResult } from './connect-result.js';
 // Everything the Astryx UI shares with the server and the browser: the key vault, the task stream, computers, OpenRouter.
 // The vault is the SAME one the current page uses (IndexedDB "chat_vault", AES-GCM, non-extractable master key), so keys a visitor
 // already saved there keep working here.
@@ -131,7 +132,7 @@ export function runInBrowser(payload, onEv, signal) {
 export async function connectComputer(provider, key) {
   const res = await fetch('/api/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, key }) }).catch(() => null);
   const body = res ? await res.json().catch(() => ({})) : {};
-  return { ok: !!res && res.ok, error: body.error || (res ? '' : 'Could not reach Chat. Check your connection.') };
+  return connectResult(res, body);
 }
 
 // ---- OpenRouter: log in with the visitor's own free account (PKCE, no secret of ours) and the model catalogue ----------

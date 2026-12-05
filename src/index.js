@@ -973,7 +973,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const card = PROVIDER_CARDS.find((c) => c.id === body?.provider);
       if (!card) return json(400, { error: 'pick one of the providers' });
       const r = await fleet.connect(card.id, String(body.key || ''));
-      return r.error ? json(400, { error: r.error }) : json(200, { ok: true });
+      // fleet down or failing is an upstream problem (502), not a bad key (400): the page can say "try again" instead of "wrong key".
+      return r.error ? json(r.status >= 500 ? 502 : 400, { error: r.error }) : json(200, { ok: true });
     }
 
     if (path === '/api/transcribe') {
