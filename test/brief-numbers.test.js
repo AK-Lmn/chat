@@ -21,3 +21,11 @@ test('every brief row carries a numeric value, unit and source', () => {
     expect(typeof brief[k].source).toBe('string');
   }
 });
+
+test('visitor rows are dated by when the analytics file was read, not when the brief was generated', () => {
+  const analytics = JSON.parse(readFileSync(join(root, 'docs/analytics-30d.json'), 'utf8'));
+  for (const k of ['what', 'who', 'why', 'where', 'when']) {
+    expect(brief[k].source).toBe('docs/analytics-30d.json');
+    expect(brief[k].measuredAt).toBe(analytics.readOn);
+  }
+});
