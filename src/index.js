@@ -697,7 +697,30 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     if (was && !isAnon(was.login) && gatewayOn(env)) gatewayRevokeAll(env, was.login, fetchImpl).catch(() => {});
     return redirect('/', { 'set-cookie': clearSession() });
   }
+  // Reject unknown API paths before authentication, so typos return a JSON 404.
+  const apiPath = path === '/api' || path.startsWith('/api/');
+  const knownApiPath = new Set([
+    '/api/admin/runs',
+    '/api/answer',
+    '/api/run',
+    '/api/connections',
+    '/api/shop-store',
+    '/api/shop-create',
+    '/api/review-ai',
+    '/api/connector',
+    '/api/connector-key',
+    '/api/connect',
+    '/api/transcribe',
+    '/api/talk/warm',
+    '/api/talk',
+    '/api/memo',
+  ]).has(path) || /^\/api\/connectors\/pending\/[A-Za-z0-9_-]{1,64}\/approve$/.test(path);
 
+  if (apiPath && !knownApiPath) return json(404, { error: 'not found' });
+
+  if (apiPath && request.method === 'OPTIONS') {
+    return new Response(null, { status: 204 });
+  }
   const session = await readSession(env, request);
   // Signing in with GitHub is optional: a visitor with no session gets a private anonymous one on the home page.
   const anon = !!session && isAnon(session.login);
