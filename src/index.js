@@ -1038,7 +1038,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         const split = sentenceSplitter({ hold: asksBuild(last) });
         let deltas = 0, saidCount = 0;
         const job = (async () => {
-          const r = await modelFrom(env, fetchImpl, chosen, freeModelOpts(env, await who(login), anon))(messages, { onDelta: (d) => { deltas++; for (const s of split.push(d)) { if (saidCount >= MAX_TALK_SENTENCES) break; const t = spokenReply(s); if (t) { saidCount++; emit({ say: t }); } } } });
+          const r = await modelFrom(env, fetchImpl, chosen, freeModelOpts(env, await who(login), anon))(messages, { onDelta: (d) => { deltas++; for (const s of split.push(d)) { if (saidCount >= MAX_TALK_SENTENCES) break; const t = spokenReply(s); if (t) { saidCount++; void emit({ say: t }); } } } });
           timed('llm', t1);
           if (r.error) { emit({ error: r.error, kind: r.kind }); return; }
           const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages);

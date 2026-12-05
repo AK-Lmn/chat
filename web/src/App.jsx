@@ -404,7 +404,8 @@ export function createChatRunner(deps) {
     if (isStale()) return;
     if (res.status === 401) {
       // Keep the task (and its files) so it runs on its own once the visitor is back from GitHub sign-in, as on /classic.
-      try { sessionStorage.setItem('chat_pending', String(task).slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
+      // Plain text we read back into the composer: control characters are dropped first, so only text lands in storage.
+      try { sessionStorage.setItem('chat_pending', String(task).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
       setTurns((all) => all.slice(0, -1)); setNotice('Sign in with GitHub to run tasks.'); return; }
     if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
     // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
@@ -541,7 +542,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
   const pendingSend = useRef(null);
   const [sendNow, setSendNow] = useState(0);
-  useEffect(() => { if (sendNow && pendingSend.current) { const q = pendingSend.current; pendingSend.current = null; submit(q); } }, [sendNow]);
+  useEffect(() => { if (sendNow && pendingSend.current) { const q = pendingSend.current; pendingSend.current = null; void submit(q); } }, [sendNow]);
   // A link with ?q= opens with the question in the box (see linkQuestion). The address is cleaned up after it is read.
   useEffect(() => {
     try {
@@ -988,7 +989,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     {voiceNote && <div className="caption voice-note" role="status">Tap anywhere to start talking</div>}
     <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="turn-status">{liveText(turns, busy)}</div>
     {turns.length > 0 && <h1 className="sr-only">{'Flisk Chat: ' + String(turns[0].task || 'files').slice(0, 80)}</h1>  /* the greeting h1 is gone once a chat has turns (#357) */}
-    <input ref={fileIn} type="file" multiple hidden onChange={(e) => { attach(e.target.files); e.target.value = ''; }} />
+    <input ref={fileIn} type="file" multiple hidden onChange={(e) => { void attach(e.target.files); e.target.value = ''; }} />
     {/* A custom top bar gets no automatic menu button, so it is placed here: without it phones cannot reach New chat or the chat list. */}
     <AppShell height="fill" mobileNav={{hasToggle: false, isOpen: navOpen, onOpenChange: setNavOpen, content: drawer}}
       topNav={BOOT.embed ? undefined : 

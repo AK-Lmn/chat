@@ -63,8 +63,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
-  issues: read   # bug_report: read the issue to reproduce
 
 jobs:
   plan:
@@ -195,7 +193,7 @@ jobs:
       - name: Decrypt APK
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
-      - run: pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
+      - run: pip install -q --only-binary :all: pillow==13.0.0 && npm install -g --silent --ignore-scripts @anthropic-ai/claude-code@2.1.337
 
       # The emulator resolves DNS through the host (-dns-server 127.0.0.1):
       # dnsmasq answers 0.0.0.0 for blocked hosts, iptables drops their real IPs.
@@ -287,8 +285,8 @@ jobs:
       - name: Tools (AXe, Pillow, Claude Code)
         run: |
           brew install -q cameroncooke/axe/axe
-          python3 -m pip install -q --break-system-packages pillow
-          npm install -g --silent @anthropic-ai/claude-code
+          python3 -m pip install -q --break-system-packages --only-binary :all: pillow==13.0.0
+          npm install -g --silent --ignore-scripts @anthropic-ai/claude-code@2.1.337
 
       # The simulator uses the Mac's network: /etc/hosts + pf block the hosts.
       - name: Block analytics and ad hosts

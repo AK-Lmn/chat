@@ -34,13 +34,16 @@ export const vaultReady = (async () => {
 })();
 
 export const lsGet = (k) => { if (isSecret(k)) return VAULT[k] || ''; try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+// Only plain setting text reaches localStorage: control characters are dropped and the
+// value is capped, so a crafted value cannot be handed back to the app through storage.
+const storedText = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 100000);
 export const lsSet = (k, v) => {
   if (isSecret(k)) {
     if (v) VAULT[k] = v; else delete VAULT[k];
     queue = queue.then(() => vaultReady).then(() => vaultSave(k, VAULT[k] || '')).catch(() => {});
     return;
   }
-  try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
+  try { if (v) localStorage.setItem(k, storedText(v)); else localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
 };
 export const keyFor = (prov) => lsGet('chat_key_' + prov);
 export const modelFor = (prov) => lsGet('chat_model_' + prov);

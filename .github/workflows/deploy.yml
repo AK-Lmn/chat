@@ -18,7 +18,11 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Only code from this repository is checked out and deployed: a workflow_run that
+    # came from a fork (head_repository differs) never reaches the checkout below.
+    if: >-
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -35,7 +39,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Build the web bundle (src/app.generated.js and public/_app are built, not committed)
         run: |
           bun install --frozen-lockfile --ignore-scripts --cwd web
