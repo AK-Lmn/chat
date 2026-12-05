@@ -176,10 +176,15 @@ describe('drawing the photo', () => {
     const prep = (sql) => ({
       bind: (...a) => ({
         all: async () => ({ results: [a[1], a[2]].filter((l) => rows.has(`${a[0]}|${l}`)).map((l) => ({ login: l, n: rows.get(`${a[0]}|${l}`) })) }),
-        run: async () => { const k = `${a[0]}|${a[1]}`; rows.set(k, (rows.get(k) || 0) + 1); },
+        run: async () => {
+          const k = `${a[0]}|${a[1]}`;
+          const next = sql.includes('n - 1') ? Math.max(0, (rows.get(k) || 0) - 1) : (rows.get(k) || 0) + 1;
+          rows.set(k, next);
+          return { results: [{ n: next }] };
+        },
       }),
     });
-    return { rows, prepare: prep, batch: async (st) => { for (const x of st) await x.run(); } };
+    return { rows, prepare: prep, batch: async (st) => Promise.all(st.map((x) => x.run())) };
   };
   const ai = (image) => ({ run: async (model, input) => (expect(input.prompt).toBeTruthy(), { image }) });
 
