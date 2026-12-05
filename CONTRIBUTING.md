@@ -57,6 +57,14 @@ Use `git commit -s` (or `--signoff`) so git adds `Signed-off-by: Your Name <emai
 - Keep changes focused and minimal (YAGNI).
 - Reference associated issues in PR descriptions (e.g., `Closes #194`).
 
+## Issue labels
+
+Use three to eight labels when they describe distinct things. Choose an area for the affected subsystem, a kind such as bug or enhancement, and technology, priority, or difficulty labels where they help triage.
+
+Use `accessibility`, `developer-experience`, `area: frontend`, `tech: javascript`, and `documentation` for new issues. Use `duplicate`, `invalid`, `question`, and `wontfix` for triage dispositions.
+
+Run `bash scripts/label-audit.sh` to count missing descriptions, default colors, duplicate usage, and labels per issue. The monthly workflow records these numbers in its run summary. Before retiring an alias, check workflow and saved-filter references and migrate its issue and PR uses to the canonical label.
+
 ## Web bundle
 
 `src/app.generated.js` and `public/_app/` are built from `web/`, not committed (so PRs never conflict on them). After a fresh clone or a change under `web/`, run `bun install && cd web && bun install && bun run build` before `bun test`. CI, deploy and the pre-push hook build it for you.
