@@ -5,7 +5,7 @@ set -uo pipefail
 : "${UDID:?}"
 mkdir -p "results/$PERSONA"
 for h in $BLOCK_HOSTS; do
-  if curl -s -m 6 -o /dev/null "https://$h/"; then echo "$h reachable: aborting"; exit 1; fi
+  if curl -s -m 6 --proto '=https' -o /dev/null "https://$h/"; then echo "$h reachable: aborting"; exit 1; fi
 done
 xcrun simctl ui "$UDID" appearance "${THEME:-light}"
 xcrun simctl ui "$UDID" content_size "${TEXT_SIZE:-large}"
