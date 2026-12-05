@@ -99,6 +99,16 @@ describe('website task end to end', () => {
     expect(page.headers.get('x-robots-tag')).toContain('noindex');
   });
 
+  test("a guest's page bar does not show the internal anon id; a signed-in author is still named (#584)", async () => {
+    const e = env();
+    const guest = await publishSite(e, 'anon-21191230bf4f6e4a', '<html><body>hi</body></html>', ORIGIN);
+    const text = await (await handle(new Request(guest.url), e, {})).text();
+    expect(text).toContain('Made with Flisk Chat · Avoid entering private information.');
+    expect(text).not.toContain('anon-');
+    const author = await publishSite(e, 'octo', '<html><body>hi</body></html>', ORIGIN);
+    expect(await (await handle(new Request(author.url), e, {})).text()).toContain('Made with Flisk Chat by @octo · ');
+  });
+
   test('a site expires after 7 days and unknown ids are 404', async () => {
     const e = env();
     const made = await publishSite(e, 'octo', '<html><body>hi</body></html>', ORIGIN);
