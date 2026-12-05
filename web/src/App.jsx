@@ -7,6 +7,7 @@ import {ChatRow, useCompact} from './ChatRow.jsx';
 import {AnswerActions} from './AnswerActions.jsx';
 import {PendingCard} from './PendingCard.jsx';
 import {KEYS} from './keymap.js';
+import {MAX_TOTAL_BYTES, mb, planAttach, attachNotice} from './attach.js';
 import {useHotkeys} from '@astryxdesign/core/hooks';
 import {Kbd} from '@astryxdesign/core/Kbd';
 import {createStaticSource} from '@astryxdesign/core/Typeahead';
@@ -90,7 +91,7 @@ const lang = (task) => (/[іїєґ]/i.test(task) ? 'uk' : /[ыэъё]/i.test(tas
 
 function readFile(f) {
   return new Promise((res) => {
-    if (f.size > 5 * 1024 * 1024) {res({error: f.name + ' is bigger than 5 MB'}); return;}
+    if (f.size > MAX_TOTAL_BYTES) {res({error: f.name + ' is bigger than ' + mb(MAX_TOTAL_BYTES)}); return;}
     const r = new FileReader();
     const text = TEXTY.test(f.name) || (f.type || '').startsWith('text/');
     r.onload = () => res({name: f.name, type: f.type, content: text ? String(r.result) : String(r.result).split(',')[1] || '', b64: !text});
@@ -831,13 +832,14 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   useEffect(() => { try { sessionStorage.setItem('chat_model', sel.id); } catch (e) { /* storage blocked */ } }, [sel]);
 
   const attach = async (list) => {
-    const room = 3 - files.length; const got = [];
-    if (list.length > room) setNotice('You can attach up to 3 files.'); // what fits is attached, the rest is said, not dropped silently (#365)
-    let used = files.reduce((n, x) => n + (x.size || 0), 0);
-    for (const f of Array.from(list).slice(0, room)) {
-      if (used + f.size > 5 * 1024 * 1024) { setNotice('Attached files can be 5 MB in all'); continue; }
-      const r = await readFile(f); if (r.error) setNotice(r.error); else { got.push({...r, size: f.size}); used += f.size; }
+    // What fits is attached; each file turned away or left out is named with the reason, not dropped silently (#365).
+    const {take, left, rejected} = planAttach(files, Array.from(list));
+    const got = []; const unread = [];
+    for (const f of take) {
+      const r = await readFile(f); if (r.error) unread.push(r.error); else got.push({...r, size: f.size});
     }
+    const note = attachNotice({kept: got.map((x) => x.name), left, rejected: [...rejected, ...unread]});
+    if (note) setNotice(note);
     if (got.length) setFiles((x) => [...x, ...got]);
   };
   // A guest (most visitors) sees what they get and three things to ask for, not six category names (the 74% bounce of 2026-11-22).

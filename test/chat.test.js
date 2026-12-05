@@ -783,7 +783,7 @@ test('the model box keeps the full OpenRouter list, never sends an empty model, 
   expect(page).toContain('fixModel(byoModel.value.trim()).model||byoModel.value.trim()');
   expect(page).not.toContain("Did you mean: '+f.near.join(', ')+'?';byWarn");
   expect(page).not.toContain("errMsg(f.name+' is over 150 KB.')");
-  expect(page).toContain("f.size>5*1024*1024");
+  expect(page).toContain("f.size>5e6");
 });
 
 test('a reopened chat rebuilds the website and video cards from the links in its answer', async () => {
