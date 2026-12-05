@@ -166,30 +166,34 @@ function parts(s) {
   const rows = (items) =>
     `<div class="rows">${items.map((r, i) => `<div class="r"><span class="n">${esc(r.n ?? pad(i))}</span><b>${esc(r.t)}</b><p>${esc(r.x || '')}</p></div>`).join('')}</div>`;
   if (s.layout === 'landing') {
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     if (s.features.length) out.push(['What you get', 'Made with care', rows(s.features.map((c) => ({ t: c.title, x: c.text })))]);
   }
   if (s.layout === 'portfolio') {
     const tags = s.skills.length ? `<ul class="tags">${s.skills.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-    if (lead || tags) out.push(['About', s.tagline || s.title, lead + tags]);
+    if (lead) {
+      out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About me' ? 'About' : 'About me'), lead + tags]);
+    } else if (tags) {
+      out.push(['Skills', s.title === 'What I work with' ? 'Skills' : 'What I work with', tags]);
+    }
     if (s.projects.length)
       out.push(['Selected work', 'Work', `<div class="grid">${s.projects.map((c, i) => `<div class="cell"><span class="n">${esc(c.tag || pad(i))}</span>${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>`]);
   }
   if (s.layout === 'menu') {
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     for (const m of s.sections)
       out.push(['Menu', m.name || 'Menu', `<ul class="menu">${m.items.map((it) => `<li><div class="ln"><b>${esc(it.name)}</b><i></i>${it.price ? `<span class="pr">${esc(money(it.price, s.currency))}</span>` : ''}</div>${it.text ? `<p>${esc(it.text)}</p>` : ''}</li>`).join('')}</ul>`]);
     if (s.hours.length) out.push(['Visit', 'Opening hours', rows(s.hours.map((h) => { const m = /^(\S+(?:\s*[-–]\s*\S+)?)\s+(.+)$/.exec(h); return m ? { n: m[1], t: m[2] } : { n: '', t: h }; }))]);
   }
   if (s.layout === 'event') {
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     if (s.schedule.length) out.push(['Programme', 'The day', rows(s.schedule.map((x) => ({ n: x.time, t: x.title, x: x.text })))]);
     if (s.speakers.length) out.push(['People', 'Who is there', `<div class="grid">${s.speakers.map((c, i) => `<div class="cell"><span class="n">${pad(i)}</span>${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>`]);
   }
   if (s.layout === 'prices') {
     if (s.plans.length)
       out.push(['Plans', 'Pick a plan', `<div class="grid plans">${s.plans.map((p) => `<div class="cell plan${p.best ? ' best' : ''}"><span class="n">${p.best ? 'Most popular' : esc(p.name)}</span>${p.best ? `<h3>${esc(p.name)}</h3>` : ''}<p class="price">${esc(money(p.price, s.currency))}${p.per ? `<small> / ${esc(p.per)}</small>` : ''}</p>${p.features.length ? `<ul class="ticks">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<a class="btn ${p.best ? '' : 'ghost'}" href="#contact">Choose ${esc(p.name)} <span aria-hidden="true">→</span></a></div>`).join('')}</div>`]);
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     if (s.faq.length) out.push(['Questions', 'Good to know', s.faq.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')]);
   }
   return out;

@@ -342,3 +342,119 @@ describe('a price says which currency it is in (#826)', () => {
     expect(money('', '€')).toBe('');
   });
 });
+
+
+
+describe('descriptive About and Skills sections (#831)', () => {
+  for (const look of ['editorial', 'cinematic']) {
+    test(`${look}: portfolio without about shows Skills`, () => {
+      const html = renderSite(cleanSite({
+        layout: 'portfolio',
+        look,
+        title: 'X',
+        skills: ['a', 'b'],
+      }));
+
+      expect(html).toContain('<h1>X</h1>');
+      expect(html).not.toContain('<h2>X</h2>');
+      expect(html).toContain('<h2>What I work with</h2>');
+      expect(html).toMatch(/class="lb">(?:<b>.*?<\/b> )?Skills<\/p>/);
+      expect(html).not.toMatch(/class="lb">(?:<b>.*?<\/b> )?About<\/p>/);
+      expect(html).not.toContain('<p class="lead">');
+      expect(html).toContain('<ul class="tags"><li>a</li><li>b</li></ul>');
+    });
+
+    test(`${look}: portfolio with about keeps its About section`, () => {
+      const html = renderSite(cleanSite({
+        layout: 'portfolio',
+        look,
+        title: 'X',
+        about: 'I design websites.',
+        skills: ['Design'],
+      }));
+
+      expect(html).toContain('<h2>About me</h2>');
+      expect(html).toContain('<p class="lead">I design websites.</p>');
+      expect(html).not.toContain('<h2>X</h2>');
+    });
+  }
+
+  for (const layout of ['landing', 'menu', 'event', 'prices']) {
+    test(`${layout}: About does not repeat the page title`, () => {
+      for (const tagline of ['', 'X']) {
+        const html = renderSite(cleanSite({
+          layout,
+          title: 'X',
+          tagline,
+          about: 'More information.',
+        }));
+
+        expect(html).toContain('<h1>X</h1>');
+        expect(html).toContain('<h2>About</h2>');
+        expect(html).not.toContain('<h2>X</h2>');
+        expect(html).toContain('<p class="lead">More information.</p>');
+      }
+    });
+  }
+
+  test('a distinct tagline is preserved', () => {
+    const html = renderSite(cleanSite({
+      layout: 'portfolio',
+      title: 'X',
+      tagline: 'Illustrator',
+      about: 'I draw books.',
+    }));
+
+    expect(html).toContain('<h2>Illustrator</h2>');
+  });
+
+  test('portfolio without about or skills has no About section', () => {
+    const html = renderSite(cleanSite({
+      layout: 'portfolio',
+      title: 'X',
+    }));
+
+    expect(html).not.toContain('<h2>About me</h2>');
+    expect(html).not.toContain('<h2>What I work with</h2>');
+    expect(html).not.toContain('<h2>X</h2>');
+  });
+});
+
+
+describe('fallback heading collisions (#831)', () => {
+  for (const layout of ['landing', 'menu', 'event', 'prices']) {
+    test(`${layout}: title About uses Overview instead`, () => {
+      const html = renderSite(cleanSite({
+        layout,
+        title: 'About',
+        about: 'More information.',
+      }));
+
+      expect(html).toContain('<h1>About</h1>');
+      expect(html).toContain('<h2>Overview</h2>');
+      expect(html).not.toContain('<h2>About</h2>');
+    });
+  }
+
+  test('portfolio titled About me uses a different heading', () => {
+    const html = renderSite(cleanSite({
+      layout: 'portfolio',
+      title: 'About me',
+      about: 'I design websites.',
+    }));
+
+    expect(html).toContain('<h2>About</h2>');
+    expect(html).not.toContain('<h2>About me</h2>');
+  });
+
+  test('portfolio titled What I work with uses Skills', () => {
+    const html = renderSite(cleanSite({
+      layout: 'portfolio',
+      title: 'What I work with',
+      skills: ['Design', 'Research'],
+    }));
+
+    expect(html).toContain('<h2>Skills</h2>');
+    expect(html).not.toContain('<h2>What I work with</h2>');
+  });
+});
