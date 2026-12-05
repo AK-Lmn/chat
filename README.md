@@ -33,6 +33,7 @@ bunx wrangler@4 secret put GITHUB_CLIENT_SECRET   # OAuth app, callback https://
 bunx wrangler@4 secret put SESSION_SECRET
 bunx wrangler@4 secret put FLEET_SERVICE_SECRET   # same value as CHAT_SERVICE_SECRET on fleet
 bunx wrangler@4 secret put INFERENCE_KEY
+bunx wrangler@4 secret put CONNECTORS_APP_SECRET  # the "chat" entry of the connectors APP_SECRETS; wrangler.toml turns the connectors gateway on, and it stays off without this
 bunx wrangler@4 secret put KEY_SECRET            # long random; encrypts saved AI keys, never change it
 # PR reviews: a GitHub App with webhook https://chat.flisk.si/github/webhook (see wrangler.toml), then
 bunx wrangler@4 secret put GITHUB_APP_ID
