@@ -343,7 +343,12 @@ describe('a price says which currency it is in (#826)', () => {
   });
 });
 
-
+test('both published looks disable smooth scrolling under prefers-reduced-motion: reduce (#832)', () => {
+  for (const look of ['cinematic', 'editorial']) {
+    const page = renderSite(cleanSite({ ...SAMPLES.landing, look }));
+    expect(page).toMatch(/@media \(prefers-reduced-motion:reduce\)\{[^}]*html\{scroll-behavior:auto\}/);
+  }
+});
 
 describe('descriptive About and Skills sections (#831)', () => {
   for (const look of ['editorial', 'cinematic']) {
