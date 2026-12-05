@@ -100,6 +100,35 @@ describe('a site written as separate files is published as one page', () => {
   });
 });
 
+test('publish asks the model to repair native RSVP form handlers before publishing', async () => {
+  const path = '~/site/index.html';
+  const broken = '<html><form></form><script>messageEl.removeClass("hidden")</script></html>';
+  const fixed = '<html><form></form><script>messageEl.classList.remove("hidden")</script></html>';
+  let html = broken;
+  const published = [];
+  const replies = [
+    JSON.stringify({ publish: path }),
+    JSON.stringify({ write: { path, content: fixed } }),
+    JSON.stringify({ publish: path }),
+    '{"say":"Published"}',
+  ];
+  const computer = {
+    start: async () => ({ data: { id: 'p1', provider: 'upstash' } }),
+    stop: async () => ({ data: {} }),
+    read: async () => ({ data: { encoding: 'utf8', content: html } }),
+    write: async (_id, _path, content) => { html = content; return { data: {} }; },
+  };
+  const result = await runTask({
+    task: 'make a party invitation web page with an RSVP form',
+    computer,
+    model: scripted(...replies),
+    publish: async (page) => (published.push(page), { url: 'https://chat.flisk.si/s/x' }),
+  });
+  expect(result.stats.errors).toBe(1);
+  expect(published).toHaveLength(1);
+  expect(published[0]).toContain('messageEl.classList.remove("hidden")');
+});
+
 describe('the recipe names where the files go', () => {
   test('a Flisk website keeps the scaffold layout: index.html, src/style.css, src/main.ts', () => {
     expect(SYSTEM).toContain('<script type="module" src="/src/main.ts"></script>');
