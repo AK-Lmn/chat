@@ -1,0 +1,52 @@
+"area: frontend":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'web/**'
+          - 'public/**'
+          - 'src/app-page.js'
+          - 'src/settings-dialog.js'
+
+"area: api":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'src/**'
+          - 'capabilities/**'
+          - 'plugins/**'
+          - 'schema.sql'
+          - 'wrangler.toml'
+
+"area: pages":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'src/page.js'
+          - 'src/sites.js'
+
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/**'
+          - '.githooks/**'
+          - 'scripts/**'
+          - 'package.json'
+          - 'bun.lock'
+
+"area: i18n":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'src/i18n*.js'
+          - 'src/lang.js'
+
+"tests":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'test/**'
+          - 'testers/**'
+          - 'bench/**'
+          - 'evals/**'
+
+"documentation":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docs/**'
+          - 'openspec/**'
+          - '*.md'
