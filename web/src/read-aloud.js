@@ -1,4 +1,7 @@
 import {shownText} from './events.js';
+import {spokenText} from './spoken-text.js';
+
+export {spokenText};
 
 // Plugin voice.read-aloud: reads the latest chat result aloud when asked ("read it to me", etc.).
 // Uses the same /voice (Ava Multilingual) endpoint as Voice talk, with browser speechSynthesis as fallback.
@@ -11,21 +14,6 @@ export function isReadAloudCommand(text) {
     || /\bread (?:(?:it|this|that|the (?:last )?(?:result|answer|reply|response|message)) )?(?:aloud|out loud)\b/.test(t)
     || /\bread (?:it|this|that|the (?:last )?(?:result|answer|reply|response|message)) back(?: to me)?\b/.test(t)
     || /\bread the (?:last )?(?:result|answer|reply|response)\b/.test(t);
-}
-
-// Turns the latest turn's result (Markdown, code, links) into plain spoken words.
-export function spokenText(text) {
-  return String(text || '')
-    .replace(/\r?\n*```[\s\S]*?```\r?\n*/g, ' ')
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, ' link ')
-    .replace(/[*_#>|`~]/g, ' ')
-    .replace(/\r?\n+/g, '. ')
-    .replace(/\s+/g, ' ')
-    .replace(/([.!?…]) *\. +/g, '$1 ')
-    .trim()
-    .slice(0, 3000);
 }
 
 export function resultText(turns) {

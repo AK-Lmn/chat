@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {newTurn, applyEv, liveText, pictures, wantsVoice} from '../web/src/events.js';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const app = read('web/src/App.jsx');
+const app = read('web/src/App.jsx').replace(/\r\n/g, '\n');
 const cards = read('web/src/Cards.jsx');
 const page = read('src/page.js');
 const built = read('src/app.generated.js'); // what / really serves
@@ -102,10 +102,19 @@ test('screen readers hear the status and the answer; errors and limits are alert
   expect(liveText([], false)).toBe('');
   expect(liveText([turn({status: 'Searching the web'})], true)).toBe('Searching the web…');
   expect(liveText([turn({status: 'Done', answer: 'Here it is.'})], false)).toBe('Answer ready: Here it is.');
-  expect(liveText([turn({status: 'Done', answer: 'y'.repeat(900)})], false).length).toBe('Answer ready: '.length + 300);
+  expect(liveText([turn({status: 'Done', answer: 'y'.repeat(900)})], false)).toBe('Answer ready.');
   expect(liveText([turn({error: {message: 'No', kind: 'busy'}})], false)).toBe('');
   // Opening an old chat from the list is not read out.
   expect(liveText([turn({status: 'Done', answer: 'old'}, {old: true})], false)).toBe('');
+});
+
+test('screen reader previews omit Markdown and stop at a sentence boundary (#702)', () => {
+  const announce = (answer) => liveText([{t: {...newTurn('x'), status: 'Done', answer}}], false);
+  expect(announce('1. **Pharmacy** near Tucson · [map](https://maps.flisk.si/?place=32,-110)'))
+    .toBe('Answer ready: Pharmacy near Tucson · map.');
+  const text = announce('**Drive 41.8 km to Ljubljana.**\n- Turn left.\n' + 'Continue north '.repeat(20));
+  expect(text).toBe('Answer ready: Drive 41.8 km to Ljubljana. Turn left.');
+  expect(text.length).toBeLessThanOrEqual(200);
 });
 
 test('a past chat can be deleted from the list, as on /classic (#355)', async () => {
