@@ -54,6 +54,29 @@ function firstObject(s, start) {
 // replaced by that file's text. Links to other sites, to / paths and to data: stay as they are.
 const IMAGE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml' };
 const LOCAL = (href) => href && !/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(href);
+// These class methods belong to jQuery and are unavailable on native form elements.
+async function formScriptError(html) {
+  if (!/<form\b/i.test(html)) return '';
+  let hasForm = false;
+  let source = '';
+  let method;
+  const rewriter = new HTMLRewriter()
+    .on('form', { element() { hasForm = true; } })
+    .on('script:not([src])', {
+      text(chunk) {
+        if (method) return;
+        source += chunk.text;
+        if (chunk.lastInTextNode) {
+          method = source.match(/\.\s*(addClass|removeClass|toggleClass)\s*\(/)?.[1];
+          source = '';
+        }
+      },
+    });
+  await rewriter.transform(new Response(html)).arrayBuffer();
+  return hasForm && method
+    ? `The form script calls .${method}(), a jQuery method. Use element.classList.add(), .remove(), or .toggle() on native elements, then publish again.`
+    : '';
+}
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))?.slice(1).find((v) => v != null);
 export async function inlineLocal(html, pagePath, read) {
   const dir = String(pagePath).includes('/') ? String(pagePath).replace(/\/[^/]*$/, '/') : '';
@@ -1088,9 +1111,11 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         emit({ type: 'publish', path: action.path });
         const r = await computer.read(podId, action.path);
         const page = r.error || r.data.encoding !== 'utf8' ? null : await inlineLocal(r.data.content, action.path, (p) => computer.read(podId, p));
+        const formError = page && !page.missing.length ? await formScriptError(page.html) : '';
         if (r.error) shown = { error: r.error };
         else if (!page) shown = { error: 'that file is not text' };
         else if (page.missing.length) shown = { error: `the page links ${page.missing.join(', ')}, which could not be read next to it: write ${page.missing.length === 1 ? 'that file' : 'those files'} first, then publish again` };
+        else if (formError) shown = { error: formError };
         else {
           // A page that carries its pictures is bigger than a plain one: it gets the room a layout page with a photo has.
           const made = await publish(withPageLang(page.html, lang), page.pictures ? { limit: MAX_LAYOUT_BYTES } : undefined);
