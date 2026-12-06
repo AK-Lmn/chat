@@ -711,10 +711,13 @@ describe('attached files', () => {
     const content = 'QUJD'.repeat(150_000); // 600k base64 characters
     const r = await putFile(computer, 'p', { path: 'big.bin', content, b64: true });
     expect(r.error).toBeUndefined();
-    expect(writes.map((w) => w[0])).toEqual(['big.bin.part0', 'big.bin.part1', 'big.bin.part2']);
-    expect(writes.every((w) => w[1].length <= 256 * 1024 && w[1].length % 4 === 0)).toBe(true);
+    const names = [0, 1, 2, 3, 4, 5, 6].map((n) => `big.bin.part${n}`);
+    expect(writes.map((w) => w[0])).toEqual(names);
+    // One part travels as one command argument on some computers (Upstash): Linux refuses an argument over 128 KB.
+    expect(writes.every((w) => w[1].length <= 100_000 && w[1].length % 4 === 0)).toBe(true);
     expect(writes.map((w) => w[1]).join('')).toBe(content);
-    expect(runs).toEqual(["cat 'big.bin.part0' 'big.bin.part1' 'big.bin.part2' | base64 -d > 'big.bin' && rm 'big.bin.part0' 'big.bin.part1' 'big.bin.part2'"]);
+    const list = names.map((n) => `'${n}'`).join(' ');
+    expect(runs).toEqual([`cat ${list} | base64 -d > 'big.bin' && rm ${list}`]);
   });
   test('a big text file is cut by characters so no multi-byte character is split, and a failed join is reported', async () => {
     const writes = [];
@@ -722,7 +725,7 @@ describe('attached files', () => {
     const content = '😀'.repeat(100_000); // 400 KB of 4-byte characters
     const r = await putFile(computer, 'p', { path: 'big.txt', content, b64: false });
     expect(writes.length).toBeGreaterThan(1);
-    expect(writes.every((w) => new TextEncoder().encode(w).length <= 256 * 1024 && !/[\ud800-\udbff]$/.test(w))).toBe(true);
+    expect(writes.every((w) => new TextEncoder().encode(w).length <= 100_000 && !/[\ud800-\udbff]$/.test(w))).toBe(true);
     expect(writes.join('')).toBe(content);
     expect(r.error).toContain('disk full');
   });
