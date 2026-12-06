@@ -614,9 +614,11 @@ h1{font:600 32px/1.2 var(--sans);letter-spacing:-.02em;margin:28px 0 8px}p{color
 .btn{display:inline-block;padding:8px 16px;background:var(--green);color:#fff;text-decoration:none;border-radius:var(--radius);font-weight:500}
 `;
 
-export const notFoundPage = (title = 'Page not found', text = 'Nothing lives at this address.') =>
+export const compactMessagePage = (title, text) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} · chat</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.ico"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${NOT_FOUND_CSS}</style></head><body><main id="main" class="col"><a class="logo" href="/"><b>chat<span>.</span>flisk</b></a><h1>${esc(title)}</h1><p>${esc(text)}</p><a class="btn" href="/">Back to chat</a></main></body></html>`;
 
+export const notFoundPage = (title = 'Page not found', text = 'Nothing lives at this address.') =>
+  compactMessagePage(title, text);
 
 // Where a person manages the AI behind their pull request reviews (@flisk-chat review). The key is never shown again.
 // The looks a person can pick under the box. A new visitor gets Earth (see index.js), kept in the chat_theme cookie.
