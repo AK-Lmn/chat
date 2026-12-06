@@ -41,9 +41,17 @@ export function applyEv(t, ev) {
       return last && last.name === 'note' && last.target === ev.text ? t : step(t, { name: 'note', target: ev.text });
     }
     case 'output': {
-      if (ev.error) return { ...t, outs: [...t.outs, { text: ev.error, bad: true }] };
+      const exitCode = ev.exitCode == null ? null : Number(ev.exitCode);
+      if (ev.error) return { ...t, outs: [...t.outs, { text: ev.error, bad: true, exitCode }] };
       const text = [ev.stdout, ev.stderr, ev.content].filter(Boolean).join('\n').replace(/\n$/, '');
-      return { ...t, link: webUrl(ev.live || ev.published) || t.link, video: ev.video || t.video, outs: text || ev.exitCode > 0 ? [...t.outs, { text, bad: ev.exitCode > 0 }] : t.outs };
+      const bad = Boolean(exitCode);
+      const line = text.trim() ? text : bad ? 'Exit code ' + exitCode + ' (no output)' : '';
+      return {
+        ...t,
+        link: webUrl(ev.live || ev.published) || t.link,
+        video: ev.video || t.video,
+        outs: line ? [...t.outs, { text: line, bad, exitCode }] : t.outs,
+      };
     }
     case 'search': return { ...step(t, { name: 'search', target: 'Searching the web: ' + ev.query }), status: 'Searching the web' };
     case 'websources': return { ...t, sources: [...t.sources, ...(ev.results || []).filter((r) => webUrl(r?.url))] };
