@@ -21,7 +21,7 @@ import { KIT_CSS, withKit } from './kit.js';
 import { previewHost } from './share.js';
 import { appAsset, chatPage, appCsp, embedCsp } from './app-page.js';
 import { trustedSubmit } from './link-submit.js';
-import { appPage, cleanModels, DEFAULT_MODELS, FAVICON_SVG, messagePage, notFoundPage, PROVIDER_CARDS, PROVIDER_NAMES, settingsPanelHtml, THEME_IDS } from './page.js';
+import { appPage, cleanModels, compactMessagePage, DEFAULT_MODELS, FAVICON_SVG, messagePage, notFoundPage, PROVIDER_CARDS, PROVIDER_NAMES, settingsPanelHtml, THEME_IDS } from './page.js';
 import { deleteSettings, loadSettings, saveSettings } from './keys.js';
 import { githubWebhook, reportLostReviews, REVIEWS_PER_DAY } from './review.js';
 import { runResult } from './run.js';
@@ -530,7 +530,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // and then the endpoint answers 503 so an uptime monitor alerts (#356).
     const [f, i] = await Promise.all([probe(`${fleet}/v1/prices`), probe(`${inference}/v1/models`, env.INFERENCE ? (u, init) => env.INFERENCE.fetch(u, init) : fetchImpl)]);
     const up = (p) => p.status >= 200 && p.status < 500;
-    const ok = up(f) && up(i);
+    const ok = up(f) && f.status !== 401 && f.status !== 403 && up(i);
     const code = ok ? 200 : 503;
     const body = { ok, fleet: f, inference: i, checkedAt: new Date(now).toISOString() };
     healthCache = { at: now, result: { status: code, body } };
@@ -681,7 +681,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const cookie = /(?:^|;\s*)__Host-chat_state=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
     const st = url.searchParams.get('s') || '';
     const who = env.LOGIN_PUBLIC_KEY && env.SESSION_SECRET && st && st === cookie ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin) : null;
-    if (!who || !/^[A-Za-z0-9-]{1,39}$/.test(who.login) || /^anon-/i.test(who.login)) return html(messagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
+    if (!who || !/^[A-Za-z0-9-]{1,39}$/.test(who.login) || /^anon-/i.test(who.login)) return html(compactMessagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
     const headers = new Headers({ location: nextPath(cookieValue(request, '__Host-chat_next')) });
     headers.append('set-cookie', await makeSession(env, who.login));
     headers.append('set-cookie', nextCookie('/', 0));
@@ -692,10 +692,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const state = url.searchParams.get('state') || '';
     const cookie = /(?:^|;\s*)__Host-chat_state=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
     const code = url.searchParams.get('code') || '';
-    if (!env.SESSION_SECRET || !code || !state || state !== cookie) return html(messagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
+    if (!env.SESSION_SECRET || !code || !state || state !== cookie) return html(compactMessagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
     const signed = await githubLogin(env, code, fetchImpl);
     const login = signed?.login;
-    if (!login || /^anon-/i.test(login)) return html(messagePage('Sign-in failed', "GitHub didn't confirm the sign-in. Start again."), 400);
+    if (!login || /^anon-/i.test(login)) return html(compactMessagePage('Sign-in failed', "GitHub didn't confirm the sign-in. Start again."), 400);
     await saveGithubToken(env, login, signed.token, signed.scope).catch(() => {});
     const headers = new Headers({ location: nextPath(cookieValue(request, '__Host-chat_next')) });
     headers.append('set-cookie', await makeSession(env, login));

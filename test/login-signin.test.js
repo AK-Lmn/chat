@@ -9,6 +9,17 @@ const env = { PUBLIC_ORIGIN: ORIGIN, SESSION_SECRET: 's', LOGIN_PUBLIC_KEY: keys
 const done = (s, token, cookie = `__Host-chat_state=${s}`) => handle(new Request(`${ORIGIN}/auth/done?s=${s}&flisk_token=${encodeURIComponent(token)}`, { headers: { cookie } }), env, {});
 
 describe('sign-in through login.flisk.si', () => {
+  test.each(['/auth/done?s=bad', '/auth/callback'])('%s returns a compact sign-in error', async (path) => {
+    const response = await handle(new Request(ORIGIN + path), env, {});
+    const body = await response.text();
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(new TextEncoder().encode(body).byteLength).toBeLessThan(5000);
+    expect(body).toContain('<h1>Sign-in failed</h1>');
+    expect(body).toContain('href="/">Back to chat</a>');
+    expect(body).not.toContain('<script');
+  });
+
   test('/auth/start goes to login.flisk.si with a state cookie, needing no GitHub app', async () => {
     const res = await handle(new Request(`${ORIGIN}/auth/start`), env, {});
     const to = new URL(res.headers.get('location'));
