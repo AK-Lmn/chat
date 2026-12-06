@@ -313,6 +313,7 @@ export const UK = {
   'Sample products until a public Thor store is connected. Connecting works on your own shops only.': 'Зразки товарів, доки не підключено публічний магазин Thor. Підключення працює лише для ваших власних магазинів.',
   'that is not a shop id': 'це не ID магазину',
   'Could not reach Chat. Check your connection and try again.': 'Не вдалося зв\'язатися з Chat. Перевірте з\'єднання та спробуйте ще раз.',
+  'Voice talk cannot use your AI login. Choose another AI.': 'Голосова розмова не може використовувати ваш вхід до ШІ. Оберіть інший ШІ.',
 };
 
 // Strings with a number or a name in them.

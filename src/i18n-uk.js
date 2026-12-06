@@ -312,6 +312,7 @@ export const UK = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "Зразкові товари, доки не підключено публічний магазин Thor. Підключення працює лише для твоїх власних магазинів.",
   "that is not a shop id": "це не ID магазину",
   "Could not reach Chat. Check your connection and try again.": "Не вдалося звернутися до Chat. Перевір з’єднання і спробуй ще раз.",
+  "Voice talk cannot use your AI login. Choose another AI.": "Голосова розмова не може використовувати твій вхід до ШІ. Обери інший ШІ.",
   "Close settings": "Закрити налаштування",
   "Search settings": "Пошук у налаштуваннях",
   "Settings sections": "Розділи налаштувань",

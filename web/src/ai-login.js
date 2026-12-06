@@ -1,6 +1,12 @@
 // Messages and answers from an AI login are kept in the chat with `own`. This is the rest: what chat's server and other AIs may see.
 export const serverMsgs = (msgs) => msgs.filter((x) => !x.own).map((x) => ({role: x.role, content: x.content}));
 
+// What chat cannot do with a login, because it would send the message to chat's server or another AI (docs/adr/0003).
+export const LOGIN_NO = {
+  voice: 'Voice talk, voice typing and read aloud use chat\'s servers, so they are off with your AI login. Choose another AI to use them.',
+  retry: 'That message came from your AI login. Choose the login again to send it again.',
+};
+
 // A login that was chosen before but is not in the list now (inference is down, or signed out). It stays chosen and refuses, so a
 // private message never goes to the free AI instead.
 const GONE = 'Your AI login is not available right now. Reload the page, or choose another AI.';

@@ -310,6 +310,7 @@ export const ZH = {
   'Sample products until a public Thor store is connected. Connecting works on your own shops only.': '在连接公开的 Thor 商店之前显示示例商品。连接功能仅适用于你自己的店铺。',
   'that is not a shop id': '这不是店铺 ID',
   'Could not reach Chat. Check your connection and try again.': '无法连接 Chat。请检查网络后重试。',
+  'Voice talk cannot use your AI login. Choose another AI.': '语音对话无法使用你的 AI 登录。请选择其他 AI。',
   'Close settings': '关闭设置',
   'Search settings': '搜索设置',
   'Settings sections': '设置分区',

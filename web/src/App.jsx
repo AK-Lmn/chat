@@ -21,7 +21,7 @@ import {Oracle} from './Oracle.jsx';
 import {Demo} from './MenuDemos.jsx';
 import {ModelDialog, ComputerDialog, brandOf} from './Pickers.jsx';
 import {SettingsDialog, settingsSection} from './Settings.jsx';
-import {runWithLogin, serverMsgs, loginGone} from './ai-login.js';
+import {runWithLogin, serverMsgs, loginGone, LOGIN_NO} from './ai-login.js';
 import {BOOT, runTask, podOk, getPod, runInBrowser, keyFor, modelFor, lsGet, orStartLogin, orFinishLogin, loadChats, saveChats, deleteChat, vaultReady} from './api.js';
 import {markEngaged} from './engaged.js';
 import {Widget, WorkerCard, BrowserAnswer} from './Cards.jsx';
@@ -377,6 +377,8 @@ export function createChatRunner(deps) {
   };
   const run = async (task, opts = {}) => {
     const {busy, mode, turns, picked, sel, startLong, roll, aiBlock} = getState();
+    // A message made with an AI login is not sent again to another AI.
+    if (opts.reuse && !sel.runner && turns[Number.isInteger(opts.at) ? opts.at : turns.length - 1]?.own) { setNotice(LOGIN_NO.retry); return; }
     const seqAtCall = runSeq.current, chatAtCall = chatIdRef.current;
     if (busy) return;
     markEngaged();
@@ -401,7 +403,7 @@ export function createChatRunner(deps) {
       setTurns((all) => { const c = all.slice(); if (!c[idx] || c[idx].task !== task) return all; c[idx] = {...c[idx], task, files: sendFiles.map((f) => f.name), t}; return c; });
     };
     // A new message answers an open shop question by itself (typed 'preview', 'yes'): the old buttons go away.
-    setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t}]));
+    setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t, ...(sel.runner ? {own: true} : {})}]));
     setLimit(null); setBusy(true);
     ctl.current = ac;
     const seen = serverMsgs(hist.current);
@@ -752,7 +754,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // coming-soon one (Slack, Drive, Notion) says it is not connected, instead of letting the model pretend it can.
   const toConnector = (text) => {
     const c = parseConnectorCommand(text);
-    if (!c) return false;
+    if (!c || sel.runner) return false; // with an AI login the words go to the login, not to a connector
     setValue('');
     const cid = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
     const show = (answer, pending) => setTurns((all) => all.map((x) => (x.cid === cid ? {...x, t: {...x.t, answer, pending: pending || null}} : x)));
@@ -775,6 +777,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   };
   // Plugin voice.read-aloud: "read it to me" (spoken or typed) reads the latest result aloud instead of sending a task.
   const readResult = useCallback(() => {
+    if (stateRef.current?.sel?.runner) { setNotice(LOGIN_NO.voice); return; }
     const words = resultText(turnsRef.current);
     if (!words) { setNotice('No result to read aloud yet.'); return; }
     setNotice('Reading result aloud…');
@@ -807,6 +810,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const dictate = async () => {
     const rdr = getReader();
     if (dict.current) { if (!rdr.isSpeaking()) rdr.unlock(); dict.current.stop(); return; }
+    if (sel.runner) { setNotice(LOGIN_NO.voice); return; }
     if (!BOOT.login) { setNotice('Sign in with GitHub to use your voice.'); return; }
     if (!navigator.mediaDevices || !window.MediaRecorder) { setNotice('This browser cannot record. Try Chrome, Safari, Edge or Firefox.'); return; }
     if (!rdr.isSpeaking()) rdr.unlock();
@@ -903,7 +907,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const linkOne = (c) => { void copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
   const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
   const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; chatIdRef.current = c.id; setChatId(c.id);
-    const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
+    const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, ...(c.msgs[i].own ? {own: true} : {}), task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
     setTurns(out); };
   // A link made by "Copy link" or "Open in new tab" on a chat row: #chat=<id> opens that chat if it is in this browser.
   useEffect(() => {
@@ -926,6 +930,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (p && BOOT.login) run(p, {files: Array.isArray(pf) ? pf.slice(0, 3) : []}).catch(() => {});
     else if (p) setValue(p);
   }, []);
+  useEffect(() => { if (talk && sel.runner) { setTalk(false); setNotice(LOGIN_NO.voice); } }, [talk, sel]);
   useEffect(() => { try { sessionStorage.setItem('chat_model', sel.id); } catch (e) { /* storage blocked */ } }, [sel]);
 
   const attach = async (list) => {
@@ -1136,7 +1141,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       <HeicDialog open={heicOpen} onClose={() => { setHeicOpen(false); setHeicFiles([]); }} initialFiles={heicFiles} />
       <FaviconsDialog open={iconsOpen} onClose={() => { setIconsOpen(false); setIconsFile(null); }} initialFile={iconsFile} />
       <ModelDialog open={mdlOpen} onClose={() => setMdlOpen(false)} models={BOOT.models || []} value={sel} onUse={setSel} />
-      <Oracle open={talk} onClose={() => setTalk(false)} aiBlock={aiBlock}
+      <Oracle open={talk && !sel.runner} onClose={() => setTalk(false)} aiBlock={aiBlock}
         onBuild={(t) => { run(t).catch(() => {}); }}
         onKeep={(ts) => {
           const pairs = [];

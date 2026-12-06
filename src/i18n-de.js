@@ -312,6 +312,7 @@ export const DE = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "Beispielprodukte, bis ein öffentlicher Thor-Store verbunden ist. Verbinden funktioniert nur für deine eigenen Shops.",
   "that is not a shop id": "Das ist keine Shop-ID",
   "Could not reach Chat. Check your connection and try again.": "Chat war nicht erreichbar. Prüfe deine Verbindung und versuch es erneut.",
+  "Voice talk cannot use your AI login. Choose another AI.": "Voice Talk kann deinen KI-Login nicht nutzen. Wähle eine andere KI.",
   "Close settings": "Einstellungen schließen",
   "Search settings": "Einstellungen durchsuchen",
   "Settings sections": "Einstellungsbereiche",

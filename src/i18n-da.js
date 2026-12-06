@@ -312,6 +312,7 @@ export const DA = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "Eksempelprodukter, indtil en offentlig Thor-butik er forbundet. Forbinding virker kun for dine egne butikker.",
   "that is not a shop id": "det er ikke et butiks-ID",
   "Could not reach Chat. Check your connection and try again.": "Kunne ikke nå Chat. Tjek din forbindelse, og prøv igen.",
+  "Voice talk cannot use your AI login. Choose another AI.": "Voice talk kan ikke bruge dit AI-login. Vælg en anden AI.",
   "Close settings": "Luk indstillinger",
   "Search settings": "Søg i indstillinger",
   "Settings sections": "Indstillingsafsnit",

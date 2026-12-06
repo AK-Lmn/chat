@@ -1037,6 +1037,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         return json(429, { error: 'Too many requests in a short time. Wait a few seconds and try again.' });
       }
       const body = (await readJson(request)) || {};
+      // An AI login is private to the browser: nothing is heard or written down here for it (docs/adr/0003).
+      if (body?.ai?.ai === 'login') return json(400, { error: 'Voice talk cannot use your AI login. Choose another AI.', kind: 'other' });
       const timing = [];
       const timed = (name, t0) => timing.push(`${name};dur=${Date.now() - t0}`);
       // One round trip per spoken turn: the audio comes with the request, is written down here, then answered.

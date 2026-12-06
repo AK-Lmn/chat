@@ -312,6 +312,7 @@ export const NL = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "Voorbeeldproducten totdat een openbare Thor-store is verbonden. Verbinden werkt alleen voor je eigen shops.",
   "that is not a shop id": "dat is geen shop-ID",
   "Could not reach Chat. Check your connection and try again.": "Chat was niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+  "Voice talk cannot use your AI login. Choose another AI.": "Voice talk kan je AI-login niet gebruiken. Kies een andere AI.",
   "Close settings": "Instellingen sluiten",
   "Search settings": "Instellingen zoeken",
   "Settings sections": "Instellingsonderdelen",

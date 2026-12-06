@@ -126,6 +126,7 @@ export const JA = {
   'Something went wrong.': '問題が発生しました。',
   'Try again': 'もう一度試す',
   'Could not reach Chat. Check your connection and try again.': 'Chat に接続できません。接続を確認して、もう一度お試しください。',
+  'Voice talk cannot use your AI login. Choose another AI.': '音声トークはAIログインを使えません。別のAIを選んでください。',
   'Starting a computer in this tab': 'このタブでコンピューターを起動しています',
   'The computer in this tab stopped before the task finished. Try again.': 'このタブのコンピューターがタスクの完了前に停止しました。もう一度お試しください。',
   'You can attach up to 3 files.': '添付できるのは最大 3 ファイルです。',

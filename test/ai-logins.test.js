@@ -3,7 +3,7 @@ import { cleanLogins, loadLogins } from '../src/ai-logins.js';
 import worker from '../src/index.js';
 import { resolveModel } from '../src/model.js';
 import { makeSession } from '../src/session.js';
-import { loginGone, runWithLogin, serverMsgs } from '../web/src/ai-login.js';
+import { LOGIN_NO, loginGone, runWithLogin, serverMsgs } from '../web/src/ai-login.js';
 
 globalThis.requestAnimationFrame ??= () => 0;
 const { createChatRunner } = await import('../web/src/App.jsx');
@@ -82,20 +82,21 @@ describe('asking a login model', () => {
 });
 
 describe('a message for a login model never reaches another AI', () => {
-  async function send(opts, { sels = [ROW], fail = '' } = {}) {
+  async function send(opts, { sels = [ROW], fail = '', turns: first = [] } = {}) {
     globalThis.window ??= {}; globalThis.location ??= { origin: 'https://chat.test' };
-    let turns = [], server = 0, long = 0, sel;
+    let turns = first, server = 0, long = 0, sel;
+    const notes = [];
     const asked = [], sent = [], hist = { current: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }] }, no = () => {};
     const { run } = createChatRunner({
       hist, memo: { current: { text: '', n: 0 } }, ctl: {}, longCtl: { current: [] }, runSeq: { current: 0 }, chatIdRef: { current: 'c' }, readerRef: {},
       getState: () => ({ busy: false, mode: 'build', turns, picked: [], sel, startLong: () => { long++; }, roll: no, aiBlock: () => ({}) }),
-      setTurns: (f) => { turns = f(turns); }, setChatId: no, setLimit: no, setBusy: no, setPanel: no, setNavOpen: no, setNotice: no, setChats: no,
+      setTurns: (f) => { turns = f(turns); }, setChatId: no, setLimit: no, setBusy: no, setPanel: no, setNavOpen: no, setNotice: (n) => notes.push(n), setChats: no,
       loadChats: () => [], saveChats: no, vaultReady: Promise.resolve(), markEngaged: no, podOk: () => true,
       runTask: async (p, onEv) => { server++; sent.push(p); onEv({ type: 'delta', text: 'free' }); return { status: 200 }; }, runInBrowser: async () => { server++; return { status: 200 }; },
       runWithLogin: async (m, messages, onEv) => { asked.push(messages); onEv(fail ? { type: 'error', error: fail } : { type: 'delta', text: 'yes' }); return { status: 200 }; },
     });
-    for (sel of sels) await run('hello', opts);
-    return { asked, sent, server, long, turn: turns.at(-1).t, hist: hist.current };
+    for (sel of sels) await run(opts.again ?? 'hello', opts);
+    return { asked, sent, notes, server, long, turn: turns.at(-1)?.t, own: turns.at(-1)?.own, hist: hist.current };
   }
   test('it goes to the login with the chat so far, even for "Take your time"', async () => {
     const r = await send({ long: true });
@@ -116,6 +117,14 @@ describe('a message for a login model never reaches another AI', () => {
     expect([r.asked.length, r.server, r.hist.length]).toEqual([0, 0, 2]);
     expect(r.turn.error.message).toContain('not available');
   });
+  test('a turn made with a login is marked, and is not sent again to another AI', async () => {
+    const made = await send({}, {});
+    expect(made.own).toBe(true);
+    const free = await send({ reuse: true, again: 'hello' }, { sels: [{ free: true }], turns: [{ task: 'hello', files: [], own: true, t: { text: 'yes' } }] });
+    expect([free.server, free.notes]).toEqual([0, [LOGIN_NO.retry]]);
+    const kept = await send({ reuse: true, again: 'hello' }, { sels: [ROW], turns: [{ task: 'hello', files: [], own: true, t: { text: 'yes' } }] });
+    expect([kept.asked.length, kept.server]).toEqual([1, 0]);
+  });
   test('a failed message is not part of the conversation', async () => {
     const r = await send({}, { fail: 'Start it', sels: [ROW, ROW] });
     expect([r.asked[1].length, r.hist.length, r.turn.error.message]).toEqual([3, 2, 'Start it']);
@@ -128,5 +137,24 @@ describe('a message for a login model never reaches another AI', () => {
   });
   test('the server refuses it (voice talk, summaries) instead of using the free AI', () => {
     expect(resolveModel({ ai: 'login' }).error).toBeTruthy();
+  });
+});
+
+describe('voice never takes a login message to chat or to another AI', () => {
+  const env = { PUBLIC_ORIGIN: 'https://chat.test', SESSION_SECRET: 's', FLEET_URL: 'https://fleet.test', FLEET_SERVICE_SECRET: 'x'.repeat(40) };
+  test('voice talk refuses before it listens or writes anything down', async () => {
+    let heard = 0;
+    const cookie = (await makeSession(env, 'ann')).split(';')[0];
+    const res = await worker.fetch(new Request('https://chat.test/api/talk', { method: 'POST', headers: { cookie, origin: 'https://chat.test', 'content-type': 'application/json' }, body: JSON.stringify({ audio: 'AAAA', type: 'audio/webm', history: [], ai: { ai: 'login' } }) }), { ...env, AI: { run: async () => { heard++; return {}; } } });
+    expect([res.status, heard]).toEqual([400, 0]);
+    expect((await res.json()).error).toContain('AI login');
+  });
+  test('read aloud, voice typing and voice talk check for a login first', async () => {
+    const src = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
+    const at = (s) => src.slice(src.indexOf(s), src.indexOf(s) + 400);
+    expect(at('const readResult = useCallback')).toContain('runner');
+    expect(at('const dictate = async')).toContain('sel.runner');
+    expect(src).toContain('<Oracle open={talk && !sel.runner}');
+    expect(at('const toConnector = ')).toContain('sel.runner');
   });
 });

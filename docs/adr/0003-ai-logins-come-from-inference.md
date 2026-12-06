@@ -16,5 +16,6 @@ Chat asks inference which logins this person has (`/v1/ai-logins`), adds those r
 
 - A message sent with a login model never goes to chat's server: not the answer, the rolling summary or the longer second answer. It never falls back to another AI, and it stays private after the person switches to another AI: that AI is not sent those messages or answers.
 - Pressing Try again after switching sends that one message to the new AI, because the person asked for it.
+- Anything that would take a login message to chat's server or another AI is off while a login is chosen: Voice talk, voice typing, read aloud, and connector commands such as "send to Linear". The server also refuses Voice talk for a login before it listens. A turn made with a login cannot be tried again with another AI.
 - These models answer in plain chat only. A message with a file is refused with a line that says so. The AI has no computer to use.
 - If inference is down, these rows are missing and chat works as before. A login that was already chosen stays chosen and says it is not available.

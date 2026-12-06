@@ -312,6 +312,7 @@ export const AR = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "منتجات تجريبية حتى يتم ربط متجر Thor عام. الربط يعمل على متاجرك الخاصة فقط.",
   "that is not a shop id": "هذا ليس معرّف متجر",
   "Could not reach Chat. Check your connection and try again.": "تعذّر الوصول إلى الدردشة. تحقق من اتصالك وحاول مرة أخرى.",
+  "Voice talk cannot use your AI login. Choose another AI.": "لا يمكن للمحادثة الصوتية استخدام تسجيل دخول الذكاء الاصطناعي الخاص بك. اختر ذكاءً اصطناعيًا آخر.",
   "Close settings": "إغلاق الإعدادات",
   "Search settings": "ابحث في الإعدادات",
   "Settings sections": "أقسام الإعدادات",
