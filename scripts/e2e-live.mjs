@@ -79,7 +79,7 @@ try {
   if (list.some((r) => r.name === name)) fail('the API still lists the deleted record');
   log('PASS: the live link adds and deletes through the real API, and both last after a reload');
 } catch (e) {
-  console.error('FAIL:', e.message);
+  console.error('FAIL:', String(e.message).replace(/[\r\n]/g, ''));
   process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => {});

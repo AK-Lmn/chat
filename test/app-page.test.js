@@ -141,7 +141,7 @@ test('compressible HTML and /_app/ JS/CSS responses carry Vary: Accept-Encoding 
 });
 
 test('all locale meta descriptions stay within 160 characters', () => {
-  for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es', 'da']) {
+  for (const lang of ['en', 'ja', 'zh', 'de', 'hi', 'uk', 'nl', 'ar', 'fr', 'es', 'da', 'tr']) {
     const html = chatPage({ lang });
     const desc = /name="description" content="([^"]+)"/.exec(html)[1];
     const ogDesc = /property="og:description" content="([^"]+)"/.exec(html)[1];

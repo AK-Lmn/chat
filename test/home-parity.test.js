@@ -160,12 +160,12 @@ test('a ?voice=1 link opens voice talk on the first tap, as on /classic (#364)',
   expect(built).toContain('Tap anywhere to start talking');
 });
 
-test('picking more files than there is room for says so, as on /classic (#365)', () => {
-  expect(page).toContain("'You can attach up to 3 files.'");
-  // Checked before anything is read, so it covers 5 files at once and a 4th when 3 are attached (room 0).
-  expect(app).toMatch(/const room = 3 - files\.length;[^\n]*\n\s*if \(list\.length > room\) setNotice\('You can attach up to 3 files\.'\);/);
-  expect(app).toContain("setNotice('Attached files can be 5 MB in all')");
-  expect(built).toContain('You can attach up to 3 files.');
+test('picking more files than there is room for says which were left out, as on /classic (#365, #648)', () => {
+  expect(page).toContain("'Left out '+left.join(', ')+' (3 files at most).'");
+  // Planned before anything is read, so it covers 5 files at once and a 4th when 3 are attached (room 0).
+  expect(app).toContain('planAttach(files, Array.from(list))');
+  expect(app).toContain('attachNotice({kept: got.map((x) => x.name), left, rejected: [...rejected, ...unread]})');
+  expect(built).toContain('Left out ');
 });
 
 test('videos, pictures and published pages can be downloaded, as on /classic (#354)', () => {

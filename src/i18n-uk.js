@@ -4,6 +4,12 @@
 import { langScript } from './i18n-script.js';
 
 export const UK = {
+  'Drawing a landing page': 'Створюю посадкову сторінку',
+  'Drawing a portfolio page': 'Створюю сторінку портфоліо',
+  'Drawing a menu page': 'Створюю сторінку меню',
+  'Drawing an event page': 'Створюю сторінку події',
+  'Drawing a pricing page': 'Створюю сторінку з цінами',
+  'Drawing a page': 'Створюю сторінку',
   "Flisk Chat": "Flisk Chat",
   "The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.": "Безкоштовний ШІ наразі вичерпав свою безкоштовну квоту, тому відповідає резервна безкоштовна модель. Щоб не чекати, використай свій ключ (Claude, OpenAI або OpenRouter): обери ШІ, а потім натисни Додати мій API-ключ.",
   "The free AI is resting after a limit, using a free backup model": "Безкоштовний ШІ відпочиває після ліміту, тимчасово працює резервна безкоштовна модель",

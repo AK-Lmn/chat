@@ -26,30 +26,75 @@ test('transcribe says what went wrong: empty, too long, not base64, no AI, model
 });
 
 const later = (ms, v) => new Promise((ok, no) => setTimeout(() => (v instanceof Error ? no(v) : ok(v)), ms));
-test('hedgedRun: a fast first answer never starts a second ask', async () => {
+// hedgedRun has one timer (the hedge). These tests run it on a manual clock: the hedge fires only when the test fires it,
+// and answers are settled by hand, so the outcome never depends on how loaded the machine is. (With real timers the
+// "fast answer" test failed whenever the event loop stalled past both the 5 ms answer and the 50 ms hedge.)
+async function withManualTimers(body) {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  const timers = new Map();
+  let next = 1;
+  globalThis.setTimeout = (f, ms, ...a) => { const h = next++; timers.set(h, { f, ms, a }); return h; };
+  globalThis.clearTimeout = (h) => { timers.delete(h); };
+  try {
+    return await body({
+      pending: () => timers.size,
+      fire: (ms) => { for (const [h, t] of [...timers]) if (t.ms === ms) { timers.delete(h); t.f(...t.a); } },
+    });
+  } finally {
+    globalThis.setTimeout = realSet;
+    globalThis.clearTimeout = realClear;
+  }
+}
+const deferred = () => { let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return { p, resolve, reject }; };
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+
+test('hedgedRun: a fast first answer never starts a second ask', () => withManualTimers(async (clock) => {
   let n = 0;
-  expect(await hedgedRun(() => (n++, later(5, 'a')), 50)).toBe('a');
-  await later(80);
+  const first = deferred();
+  const got = hedgedRun(() => (n++, first.p), 50);
+  first.resolve('a');
+  expect(await got).toBe('a');
+  expect(clock.pending()).toBe(0); // the hedge timer was cancelled by the answer
+  clock.fire(50);
+  await flush();
   expect(n).toBe(1);
-});
-test('hedgedRun: when the first ask stalls, a second one starts at hedgeMs and its answer wins', async () => {
-  const plan = [later(400, 'slow'), later(10, 'fast')];
+}));
+test('hedgedRun: when the first ask stalls, a second one starts at hedgeMs and its answer wins', () => withManualTimers(async (clock) => {
+  const slow = deferred(), fast = deferred();
+  const plan = [slow.p, fast.p];
   let n = 0;
-  const t0 = Date.now();
-  expect(await hedgedRun(() => plan[n++], 30)).toBe('fast');
-  expect(Date.now() - t0).toBeLessThan(200);
+  const got = hedgedRun(() => plan[n++], 30);
+  await flush();
+  expect(n).toBe(1); // nothing is asked again before the hedge
+  clock.fire(30);
+  await flush();
   expect(n).toBe(2);
-});
-test('hedgedRun: a failed first ask is retried at once; two failures give the error', async () => {
-  const plan = [later(1, new Error('busy')), later(5, 'ok')];
+  fast.resolve('fast');
+  expect(await got).toBe('fast');
+}));
+test('hedgedRun: a failed first ask is retried at once; two failures give the error', () => withManualTimers(async (clock) => {
+  const first = deferred(), second = deferred();
+  const plan = [first.p, second.p];
   let n = 0;
-  const t0 = Date.now();
-  expect(await hedgedRun(() => plan[n++], 1000)).toBe('ok');
-  expect(Date.now() - t0).toBeLessThan(200);
+  const got = hedgedRun(() => plan[n++], 1000);
+  await flush();
+  first.reject(new Error('busy'));
+  await flush();
+  expect(n).toBe(2); // asked again straight away: the hedge timer never fired
+  expect(clock.pending()).toBe(0);
+  second.resolve('ok');
+  expect(await got).toBe('ok');
   let m = 0;
-  await expect(hedgedRun(() => (m++, later(1, new Error('down'))), 1000)).rejects.toThrow('down');
+  const a = deferred(), b = deferred();
+  const bad = [a.p, b.p];
+  const failed = hedgedRun(() => bad[m++], 1000);
+  await flush();
+  a.reject(new Error('down'));
+  await flush();
+  b.reject(new Error('down'));
+  await expect(failed).rejects.toThrow('down');
   expect(m).toBe(2);
-});
+}));
 test('transcribe asks Whisper again when the first ask stalls', async () => {
   let n = 0;
   const AI = { run: async () => (n++ === 0 ? later(500, { text: 'late' }) : { text: 'hello', transcription_info: { language: 'en' } }) };
