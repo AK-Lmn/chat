@@ -70,7 +70,7 @@ ${embed ? '' : `<script src="https://flisk.si/assets/bar.js" data-product="Chat"
 <style>${embed ? '' : BAR_CSS}</style></head><body>${embed ? '' : '<canvas id="earth" class="earthc" aria-hidden="true"></canvas>'}<div id="root"></div>${loginHook(login, anon)}
 <script>window.__BOOT__=${json(boot)}</script>
 <script type="module" src="${APP_JS_PATH}"></script>
-${embed ? '' : `<script>${EARTH_JS}</script>\n<script>${BAR_JS}</script>`}${pageLangScript(lang, geo, acceptLanguage)}</body></html>`;
+${embed ? '' : `<script src="${EARTH_PATH}"></script>\n<script>${BAR_JS}</script>`}${pageLangScript(lang, geo, acceptLanguage)}</body></html>`;
 }
 
 // The embedded chat can be framed by grow.flisk.si (and analytics, as everywhere); nothing else.
@@ -83,17 +83,26 @@ export const appCsp = (csp) => csp.replace('script-src ', "script-src 'self' ").
 
 // /_app/<name>.<hash>.<ext>: the app's files, kept by browsers for a year because the name changes with the content (#351).
 // A page from the version before a deploy can still ask for an old name for a moment; it gets today's file, not kept.
+// The Earth script is the same for every visitor, so it is a file of its own at a name made from its content (#164): a returning
+// visitor keeps it for a year instead of downloading it inside every page. FNV-1a, twice with different seeds: a cache-busting name, not a secret.
+const nameOf = (text) => {
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x01000193) >>> 0; }
+  return (a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0')).slice(0, 12);
+};
+export const EARTH_PATH = `/_app/earth.${nameOf(EARTH_JS)}.js`;
 const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', woff2: 'font/woff2' };
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export function appAsset(path) {
-  const m = /^\/_app\/(app|font)\.[0-9a-f]{12}\.(js|css|woff2)$/.exec(path);
+  const m = /^\/_app\/(app|font|earth)\.[0-9a-f]{12}\.(js|css|woff2)$/.exec(path);
   if (!m) return null;
   const [, name, ext] = m;
-  const now = path === APP_JS_PATH || path === APP_CSS_PATH || path in APP_FONTS;
+  const now = path === APP_JS_PATH || path === APP_CSS_PATH || path === EARTH_PATH || path in APP_FONTS;
   let body;
   if (path in APP_FONTS) body = b64(APP_FONTS[path]);
   else if (name === 'app' && ext === 'js') body = APP_JS;
   else if (name === 'app' && ext === 'css') body = APP_CSS;
+  else if (name === 'earth' && ext === 'js') body = EARTH_JS;
   else return null;
   return new Response(body, { headers: { 'content-type': TYPES[ext], 'cache-control': now ? 'public, max-age=31536000, immutable' : 'no-store', 'x-content-type-options': 'nosniff', ...(ext !== 'woff2' ? { vary: 'Accept-Encoding' } : {}) } });
 }
