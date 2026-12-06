@@ -7,6 +7,12 @@ export { langScript };
 // hreflang links) goes to /ja/ on purpose, and the "English" link on that page goes back to /.
 
 export const JA = {
+  'Drawing a landing page': 'ランディングページを作成中',
+  'Drawing a portfolio page': 'ポートフォリオページを作成中',
+  'Drawing a menu page': 'メニューページを作成中',
+  'Drawing an event page': 'イベントページを作成中',
+  'Drawing a pricing page': '料金ページを作成中',
+  'Drawing a page': 'ページを作成中',
   // header, sidebar
   'Flisk Chat': 'Flisk Chat',
   'New chat': '新しいチャット',

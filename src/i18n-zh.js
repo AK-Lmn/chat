@@ -2,6 +2,12 @@
 // knows for the Chinese one (text, placeholder, title, aria-label). Patterns handle strings with a number or a name inside.
 
 export const ZH = {
+  'Drawing a landing page': '正在设计落地页',
+  'Drawing a portfolio page': '正在设计作品集页面',
+  'Drawing a menu page': '正在设计菜单页面',
+  'Drawing an event page': '正在设计活动页面',
+  'Drawing a pricing page': '正在设计价格页面',
+  'Drawing a page': '正在设计页面',
   'Flisk Chat': 'Flisk Chat',
   'The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.': '免费 AI 的免费额度暂时用完了，现由免费备用模型作答。想不用等待，请使用你自己的密钥（Claude、OpenAI 或 OpenRouter）：选择 AI，然后添加我的 API 密钥。',
   'The free AI is resting after a limit, using a free backup model': '免费 AI 达到上限后在休息，现使用免费备用模型',

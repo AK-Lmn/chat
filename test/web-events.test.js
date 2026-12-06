@@ -3,6 +3,20 @@ import { applyEv, newTurn, nextSteps, shownText, resetText, linkQuestion } from 
 
 const feed = (...evs) => evs.reduce(applyEv, newTurn('make a shop'));
 
+test('site progress names each layout and falls back for unknown layouts', () => {
+  for (const [layout, label] of [
+    ['landing', 'Drawing a landing page'],
+    ['portfolio', 'Drawing a portfolio page'],
+    ['menu', 'Drawing a menu page'],
+    ['event', 'Drawing an event page'],
+    ['prices', 'Drawing a pricing page'],
+    ['constructor', 'Drawing a page'],
+  ]) {
+    const turn = feed({ type: 'site', layout, title: 'Example' });
+    expect(turn.steps[0].target).toBe(label + ': Example');
+  }
+});
+
 test('a build stream becomes ordered steps, a live link and a final answer', () => {
   const t = feed(
     { type: 'pod_starting' }, { type: 'pod_started', provider: 'upstash' },
