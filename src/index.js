@@ -6,6 +6,7 @@ import { detectLang, resolveLang } from './lang.js';
 import { verifyLoginToken } from './login-token.js';
 import { githubAuthorizeUrl, githubLogin } from './auth.js';
 import { forgetGithubToken, loadGithubToken, saveGithubToken } from './github.js';
+import { loadLogins } from './ai-logins.js';
 import { forgetLinearKey, linearAuthorizeUrl, linearOauthDone, linearOauthOn, loadLinearKey, runConnector, saveLinearKey } from './connectors.js';
 import { THREE_SRC, TEXTURES } from './earth.js';
 import { fleetClient } from './fleet.js';
@@ -774,7 +775,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const isApp = path !== '/classic';  // /settings and /reviews are the chat with the settings dialog open over it (the page script opens it)
     // /embed is the chat as a window inside grow.flisk.si: same app, no side bar, no Earth, and only Grow may frame it.
     const embed = path === '/embed';
-    const [models, names] = await Promise.all([loadCatalog(env), loadFleetNames(env, fetchImpl)]);
+    // AI logins are for a signed-in person on the full page (docs/adr/0003).
+    const [models, names, logins] = await Promise.all([loadCatalog(env), loadFleetNames(env, fetchImpl), isApp && !embed && session && !anon ? loadLogins(env, session.login, inferenceOrigin(env)) : []]);
     const { theme, cookie } = pickTheme(request);
     // The session cookie goes first and the look cookie last.
     const withLook = (res) => {
@@ -790,7 +792,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const page = (opts) => {
       const inf = inferenceOrigin(env);
       const csp = withFrame(cspWithPod(pod, origin), inf);
-      if (isApp) return html(chatPage({ ...opts, models, theme: embed ? 'system' : theme, here, pod, inf, names, embed, autoSubmit: trustedSubmit(request.headers, url.searchParams), lang: path === '/ja' ? 'ja' : path === '/zh' ? 'zh' : path === '/hi' ? 'hi' : path === '/de' ? 'de' : ['uk', 'nl', 'ar', 'fr', 'es', 'da', 'tr'].find((c) => path === '/' + c) || 'en', geo, acceptLanguage: request.headers.get('accept-language') || '' }), 200, { 'content-security-policy': embed ? embedCsp(appCsp(csp)) : appCsp(csp) });
+      if (isApp) return html(chatPage({ ...opts, models: [...models, ...logins], theme: embed ? 'system' : theme, here, pod, inf, names, embed, autoSubmit: trustedSubmit(request.headers, url.searchParams), lang: path === '/ja' ? 'ja' : path === '/zh' ? 'zh' : path === '/hi' ? 'hi' : path === '/de' ? 'de' : ['uk', 'nl', 'ar', 'fr', 'es', 'da', 'tr'].find((c) => path === '/' + c) || 'en', geo, acceptLanguage: request.headers.get('accept-language') || '' }), 200, { 'content-security-policy': embed ? embedCsp(appCsp(csp)) : appCsp(csp) });
       let body = appPage({ ...opts, models, theme, here, pod, inf, names });
       if (geo === 'UA') body = body.replace('<head>', `<head><script>window.__GEO="UA"</script>`);
       return html(body, 200, { 'content-security-policy': csp });
