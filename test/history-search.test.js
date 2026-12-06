@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { parseHistorySearchCommand, searchChatHistory, matchesChat, formatHistorySummary } from '../web/src/history-search.js';
+import { renameChat } from '../web/src/chat-store.js';
 import catalog from '../plugins/catalog.json';
 
 describe('chat history search voice and typed commands', () => {
@@ -99,12 +100,32 @@ describe('chat history matching and ranking', () => {
     expect(matchesChat(chats[0], '')).toBe(true);
   });
 
+  test('finds renamed chats by name, original title, and message text, and shows the new name', () => {
+    const renamed = renameChat(chats, 'c1', 'Taxes 2026');
+    const {query} = parseHistorySearchCommand('find what I asked about Taxes 2026');
+    for (const text of [query, 'Coffee shop website', 'merge pdfs for the menu']) {
+      expect(matchesChat(renamed[0], text)).toBe(true);
+      const hits = searchChatHistory(renamed, text);
+      expect(hits.map(({id, title}) => ({id, title}))).toEqual([{id: 'c1', title: 'Taxes 2026'}]);
+      expect(formatHistorySummary(text, hits)).toContain('- **Taxes 2026**');
+    }
+  });
+
   test('formats summaries for hits and empty results', () => {
     const hits = searchChatHistory(chats, 'pdfs');
     const summary = formatHistorySummary('pdfs', hits);
     expect(summary).toContain('Found 3 matching chats for **pdfs**');
     expect(summary).toContain('**Coffee shop website** — You asked:');
     expect(formatHistorySummary('k8s', [])).toBe('No past chats in this browser matched "k8s".');
+  });
+
+  test('escapes Markdown punctuation in a custom name and its matching snippet', () => {
+    const renamed = renameChat(chats, 'c1', 'Taxes *2026* [draft]');
+    const hits = searchChatHistory(renamed, '2026');
+    const summary = formatHistorySummary('2026', hits);
+    const escaped = String.raw`Taxes \*2026\* \[draft\]`;
+    expect(summary).toContain(`**${escaped}**`);
+    expect(summary).toContain(`Title: ${escaped}`);
   });
 });
 

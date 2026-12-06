@@ -4,7 +4,7 @@ The PNG is resized to the screen size in POINTS, so a position read on the
 image goes straight to `bash scripts/ios/gesture.sh tap X Y`. Also warns
 when the app is no longer running or a crash report just appeared, and prints an
 accessibility check (controls with no name, touch targets under 44 pt)."""
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 from PIL import Image
 
@@ -32,7 +32,24 @@ def walk(n, acc):
     walk(n.get("children") or [], acc)
 
 
-out, nn = Path(sys.argv[1]), sys.argv[2]
+def allowed_roots():
+    roots = [Path.cwd().resolve()]
+    if os.environ.get("RUNNER_TEMP"):
+        roots.append(Path(os.environ["RUNNER_TEMP"]).resolve())
+    return roots
+
+
+def safe_out(dir_arg, name_arg):
+    # Both arguments come from the agent's tool call: keep every write inside the
+    # working directory or $RUNNER_TEMP and strip anything path-like from the name.
+    out = Path(dir_arg).resolve()
+    if not any(out == r or r in out.parents for r in allowed_roots()):
+        sys.exit("screen.py: <dir> must be inside the working directory or $RUNNER_TEMP")
+    name = re.sub(r"[^0-9A-Za-z_-]", "", name_arg)[:16] or "00"
+    return out, name
+
+
+out, nn = safe_out(sys.argv[1], sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
 raw = out / f"{nn}-raw.png"
 run("xcrun", "simctl", "io", UDID, "screenshot", "--type=png", str(raw))
@@ -43,7 +60,7 @@ except json.JSONDecodeError:
 els = []
 walk(tree, els)
 img = Image.open(raw).convert("RGB")
-memo = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "width_points"
+memo = Path(os.environ.get("RUNNER_TEMP") or tempfile.mkdtemp(prefix="flisk-screen-")) / "width_points"
 root = tree[0] if isinstance(tree, list) and tree else tree
 wpt = int((root.get("frame") or {}).get("width", 0)) if isinstance(root, dict) else 0
 if wpt >= 300 and img.size[0] % wpt == 0:

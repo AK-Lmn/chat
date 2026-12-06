@@ -171,13 +171,17 @@ function Connectors({data, reload}) {
   const [key, setKey] = useState('');
   const [msg, setMsg] = useState({text: '', bad: false});
   const [busy, setBusy] = useState(false);
+  const DISCONNECT_MSG = {
+    github: 'GitHub disconnected. Chat can no longer read your pull requests and issues.',
+    linear: 'Linear disconnected. Chat no longer has your Linear key.',
+  };
   const post = useCallback(async (body) => {
     setBusy(true); setMsg({text: '', bad: false});
     try {
       const r = await fetch('/api/connector-key', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setMsg({text: 'Not saved: ' + (j.error || 'try again'), bad: true});
-      else { setMsg({text: body.delete ? 'Deleted. Chat no longer has your Linear key.' : 'Saved' + (j.name ? ' for ' + j.name : '') + '. Try saying "my issues".', bad: false}); setKey(''); reload(); }
+      else { setMsg({text: body.delete ? (DISCONNECT_MSG[body.id] || 'Disconnected.') : 'Saved' + (j.name ? ' for ' + j.name : '') + '. Try saying "my issues".', bad: false}); setKey(''); reload(); }
     } catch (_) { setMsg({text: 'Could not reach the server. Try again.', bad: true}); }
     setBusy(false);
   }, [reload]);

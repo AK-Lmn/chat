@@ -236,7 +236,7 @@ function settingsClient() {
   };
   var open = function (sec, from, flash) {
     if (!root) build();
-    if (!root.hidden) { show(sec, flash); return; }
+    if (!root.hidden) { void show(sec, flash); return; }
     opener = from || document.activeElement;
     root.setAttribute('data-sd', dark() ? 'dark' : 'light');
     box.setAttribute('aria-busy', 'true');
@@ -245,7 +245,7 @@ function settingsClient() {
     inerted = [];
     Array.prototype.forEach.call(document.body.children, function (n) { if (n !== root && !n.inert && !/^(SCRIPT|STYLE|LINK)$/.test(n.tagName)) { n.inert = true; inerted.push(n); } });
     box.focus();
-    show(sec, flash);
+    void show(sec, flash);
   };
   var close = function () {
     if (!root || root.hidden) return;
@@ -314,7 +314,7 @@ function settingsClient() {
     fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin', headers: { accept: 'application/json' } })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return [r.ok, j]; }); })
       .then(function (res) {
-        if (res[0]) { show(section, res[1].flash || 'saved'); return; }
+        if (res[0]) { void show(section, res[1].flash || 'saved'); return; }
         done(); err.textContent = (w.whyfmt || '{why}').replace('{why}', res[1].error || w.neterr); err.hidden = false;
       }).catch(function () { done(); err.textContent = w.neterr; err.hidden = false; });
   };

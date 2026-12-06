@@ -4,6 +4,12 @@
 import { langScript } from './i18n-script.js';
 
 export const AR = {
+  'Drawing a landing page': 'جارٍ تصميم صفحة هبوط',
+  'Drawing a portfolio page': 'جارٍ تصميم صفحة أعمال',
+  'Drawing a menu page': 'جارٍ تصميم صفحة قائمة',
+  'Drawing an event page': 'جارٍ تصميم صفحة فعالية',
+  'Drawing a pricing page': 'جارٍ تصميم صفحة أسعار',
+  'Drawing a page': 'جارٍ تصميم صفحة',
   "Flisk Chat": "Flisk Chat",
   "The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.": "استنفد الذكاء الاصطناعي المجاني حصته المجانية لهذا الوقت، لذلك يجيب نموذج احتياطي مجاني. لتجنب الانتظار، استخدم مفتاحك الخاص (Claude أو OpenAI أو OpenRouter): اختر الذكاء الاصطناعي، ثم اضغط إضافة مفتاح API الخاص بي.",
   "The free AI is resting after a limit, using a free backup model": "الذكاء الاصطناعي المجاني يستريح بعد بلوغ الحد، ويستخدم نموذجاً احتياطياً مجانياً",
