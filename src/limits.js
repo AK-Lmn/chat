@@ -52,9 +52,23 @@ const KINDS = {
 export const limitOf = (kind, anon) => KINDS[kind][anon ? 1 : 0];
 const scopeOf = (kind, anon) => KINDS[kind][anon ? 3 : 2];
 
-export async function overDailyLimit(login, { cache = globalThis.caches?.default, now = Date.now(), limit = TASKS_PER_DAY, scope = 'chat-limit' } = {}) {
+export async function overDailyLimit(login, { cache = globalThis.caches?.default, db, counter, now = Date.now(), limit = TASKS_PER_DAY, scope = 'chat-limit' } = {}) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (db) {
+    try {
+      const row = await db.prepare(
+        'INSERT INTO limits (day, scope, id, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, scope, id) DO UPDATE SET n = n + 1 RETURNING n'
+      ).bind(day, scope, String(login)).first();
+      return (Number(row?.n) || 0) > limit;
+    } catch {}
+  }
+  if (counter) {
+    const n = await counter.increment(`${scope}:${login}:${day}`);
+    return n > limit;
+  }
+  // Fallback to Cache API when no D1 binding is present (e.g. local bun test without env.DB).
   if (!cache) return false;
-  const url = `https://${scope}.invalid/${encodeURIComponent(login)}/${new Date(now).toISOString().slice(0, 10)}`;
+  const url = `https://${scope}.invalid/${encodeURIComponent(login)}/${day}`;
   try {
     const hit = await cache.match(url);
     const count = hit ? Number(await hit.text()) || 0 : 0;
@@ -65,9 +79,20 @@ export async function overDailyLimit(login, { cache = globalThis.caches?.default
 }
 
 // A free task the free AI never answered (every free model busy) gives its count back, so "busy" does not use up the day.
-export async function refundDailyLimit(login, { cache = globalThis.caches?.default, now = Date.now(), scope = 'chat-limit' } = {}) {
+export async function refundDailyLimit(login, { cache = globalThis.caches?.default, db, counter, now = Date.now(), scope = 'chat-limit' } = {}) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (db) {
+    try {
+      await db.prepare('UPDATE limits SET n = MAX(0, n - 1) WHERE day = ? AND scope = ? AND id = ?').bind(day, scope, String(login)).run();
+      return;
+    } catch {}
+  }
+  if (counter?.decrement) {
+    await counter.decrement(`${scope}:${login}:${day}`);
+    return;
+  }
   if (!cache) return;
-  const url = `https://${scope}.invalid/${encodeURIComponent(login)}/${new Date(now).toISOString().slice(0, 10)}`;
+  const url = `https://${scope}.invalid/${encodeURIComponent(login)}/${day}`;
   try {
     const hit = await cache.match(url);
     const count = hit ? Number(await hit.text()) || 0 : 0;
@@ -77,13 +102,26 @@ export async function refundDailyLimit(login, { cache = globalThis.caches?.defau
 
 // Spend one unit of a kind's daily allowance. `id` is the counted identity (a login, or a hash of the network address).
 // Resolves true when the day's allowance is already used up.
-export const overQuota = (env, kind, { anon, id }) => overDailyLimit(id, { cache: env.LIMIT_CACHE, limit: limitOf(kind, anon), scope: scopeOf(kind, anon) });
-export const refundQuota = (env, kind, { anon, id }) => refundDailyLimit(id, { cache: env.LIMIT_CACHE, scope: scopeOf(kind, anon) });
+export const overQuota = (env, kind, { anon, id, counter }) => overDailyLimit(id, { cache: env.LIMIT_CACHE, db: env.DB, counter, limit: limitOf(kind, anon), scope: scopeOf(kind, anon) });
+export const refundQuota = (env, kind, { anon, id, counter }) => refundDailyLimit(id, { cache: env.LIMIT_CACHE, db: env.DB, counter, scope: scopeOf(kind, anon) });
 
 // Short per-visitor burst limit to stop rapid/parallel floods on /api/talk.
-export async function overBurstLimit(id, { cache = globalThis.caches?.default, now = Date.now(), limit = TALK_BURST_LIMIT, windowMs = TALK_BURST_WINDOW_MS, scope = 'talk-burst' } = {}) {
+export async function overBurstLimit(id, { cache = globalThis.caches?.default, db, counter, now = Date.now(), limit = TALK_BURST_LIMIT, windowMs = TALK_BURST_WINDOW_MS, scope = 'talk-burst' } = {}) {
+  const bucket = String(Math.floor(now / windowMs));
+  if (db) {
+    try {
+      const row = await db.prepare(
+        'INSERT INTO limits (day, scope, id, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, scope, id) DO UPDATE SET n = n + 1 RETURNING n'
+      ).bind(bucket, scope, String(id)).first();
+      return (Number(row?.n) || 0) > limit;
+    } catch {}
+  }
+  if (counter) {
+    const n = await counter.increment(`${scope}:${id}:${bucket}`);
+    return n > limit;
+  }
   if (!cache) return false;
-  const url = `https://${scope}.invalid/${encodeURIComponent(id)}/${Math.floor(now / windowMs)}`;
+  const url = `https://${scope}.invalid/${encodeURIComponent(id)}/${bucket}`;
   try {
     const hit = await cache.match(url);
     const count = hit ? Number(await hit.text()) || 0 : 0;
@@ -95,14 +133,24 @@ export async function overBurstLimit(id, { cache = globalThis.caches?.default, n
 
 // What a person has used today, read only (nothing is counted). Same keys as overDailyLimit, so the numbers match what the gate enforces.
 // `strict` lets a store error through instead of reading as 0, so a caller that shows the number can tell "unused" from "could not read".
-export async function usedToday(id, { cache = globalThis.caches?.default, scope, now = Date.now(), strict = false }) {
+export async function usedToday(id, { cache = globalThis.caches?.default, db, counter, scope, now = Date.now(), strict = false }) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (db) {
+    try {
+      const row = await db.prepare('SELECT n FROM limits WHERE day = ? AND scope = ? AND id = ?').bind(day, scope, String(id)).first();
+      return Math.max(0, Number(row?.n) || 0);
+    } catch (e) { if (strict) throw e; return 0; }
+  }
+  if (counter?.get) {
+    return Math.max(0, Number(await counter.get(`${scope}:${id}:${day}`)) || 0);
+  }
   if (!cache) return 0;
   try {
-    const hit = await cache.match(`https://${scope}.invalid/${encodeURIComponent(id)}/${new Date(now).toISOString().slice(0, 10)}`);
+    const hit = await cache.match(`https://${scope}.invalid/${encodeURIComponent(id)}/${day}`);
     return hit ? Math.max(0, Number(await hit.text()) || 0) : 0;
   } catch (e) { if (strict) throw e; return 0; }
 }
-export const usageOf = async (env, kind, { anon, id }) => ({ used: await usedToday(id, { cache: env.LIMIT_CACHE, scope: scopeOf(kind, anon), strict: true }), limit: limitOf(kind, anon) });
+export const usageOf = async (env, kind, { anon, id, counter }) => ({ used: await usedToday(id, { cache: env.LIMIT_CACHE, db: env.DB, counter, scope: scopeOf(kind, anon), strict: true }), limit: limitOf(kind, anon) });
 
 // The 429 body of a used-up free-task day, with the time until the counters reset (midnight UTC).
 export function taskLimitBody(anon, now = new Date()) {
