@@ -21,7 +21,7 @@ import { KIT_CSS, withKit } from './kit.js';
 import { previewHost } from './share.js';
 import { appAsset, chatPage, appCsp, embedCsp } from './app-page.js';
 import { trustedSubmit } from './link-submit.js';
-import { appPage, cleanModels, DEFAULT_MODELS, FAVICON_SVG, messagePage, notFoundPage, PROVIDER_CARDS, PROVIDER_NAMES, settingsPanelHtml, THEME_IDS } from './page.js';
+import { appPage, cleanModels, compactMessagePage, DEFAULT_MODELS, FAVICON_SVG, messagePage, notFoundPage, PROVIDER_CARDS, PROVIDER_NAMES, settingsPanelHtml, THEME_IDS } from './page.js';
 import { deleteSettings, loadSettings, saveSettings } from './keys.js';
 import { githubWebhook, reportLostReviews, REVIEWS_PER_DAY } from './review.js';
 import { runResult } from './run.js';
@@ -516,7 +516,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     }
     const probe = async (u, call = fetchImpl) => {
       try {
-        const r = await call(u, { method: 'GET', headers: { 'user-agent': 'flisk-chat-health' } });
+        const r = await call(u, { method: 'GET', headers: { 'user-agent': 'flisk-chat-health' }, signal: AbortSignal.timeout(5000) });
         const text = r.status >= 500 || r.status === 403 ? (await r.text()).slice(0, 120) : '';
         return { status: r.status, ...(text ? { body: text } : {}) };
       } catch (e) {
@@ -530,7 +530,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // and then the endpoint answers 503 so an uptime monitor alerts (#356).
     const [f, i] = await Promise.all([probe(`${fleet}/v1/prices`), probe(`${inference}/v1/models`, env.INFERENCE ? (u, init) => env.INFERENCE.fetch(u, init) : fetchImpl)]);
     const up = (p) => p.status >= 200 && p.status < 500;
-    const ok = up(f) && up(i);
+    const ok = up(f) && f.status !== 401 && f.status !== 403 && up(i);
     const code = ok ? 200 : 503;
     const body = { ok, fleet: f, inference: i, checkedAt: new Date(now).toISOString() };
     healthCache = { at: now, result: { status: code, body } };
@@ -681,7 +681,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const cookie = /(?:^|;\s*)__Host-chat_state=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
     const st = url.searchParams.get('s') || '';
     const who = env.LOGIN_PUBLIC_KEY && env.SESSION_SECRET && st && st === cookie ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin) : null;
-    if (!who || !/^[A-Za-z0-9-]{1,39}$/.test(who.login) || /^anon-/i.test(who.login)) return html(messagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
+    if (!who || !/^[A-Za-z0-9-]{1,39}$/.test(who.login) || /^anon-/i.test(who.login)) return html(compactMessagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
     const headers = new Headers({ location: nextPath(cookieValue(request, '__Host-chat_next')) });
     headers.append('set-cookie', await makeSession(env, who.login));
     headers.append('set-cookie', nextCookie('/', 0));
@@ -692,10 +692,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const state = url.searchParams.get('state') || '';
     const cookie = /(?:^|;\s*)__Host-chat_state=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
     const code = url.searchParams.get('code') || '';
-    if (!env.SESSION_SECRET || !code || !state || state !== cookie) return html(messagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
+    if (!env.SESSION_SECRET || !code || !state || state !== cookie) return html(compactMessagePage('Sign-in failed', 'The sign-in link expired. Start again.'), 400);
     const signed = await githubLogin(env, code, fetchImpl);
     const login = signed?.login;
-    if (!login || /^anon-/i.test(login)) return html(messagePage('Sign-in failed', "GitHub didn't confirm the sign-in. Start again."), 400);
+    if (!login || /^anon-/i.test(login)) return html(compactMessagePage('Sign-in failed', "GitHub didn't confirm the sign-in. Start again."), 400);
     await saveGithubToken(env, login, signed.token, signed.scope).catch(() => {});
     const headers = new Headers({ location: nextPath(cookieValue(request, '__Host-chat_next')) });
     headers.append('set-cookie', await makeSession(env, login));
@@ -1132,7 +1132,21 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const missing = order.find((p) => !connections[p]);
       if (missing) return json(400, { error: `${missing} is not connected yet. Connect it, or tick another computer` });
       // Only the shared free model counts against the daily cap; the visitor's own key costs us nothing.
-      const admitted = await admitTask(login, chosen);
+      const rid = typeof body.rid === 'string' && body.rid.length > 0 && body.rid.length <= 64 ? body.rid : '';
+      const longOf = typeof body.longOf === 'string' && body.longOf.length > 0 && body.longOf.length <= 64 ? body.longOf : '';
+      const cache = globalThis.caches?.default;
+      const whoId = await who(login);
+      const ridUrl = (id) => `https://flisk.internal/long-rid/${encodeURIComponent(whoId)}/${encodeURIComponent(id)}`;
+      let admitted;
+      if (longOf && chosen.free && cache && (await cache.match(ridUrl(longOf)))) {
+        await cache.delete(ridUrl(longOf));
+        admitted = { m: answeredModel(modelFrom(env, fetchImpl, chosen, freeModelOpts(env, whoId, anon))), refund: async () => false };
+      } else {
+        admitted = await admitTask(login, chosen);
+        if (!admitted.refuse && rid && chosen.free && cache) {
+          await cache.put(ridUrl(rid), new Response('1', { headers: { 'cache-control': 'max-age=90000' } }));
+        }
+      }
       if (admitted.refuse) { await sendTrace(env, { route: '/api/run', kind: 'capped', why: 'the free daily limit stopped a task', status: 429 }, fetchImpl); return json(429, admitted.refuse); }
       const { m, refund } = admitted;
       const { readable, writable } = new TransformStream();
