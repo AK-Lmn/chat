@@ -371,7 +371,7 @@ describe('descriptive About and Skills sections (#831)', () => {
       expect(html).toContain('<h2>What I work with</h2>');
       expect(html).toMatch(/class="lb">(?:<b>.*?<\/b> )?Skills<\/p>/);
       expect(html).not.toMatch(/class="lb">(?:<b>.*?<\/b> )?About<\/p>/);
-      expect(html).not.toContain('<p class="lead">');
+      expect(html).not.toContain('class="lead"');
       expect(html).toContain('<ul class="tags"><li>a</li><li>b</li></ul>');
     });
 
@@ -385,7 +385,7 @@ describe('descriptive About and Skills sections (#831)', () => {
       }));
 
       expect(html).toContain('<h2>About me</h2>');
-      expect(html).toContain('<p class="lead">I design websites.</p>');
+      expect(html).toContain('<div class="lead"><p>I design websites.</p></div>');
       expect(html).not.toContain('<h2>X</h2>');
     });
   }
@@ -403,7 +403,7 @@ describe('descriptive About and Skills sections (#831)', () => {
         expect(html).toContain('<h1>X</h1>');
         expect(html).toContain('<h2>About</h2>');
         expect(html).not.toContain('<h2>X</h2>');
-        expect(html).toContain('<p class="lead">More information.</p>');
+        expect(html).toContain('<div class="lead"><p>More information.</p></div>');
       }
     });
   }
