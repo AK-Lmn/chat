@@ -2,6 +2,8 @@ import {spokenText} from './spoken-text.js';
 
 // Turns the NDJSON events of POST /api/run (and of the browser computer) into the state of one chat turn.
 // Pure and framework-free, so the tests can run it without a browser. Every event type the current page understands is here.
+import { siteProgress } from '../../src/site-progress.js';
+
 export const newTurn = (task) => ({
   task, steps: [], text: '', answer: null, status: 'Working', link: '', video: '', outs: [], sources: [], widgets: [], workers: [],
   error: null, needPod: false, browser: null, model: '', podStarted: 0, kept: null,
@@ -23,7 +25,11 @@ export function applyEv(t, ev) {
     case 'read': return step(t, { name: 'read', target: ev.path, node: t.node });
     case 'publish': return { ...step(t, { name: 'publish', target: ev.path }), status: 'Publishing' };
     case 'worker': return { ...step(t, { name: 'worker', target: 'Running ' + ev.path + ' as a Worker in this tab' }), workers: [...t.workers, ev] };
-    case 'site': return { ...step(t, { name: 'site', target: 'Drawing a ' + ev.layout + ' page: ' + ev.title }), status: 'Publishing' };
+    case 'site': {
+      const label = siteProgress(ev.layout);
+      const translate = globalThis.window?.__t;
+      return { ...step(t, { name: 'site', target: (translate ? translate(label) : label) + ': ' + ev.title }), status: 'Publishing' };
+    }
     case 'image_start': return { ...step(t, { name: 'image', target: 'Drawing the picture' }), status: 'Drawing the picture' };
     case 'photo': return { ...step(t, { name: 'image', target: 'Drawing the photo for the page' }), status: 'Drawing the photo' };
     case 'share': return { ...step(t, { name: 'share', target: 'Giving the running app a public link (port ' + Number(ev.port) + ')' }), status: 'Sharing the app' };

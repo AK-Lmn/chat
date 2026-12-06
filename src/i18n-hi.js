@@ -4,6 +4,12 @@
 import { langScript } from './i18n-ja.js';
 
 export const HI = {
+  'Drawing a landing page': 'लैंडिंग पेज बना रहे हैं',
+  'Drawing a portfolio page': 'पोर्टफ़ोलियो पेज बना रहे हैं',
+  'Drawing a menu page': 'मेनू पेज बना रहे हैं',
+  'Drawing an event page': 'इवेंट पेज बना रहे हैं',
+  'Drawing a pricing page': 'मूल्य सूची का पेज बना रहे हैं',
+  'Drawing a page': 'पेज बना रहे हैं',
   'Flisk Chat': 'Flisk Chat',
   'New chat': 'नई चैट',
   'Start a fresh chat. Your old chats stay in the list.': 'नई चैट शुरू करें। आपकी पुरानी चैट सूची में बनी रहती हैं।',
