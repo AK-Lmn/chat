@@ -1,4 +1,5 @@
 import { keepComposerFocused } from './autofocus.js';
+import { Notice } from './Notice.jsx';
 import { LANG_PAGES, LANG_SHORT, langHref } from './lang-pill.js';
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {focusComposer, focusComposerEnd, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
@@ -963,6 +964,18 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     {keys: KEYS.stop, allowInInputs: true, isDisabled: !busy, onPress: () => ctl.current && ctl.current.abort()},
   ]);
 
+  useEffect(() => {
+    if (!notice || busy) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        readerRef.current?.stop();
+        setNotice('');
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [notice, busy]);
+
   const side = (
         <SideNav collapsible
           header={<HStack gap={2} align="center"><Brand name="wolf" size={28} /><Text type="emphasized">Flisk Chat</Text></HStack>}
@@ -996,7 +1009,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     <ExplainContext.Provider value={ctx}>
     <div className="vv-root">
     {explain && <div className="caption" role="status">{caption || 'Explain mode: tap any dashed control to read what it does. Nothing will run.'}</div>}
-    {notice && <div className="caption" role="status" onClick={() => { readerRef.current?.stop(); setNotice(''); }}>{notice} (tap to close)</div>}
+    {notice && <Notice key={notice} onClose={() => { readerRef.current?.stop(); setNotice(''); }}>{notice}</Notice>}
     {voiceNote && <div className="caption voice-note" role="status">Tap anywhere to start talking</div>}
     <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="turn-status">{liveText(turns, busy)}</div>
     {turns.length > 0 && <h1 className="sr-only">{'Flisk Chat: ' + String(turns[0].task || 'files').slice(0, 80)}</h1>  /* the greeting h1 is gone once a chat has turns (#357) */}
