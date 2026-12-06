@@ -28,11 +28,15 @@ export async function photoHistory(env, login, days = 7, now = Date.now()) {
 
 // Counts one photo for the login and for everybody today; false when either count is already at its cap.
 export async function takePhotoSlot(env, login, day = new Date().toISOString().slice(0, 10)) {
-  const rows = await env.DB.prepare('SELECT login, n FROM site_photos WHERE day = ? AND login IN (?, ?)').bind(day, login, '*').all();
-  const n = Object.fromEntries((rows.results || []).map((r) => [r.login, r.n]));
-  if ((n[login] || 0) >= PHOTOS_PER_LOGIN || (n['*'] || 0) >= PHOTOS_PER_DAY) return false;
-  const up = 'INSERT INTO site_photos (day, login, n) VALUES (?, ?, 1) ON CONFLICT (day, login) DO UPDATE SET n = n + 1';
-  await env.DB.batch([env.DB.prepare(up).bind(day, login), env.DB.prepare(up).bind(day, '*')]);
+  const up = 'INSERT INTO site_photos (day, login, n) VALUES (?, ?, 1) ON CONFLICT (day, login) DO UPDATE SET n = n + 1 RETURNING n';
+  const [userRes, allRes] = await env.DB.batch([env.DB.prepare(up).bind(day, login), env.DB.prepare(up).bind(day, '*')]);
+  const userN = Number(userRes?.results?.[0]?.n) || 0;
+  const allN = Number(allRes?.results?.[0]?.n) || 0;
+  if (userN > PHOTOS_PER_LOGIN || allN > PHOTOS_PER_DAY) {
+    const down = 'UPDATE site_photos SET n = MAX(0, n - 1) WHERE day = ? AND login = ?';
+    await env.DB.batch([env.DB.prepare(down).bind(day, login), env.DB.prepare(down).bind(day, '*')]);
+    return false;
+  }
   return true;
 }
 
