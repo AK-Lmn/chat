@@ -300,6 +300,69 @@ test('both published looks provide 44 px contact and 24 px footer targets', () =
   }
 });
 
+describe('a programme keeps the time of day (#828)', () => {
+  const event = (schedule) => renderSite(cleanSite({ layout: 'event', title: 'The Turning Page', about: 'A book club.', when: '2027-01-08 19:00', schedule }));
+
+  test('a date and a time is shown whole', () => {
+    const html = event([{ time: 'January 22, 2027 · 7:00 PM', title: 'Meet', text: 'Bring a book.' }]);
+    expect(html).toContain('January 22, 2027 · 7:00 PM');
+  });
+
+  test('a longer value is cut on a space, with an ellipsis, never mid-word', () => {
+    const html = event([{ time: 'Wednesday, 13 January 2027 · 19:00 onwards, doors at six', title: 'Meet', text: '' }]);
+    expect(html).toContain('Wednesday, 13 January 2027 · 19:00…');
+    // The word the 40-character cut lands in ("onwards,") is not left half-written.
+    expect(html).not.toContain('onw…');
+  });
+
+  test('one day is "The day", several days are "Dates"', () => {
+    expect(event([{ time: 'January 8, 2027 · 7:00 PM', title: 'A', text: '' }, { time: 'January 8, 2027 · 8:00 PM', title: 'B', text: '' }])).toContain('<h2>The day</h2>');
+    expect(event([{ time: 'January 8, 2027 · 7:00 PM', title: 'A', text: '' }, { time: 'January 15, 2027 · 7:00 PM', title: 'B', text: '' }])).toContain('<h2>Dates</h2>');
+    // Times alone never claimed more than one day in the first place.
+    expect(event([{ time: '19:00', title: 'A', text: '' }, { time: '21:00', title: 'B', text: '' }])).toContain('<h2>The day</h2>');
+  });
+
+  test('a word that ends exactly at the limit is kept, so a PM is not dropped', () => {
+    // The text up to and including "PM" is exactly 40 characters, with more after it: the cut must keep "PM".
+    const html = event([{ time: 'Wednesday, 13 September 2027 at 10:00 PM Pacific time', title: 'Meet', text: '' }]);
+    expect(html).toContain('Wednesday, 13 September 2027 at 10:00 PM…');
+  });
+
+  test('a clipped row and an unclipped row on the same day still say "The day"', () => {
+    // The first value is over 40 characters, so it ends in "…"; the second is not clipped.
+    const html = event([
+      { time: 'Wednesday, 13 September 2027 at 10:00 PM Pacific time', title: 'A', text: '' },
+      { time: 'Wednesday, 13 September 2027 at 8:00 PM', title: 'B', text: '' },
+    ]);
+    expect(html).toContain('Wednesday, 13 September 2027 at 10:00 PM…');
+    expect(html).toContain('<h2>The day</h2>');
+    // The other way round, and a clipped row on a different day is still "Dates".
+    expect(event([{ time: 'Wednesday, 13 September 2027 at 8:00 PM', title: 'B', text: '' }, { time: 'Wednesday, 13 September 2027 at 10:00 PM Pacific time', title: 'A', text: '' }])).toContain('<h2>The day</h2>');
+    expect(event([{ time: 'Wednesday, 13 September 2027 at 10:00 PM Pacific time', title: 'A', text: '' }, { time: 'Thursday, 14 September 2027 at 8:00 PM', title: 'B', text: '' }])).toContain('<h2>Dates</h2>');
+  });
+
+  test('trailing marks are trimmed without a regex, in linear time on a long run', () => {
+    // A long run of spaces with no punctuation at the end is the input that made the old regexes backtrack.
+    const t0 = Date.now();
+    event([{ time: `January 8, 2027${' '.repeat(20000)}x`, title: 'A', text: '' }]);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(event([{ time: 'January 8, 2027 ·', title: 'A', text: '' }])).toContain('January 8, 2027');
+  });
+
+  test('ordinary date-and-time formats do not make one day look like several', () => {
+    const one = (a, b) => event([{ time: a, title: 'A', text: '' }, { time: b, title: 'B', text: '' }]);
+    for (const [a, b] of [
+      ['Jan 8, 7:00 PM', 'Jan 8, 9:00 PM'],
+      ['Jan 8 at 7 pm', 'Jan 8 at 9 pm'],
+      ['Saturday 19:00', 'Saturday 21:30'],
+      ['January 8, 2027 7:00 PM – 8:00 PM', 'January 8, 2027 8:00 PM – 9:00 PM'],
+      ['2027-01-08 19:00', '2027-01-08 21:00'],
+    ]) expect(one(a, b)).toContain('<h2>The day</h2>');
+    expect(one('Jan 8, 7:00 PM', 'Jan 9, 7:00 PM')).toContain('<h2>Dates</h2>');
+    expect(one('Saturday 19:00', 'Sunday 19:00')).toContain('<h2>Dates</h2>');
+  });
+});
+
 test('published About copy renders inline formatting, line breaks and lists', () => {
   const html = renderSite(cleanSite({ layout: 'landing', title: 'カフェ東京', about: '**営業時間**\r\n月〜金 8:00–19:00\r\n- __土・日__\r\n- `水曜日`' }));
   expect(html).toContain('<p><strong>営業時間</strong><br>月〜金 8:00–19:00</p>');
