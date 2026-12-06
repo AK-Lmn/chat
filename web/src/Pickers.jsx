@@ -66,7 +66,7 @@ export function ModelDialogBody({
   q, onQ, chip, onChip, rows, orErr, draft, onDraft, model, onModel, keyValue, onKey, onClearMsg,
   msg, hasKey, savedInBrowser, vaultHealthy, storageWarned, saving, onRemove, onClose, onUse, onOpenRouterLogin,
 }) {
-  const needsModelName = !draft.free && !draft.model && draft.key !== 'openrouter';
+  const needsModelName = !draft.free && !draft.runner && !draft.model && draft.key !== 'openrouter';
   const needsOrModel = !draft.free && draft.key === 'openrouter' && !draft.model;
   const keyPage = (BOOT.keyPages || {})[draft.key];
   const sugg = SUGG[draft.key] || [];
@@ -101,11 +101,13 @@ export function ModelDialogBody({
       </div>
       <HStack gap={2} align="center">
         <Brand name={brandOf(draft.provider)} size={28} />
-        <VStack gap={0}><Text weight="semibold">{draft.name}</Text><Text type="supporting" color="secondary">{draft.free ? 'Free, no key needed' : 'Uses your key · you pay ' + (draft.providerName || 'the company') + ' directly'}</Text></VStack>
-        {!draft.free && <Badge label="Your key" variant="info" />}
+        <VStack gap={0}><Text weight="semibold">{draft.name}</Text><Text type="supporting" color="secondary">{draft.free ? 'Free, no key needed' : draft.runner ? 'Uses your own ' + draft.providerName + ' account, no key needed' : 'Uses your key · you pay ' + (draft.providerName || 'the company') + ' directly'}</Text></VStack>
+        {!draft.free && <Badge label={draft.runner ? 'Your login' : 'Your key'} variant="info" />}
       </HStack>
       {draft.free ? (
         <Text color="secondary">The free AI has a daily limit of tasks and needs no key. Pick a model with your own key for no limit and bigger models.</Text>
+      ) : draft.runner ? (
+        <Text color="secondary">{draft.setup}</Text>
       ) : (
         <VStack gap={3}>
           {(needsModelName || needsOrModel) && (
@@ -129,7 +131,7 @@ export function ModelDialogBody({
       <div style={{flexShrink: 0, paddingTop: 8, borderTop: '1px solid var(--color-border-subtle, #8883)'}}>
         <HStack gap={2} justify="end">
           <Tip title="Cancel" text="Closes this window and keeps what you had before."><span><Button label="Cancel" variant="ghost" onClick={onClose} /></span></Tip>
-          <Button label={saving ? 'Saving…' : draft.free ? 'Use ' + draft.name : notice.submitLabel} variant="primary" isDisabled={saving} onClick={onUse} />
+          <Button label={saving ? 'Saving…' : draft.free || draft.runner ? 'Use ' + draft.name : notice.submitLabel} variant="primary" isDisabled={saving} onClick={onUse} />
         </HStack>
       </div>
     </div>

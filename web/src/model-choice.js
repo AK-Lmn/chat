@@ -26,7 +26,7 @@ export async function saveModelChoice({
   saveModel = (k, v) => lsSet(k, v),
   onUse,
 }) {
-  if (draft.free) {
+  if (draft.free || draft.runner) {
     onUse(draft);
     return { close: true, storageWarned, msg: '' };
   }
