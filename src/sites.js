@@ -51,6 +51,42 @@ export const str = (v, max = 160) => {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
   return noContacts(String(v)).replace(/\s+/g, ' ').trim().slice(0, max);
 };
+// A schedule time is a date and a time together ("January 22, 2027 · 7:00 PM", 26 characters), so a hard cut
+// drops the time of day. This keeps up to 40, and past that cuts on a space and marks the cut instead of
+// leaving half a word (#828).
+// Cut trailing characters that are in `chars`. A plain loop, so it runs in linear time on any input, where a
+// trailing-class regex can backtrack quadratically (SonarCloud S8786).
+const trimEndChars = (s, chars) => {
+  let end = s.length;
+  while (end > 0 && chars.includes(s[end - 1])) end--;
+  return s.slice(0, end);
+};
+const CLIP_TRAIL = ' \t\n\r\f\v\u00a0·,;:–—-';
+const DAY_TRAIL = ' \t\n\r\f\v\u00a0,;:.…';
+const clipped = (v, max = 40) => {
+  const s = str(v, 400);
+  if (s.length <= max) return s;
+  // A word that ends exactly at the limit is whole: keep it, so "7:00 PM" does not lose its "PM".
+  const cut = s.slice(0, max);
+  const at = /\s/.test(s[max]) ? cut.length : cut.lastIndexOf(' ');
+  return `${trimEndChars(at > 0 ? cut.slice(0, at) : cut, CLIP_TRAIL)}…`;
+};
+// Which day a schedule row is on. Take the row without its times of day ("7:00 PM", "19:00", "7 pm", a range
+// of them) and without the joining words and marks; what is left is the day ("January 8, 2027", "Saturday").
+// A row that gives only a time says nothing about the day, so it counts as no day at all.
+const TIME_OF_DAY = /\b\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?|\b\d{1,2}(?:\.\d{2})?\s*[ap]\.?m\.?/giu;
+// A row that was clipped ends in "…" (see clipped), which is not part of the day, so it is cut here too.
+const dayOf = (time) =>
+  trimEndChars(
+    String(time || '')
+      .replace(TIME_OF_DAY, ' ')
+      .replace(/\bat\b|\bfrom\b|\buntil\b|\bto\b|\bonwards\b/giu, ' ')
+      .replace(/[·|@–—-]/gu, ' '),
+    DAY_TRAIL,
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 const list = (v, n, fn) => (Array.isArray(v) ? v.slice(0, n).map(fn).filter(Boolean) : []);
 // A price written as a bare number ("29", "4.50") takes the page's currency symbol; one that already carries a
 // symbol ("£29") is left as the model wrote it (#826).
@@ -109,7 +145,7 @@ export function cleanSite(raw) {
     s.where = str(raw.where, 80);
     s.schedule = list(raw.schedule, 12, (o) => {
       const c = card(o);
-      return c && { ...c, time: str(o?.time, 20) };
+      return c && { ...c, time: clipped(o?.time) };
     });
     s.speakers = list(raw.speakers, 8, card);
   }
@@ -208,7 +244,11 @@ function parts(s) {
   }
   if (s.layout === 'event') {
     if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
-    if (s.schedule.length) out.push(['Programme', 'The day', rows(s.schedule.map((x) => ({ n: x.time, t: x.title, x: x.text })))]);
+    if (s.schedule.length) {
+      // "The day" only when the programme really is one day: rows on different dates say "Dates" instead (#828).
+      const days = new Set(s.schedule.map((x) => dayOf(x.time)).filter(Boolean));
+      out.push(['Programme', days.size > 1 ? 'Dates' : 'The day', rows(s.schedule.map((x) => ({ n: x.time, t: x.title, x: x.text })))]);
+    }
     if (s.speakers.length) out.push(['People', 'Who is there', `<div class="grid">${s.speakers.map((c, i) => `<div class="cell"><span class="n">${pad(i)}</span>${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>`]);
   }
   if (s.layout === 'prices') {

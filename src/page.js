@@ -1,6 +1,7 @@
 import { icon, fam } from './icons.js';
 import { EARTH_JS, TEXTURES, earthUsers, orbJs } from './earth.js';
 import { LOGOS } from './logos.js';
+import { siteProgress } from './site-progress.js';
 import { UK_WORDS, RU_WORDS } from './lang.js';
 import { REASONING_CSS, REASONING_JS } from './reasoning.js';
 import { SETTINGS_CSS, SETTINGS_JS, settingsPanel } from './settings-dialog.js';
@@ -1362,7 +1363,7 @@ async function run(task){
     else if(ev.type==='read')step('Read '+code(ev.path),'','file');
     else if(ev.type==='publish'){step('Publishing '+code(ev.path),'','upload');ws.textContent='Publishing';}
     else if(ev.type==='worker'){step('Running '+code(ev.path)+' as a Worker in this tab','','server');const w=workerCard(ev);if(w){turn.appendChild(w);down();}}
-    else if(ev.type==='site'){step('Drawing a '+txt(ev.layout)+' page: '+txt(ev.title),'','layers');ws.textContent='Publishing';}
+    else if(ev.type==='site'){step(txt(T((${siteProgress.toString()})(ev.layout)))+': '+txt(ev.title),'','layers');ws.textContent='Publishing';}
     else if(ev.type==='image_start'){step('Drawing the picture','','image');ws.textContent='Drawing the picture';}
     else if(ev.type==='photo'){step('Drawing the photo for the page','','image');ws.textContent='Drawing the photo';}
     else if(ev.type==='share'){step('Giving the running app a public link (port '+Number(ev.port)+')','','upload');ws.textContent='Sharing the app';}

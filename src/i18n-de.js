@@ -4,6 +4,12 @@
 import { langScript } from './i18n-script.js';
 
 export const DE = {
+  'Drawing a landing page': 'Gestalte eine Landingpage',
+  'Drawing a portfolio page': 'Gestalte eine Portfolioseite',
+  'Drawing a menu page': 'Gestalte eine Menüseite',
+  'Drawing an event page': 'Gestalte eine Veranstaltungsseite',
+  'Drawing a pricing page': 'Gestalte eine Preisseite',
+  'Drawing a page': 'Gestalte eine Seite',
   "Flisk Chat": "Flisk Chat",
   "The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.": "Die kostenlose KI hat ihr Kontingent für den Moment aufgebraucht, deshalb antwortet ein kostenloses Ersatzmodell. Um die Wartezeit zu umgehen, nutze deinen eigenen Schlüssel (Claude, OpenAI oder OpenRouter): Wähle die KI und dann Meinen API-Schlüssel hinzufügen.",
   "The free AI is resting after a limit, using a free backup model": "Die kostenlose KI pausiert nach einem Limit und nutzt ein kostenloses Ersatzmodell",
