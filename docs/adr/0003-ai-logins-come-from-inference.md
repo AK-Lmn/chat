@@ -5,12 +5,14 @@ status: accepted
 
 Signing in to an AI account instead of pasting a key (Claude first, more later) is defined, run and paired in [flisk-inference](https://github.com/flisk-sh/flisk-inference), in its ADRs 0001 and 0002. Chat only uses what is defined there, which follows [AI reaches chat only through inference](../ai-via-inference.md).
 
+An AI login is a connector, like everything a Flisk app can use: a `local` one, run by the app on the person's side and never by the gateway. Its definition is in [flisk-sh/connectors](https://github.com/flisk-sh/connectors) (ADR 0121 there, `connectors/claude-local.json`); inference serves it.
+
 Chat asks inference which logins this person has (`/v1/ai-logins`), adds those rows to the model list, and opens a chosen row's page in a hidden iframe. Nothing in chat names Claude's login, its port, its token or its address, so a new login needs no chat change.
 
 ## Considered options
 
 - **Build the Claude login in chat.** Rejected: it breaks the rule above and is repeated for every login.
-- **Build it in connectors.** Rejected: its gateway does not stream and cannot reach a person's computer.
+- **Run it through the connectors gateway.** Rejected: the gateway does not stream and cannot reach a person's computer.
 
 ## Consequences
 

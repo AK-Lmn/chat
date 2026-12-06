@@ -2,6 +2,7 @@
 // knows for the Chinese one (text, placeholder, title, aria-label). Patterns handle strings with a number or a name inside.
 
 export const ZH = {
+  'Method Not Allowed': '不支持该请求方法',
   'Drawing a landing page': '正在设计落地页',
   'Drawing a portfolio page': '正在设计作品集页面',
   'Drawing a menu page': '正在设计菜单页面',
