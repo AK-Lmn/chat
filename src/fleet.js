@@ -4,6 +4,8 @@
 import { CAPABILITIES } from './capabilities.generated.js';
 import { friendlyUrl } from './share.js';
 
+export const UNREACHABLE = 'chat could not reach fleet, try again in a minute';
+
 const ROUTES = Object.fromEntries(CAPABILITIES.find((m) => m.service === 'fleet').capabilities.map((c) => [c.id, c.http]));
 
 // "pod_run" and a pod id -> ['POST', '/v1/pods/<id>/run']
@@ -15,15 +17,19 @@ function route(action, id) {
 export function fleetClient(env, login, fetchImpl = fetch) {
   const base = (env.FLEET_URL || 'https://fleet.flisk.si').replace(/\/$/, '');
   const call = async (method, path, body) => {
+    // A network failure (fleet down, DNS, timeout) is an answer like any other: callers already check `.error`, and the person
+    // gets a message they can act on instead of an unhandled exception.
     const res = await fetchImpl(`${base}${path}`, {
       method,
       headers: { authorization: `Bearer ${env.FLEET_SERVICE_SECRET}`, 'x-on-behalf-of': login, 'content-type': 'application/json', 'user-agent': 'flisk-chat' },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    }).catch(() => null);
+    if (!res) return { status: 502, data: {}, error: UNREACHABLE };
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data, error: res.status >= 400 ? data.error || `fleet answered ${res.status}` : null };
   };
   return {
+    // Throws when fleet cannot be reached or answers 4xx/5xx (callers use .catch to tell "no answer" from "no computers").
     connections: async () => {
       const r = await call('GET', '/v1/connections');
       if (r.error) throw new Error(r.error);

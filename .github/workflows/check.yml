@@ -43,7 +43,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Web deps (test/shop-store-ui.test.js renders the dialog with react from web/node_modules)
         run: bun install --frozen-lockfile --ignore-scripts --cwd web
       - name: Build the web bundle (src/app.generated.js and public/_app are built, not committed)

@@ -48,7 +48,7 @@ jobs:
           node-version: 22
       - name: Install Playwright with Chromium
         if: steps.secrets.outputs.run == 'true'
-        run: npm install --no-save --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps chromium
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts playwright@1.56.1 && npx --no-install playwright install --with-deps chromium
       - name: Build, share, click Add and Delete on the live link
         if: steps.secrets.outputs.run == 'true'
         run: node scripts/e2e-live.mjs
