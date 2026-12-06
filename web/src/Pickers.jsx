@@ -7,12 +7,12 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Brand} from './Brand.jsx';
 import {Tip} from './Tip.jsx';
-import {BOOT, keyFor, modelFor, lsSet, vaultReady, orCatalogue, orStartLogin, connectComputer} from './api.js';
+import {BOOT, keyFor, keyPersisted, modelFor, lsSet, saveSecret, vaultReady, orCatalogue, orStartLogin, connectComputer} from './api.js';
+import {modelKeyNotice, saveModelChoice} from './model-choice.js';
 
 // The Brand mark for a model row: the catalogue's provider names map to our marks.
 export const brandOf = (provider) => ({flisk: 'wolf', anthropic: 'claude', openai: 'openai', openrouter: 'openrouter'}[provider] || 'flisk');
 const SHAPE = {anthropic: [/^sk-ant-/, 'Claude keys start with sk-ant-'], openai: [/^sk-/, 'OpenAI keys start with sk-'], openrouter: [/^sk-or-/, 'OpenRouter keys start with sk-or-']};
-const KEYNOTE = 'Your key is encrypted in this browser and sent only with your own requests. We never store it on our server.';
 const SUGG = {
   anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
   openai: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o', 'o4-mini'],
@@ -21,9 +21,14 @@ const PROVIDER_CHIPS = [['', 'All'], ['flisk', 'The free AI'], ['anthropic', 'Cl
 
 // Re-render once the encrypted key vault has loaded (keys appear a moment after the page).
 export function useVault() {
-  const [n, setN] = useState(0);
-  useEffect(() => { vaultReady.then(() => setN((x) => x + 1), () => {}); }, []);
-  return n;
+  const [state, setState] = useState({ n: 0, settled: false, ok: true });
+  useEffect(() => {
+    vaultReady.then(
+      (ok) => setState((s) => ({ n: s.n + 1, settled: true, ok: !!ok })),
+      () => setState((s) => ({ n: s.n + 1, settled: true, ok: false })),
+    );
+  }, []);
+  return state;
 }
 
 // One tap Paste (reads the clipboard, trims spaces and line breaks), Show/Hide, no autocorrect or capital letters,
@@ -57,6 +62,82 @@ export function KeyField({label, value, onChange, placeholder, error, shape, hid
 
 const priceLabel = {free: 'Free', $: 'Low cost', $$: 'Mid cost', $$$: 'Premium'};
 
+export function ModelDialogBody({
+  q, onQ, chip, onChip, rows, orErr, draft, onDraft, model, onModel, keyValue, onKey, onClearMsg,
+  msg, hasKey, savedInBrowser, vaultHealthy, storageWarned, saving, onRemove, onClose, onUse, onOpenRouterLogin,
+}) {
+  const needsModelName = !draft.free && !draft.runner && !draft.model && draft.key !== 'openrouter';
+  const needsOrModel = !draft.free && draft.key === 'openrouter' && !draft.model;
+  const keyPage = (BOOT.keyPages || {})[draft.key];
+  const sugg = SUGG[draft.key] || [];
+  const notice = modelKeyNotice({ hasKey, savedInBrowser, keyValue, vaultHealthy, storageWarned });
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, maxHeight: 'min(82dvh, 680px)'}}>
+      <Heading level={3}>Choose the AI</Heading>
+      <div style={{display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0, flex: 1, paddingBottom: 4}}>
+      <TextInput label="Search models" isLabelHidden value={q} onChange={onQ} placeholder="Search models: name, company or word" autoComplete="off" autoCapitalize="off" hasAutoCorrect={false} enterKeyHint="search" />
+      <HStack gap={2} wrap="wrap">
+        {PROVIDER_CHIPS.map(([id, label]) => (
+          <Button key={id} label={label} size="sm" variant={chip === id ? 'primary' : 'secondary'} icon={id ? <Brand name={brandOf(id)} /> : undefined} onClick={() => onChip(id)} />
+        ))}
+      </HStack>
+      <div role="listbox" aria-label="Models" style={{maxHeight: 'min(22dvh, 200px)', flexShrink: 0, overflowY: 'auto', border: '1px solid var(--color-border-subtle, #8884)', borderRadius: 12}}>
+        {rows.map((m) => (
+          <button key={m.id} role="option" aria-selected={m.id === draft.id} type="button" onClick={() => onDraft(m)}
+            style={{display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', padding: '10px 12px', background: m.id === draft.id ? 'var(--color-background-selected, #8882)' : 'transparent', border: 0, borderBottom: '1px solid var(--color-border-subtle, #8882)', color: 'inherit', font: 'inherit', cursor: 'pointer'}}>
+            <Brand name={brandOf(m.provider)} size={28} />
+            <span style={{flex: 1, minWidth: 0}}>
+              <Text weight="semibold">{m.name}</Text>
+              <Text type="supporting" color="secondary" style={{display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{m.description}</Text>
+            </span>
+            <span style={{display: 'flex', gap: 4, flexShrink: 0}}>
+              {m.free || m.orFree ? <Badge label="Free" variant="success" /> : null}
+              {m.provider === 'openrouter' && m.sees ? <Badge label="Sees images" variant="info" /> : null}
+              {!m.free && !m.orFree && m.price && m.provider !== 'openrouter' ? <Badge label={priceLabel[m.price] || m.price} /> : null}
+            </span>
+          </button>
+        ))}
+        {!rows.length && <Text color="secondary" style={{padding: 12, display: 'block'}}>{orErr || 'No model matches. Clear the search, or type a model name below.'}</Text>}
+      </div>
+      <HStack gap={2} align="center">
+        <Brand name={brandOf(draft.provider)} size={28} />
+        <VStack gap={0}><Text weight="semibold">{draft.name}</Text><Text type="supporting" color="secondary">{draft.free ? 'Free, no key needed' : draft.runner ? 'Uses your own ' + draft.providerName + ' account, no key needed' : 'Uses your key · you pay ' + (draft.providerName || 'the company') + ' directly'}</Text></VStack>
+        {!draft.free && <Badge label={draft.runner ? 'Your login' : 'Your key'} variant="info" />}
+      </HStack>
+      {draft.free ? (
+        <Text color="secondary">The free AI has a daily limit of tasks and needs no key. Pick a model with your own key for no limit and bigger models.</Text>
+      ) : draft.runner ? (
+        <Text color="secondary">{draft.setup}</Text>
+      ) : (
+        <VStack gap={3}>
+          {(needsModelName || needsOrModel) && (
+            <VStack gap={2}>
+              <TextInput label="Model name" value={model} onChange={onModel} placeholder={draft.key === 'openrouter' ? 'Any OpenRouter model id, e.g. google/gemini-2.5-flash' : 'Model, e.g. ' + (sugg[0] || '')} autoCapitalize="off" hasAutoCorrect={false} hasSpellCheck={false} />
+              {sugg.length > 0 && <HStack gap={1} wrap="wrap">{sugg.map((s) => <Button key={s} label={s} size="sm" variant="ghost" onClick={() => onModel(s)} />)}</HStack>}
+            </VStack>
+          )}
+          <KeyField label={'Your ' + (draft.providerName || '') + ' API key'} value={keyValue} onChange={(v) => {onKey(v); onClearMsg();}} placeholder="Paste your API key" shape={SHAPE[draft.key]} error={msg} />
+          {notice.savedLine && <Text type="supporting" color="secondary">{notice.savedLine}</Text>}
+          {notice.sessionLine && <Text type="supporting" color="warning">{notice.sessionLine}</Text>}
+          <HStack gap={2} wrap="wrap">
+            {keyPage && <Button label={'Get your ' + keyPage[0] + ' key'} variant="secondary" size="sm" href={keyPage[1]} target="_blank" />}
+            {draft.key === 'openrouter' && <Tip text="No key yet? Sign in to your own free OpenRouter account and we receive a key for you (no secret of ours)."><Button label="No key? Log in with OpenRouter, free" variant="ghost" size="sm" onClick={onOpenRouterLogin} /></Tip>}
+            {hasKey && <Button label="Remove my key" variant="ghost" size="sm" onClick={onRemove} />}
+          </HStack>
+          <Text type="supporting" color={notice.footerColor}>{notice.footerText}</Text>
+        </VStack>
+      )}
+      </div>
+      <div style={{flexShrink: 0, paddingTop: 8, borderTop: '1px solid var(--color-border-subtle, #8883)'}}>
+        <HStack gap={2} justify="end">
+          <Tip title="Cancel" text="Closes this window and keeps what you had before."><span><Button label="Cancel" variant="ghost" onClick={onClose} /></span></Tip>
+          <Button label={saving ? 'Saving…' : draft.free || draft.runner ? 'Use ' + draft.name : notice.submitLabel} variant="primary" isDisabled={saving} onClick={onUse} />
+        </HStack>
+      </div>
+    </div>
+  );
+}
+
 // Pick the AI: the server's model catalogue plus (on the OpenRouter tab) every OpenRouter model, searchable, with badges for
 // "sees images" and free. Own-key models ask for the key right here; the action row stays at the bottom while the list scrolls.
 export function ModelDialog({open, onClose, models, value, onUse}) {
@@ -69,13 +150,23 @@ export function ModelDialog({open, onClose, models, value, onUse}) {
   const [key, setKey] = useState('');
   const [model, setModel] = useState('');
   const [msg, setMsg] = useState('');
-  useEffect(() => { if (open) { setDraft(value); setQ(''); setChip(''); setMsg(''); } }, [open]);
+  const [saving, setSaving] = useState(false);
+  const [storageWarned, setStorageWarned] = useState(false);
+  const [, setPersistTick] = useState(0);
+  useEffect(() => { if (open) { setDraft(value); setQ(''); setChip(''); setMsg(''); setSaving(false); setStorageWarned(false); } }, [open]);
   useEffect(() => {
     if (!open || orList || (chip !== 'openrouter' && draft.key !== 'openrouter')) return;
     orCatalogue().then(setOrList, () => setOrErr('Could not load the OpenRouter list. You can still type a model name.'));
   }, [open, chip, draft.key]);
   // Key and model saved in this browser for the chosen provider.
-  useEffect(() => { if (open && !draft.free) { setKey(keyFor(draft.key)); setModel(draft.model || modelFor(draft.key)); setMsg(''); } }, [open, draft.id, vault]);
+  useEffect(() => { if (open && !draft.free) { setKey(keyFor(draft.key)); setModel(draft.model || modelFor(draft.key)); setMsg(''); } }, [open, draft.id]);
+  useEffect(() => {
+    if (!open || draft.free) return;
+    const savedKey = keyFor(draft.key);
+    if (savedKey) setKey((cur) => cur || savedKey);
+    const savedModel = draft.model || modelFor(draft.key);
+    if (savedModel) setModel((cur) => cur || savedModel);
+  }, [vault.n]);
 
   const rows = useMemo(() => {
     const base = (models || []).map((m) => ({...m, sees: !m.free}));
@@ -86,86 +177,31 @@ export function ModelDialog({open, onClose, models, value, onUse}) {
     return all.filter((m) => (!chip || m.provider === chip) && (!s || (m.name + ' ' + m.description + ' ' + m.id).toLowerCase().includes(s))).slice(0, 80);
   }, [models, orList, q, chip]);
 
-  const needsModelName = !draft.free && !draft.runner && !draft.model && draft.key !== 'openrouter';
-  const needsOrModel = !draft.free && draft.key === 'openrouter' && !draft.model;
-  const useIt = () => {
-    if (!draft.free && !draft.runner) {
-      const k = key.trim() || keyFor(draft.key);
-      if (!k) {setMsg('Paste your API key first.'); return;}
-      const m = draft.model || model.trim();
-      if (!m) {setMsg(draft.key === 'openrouter' ? 'Pick a model from the list, or type its name.' : 'Type the model name first.'); return;}
-      if (key.trim()) lsSet('chat_key_' + draft.key, key.trim());
-      if (!draft.model) lsSet('chat_model_' + draft.key, m);
-      onUse({...draft, model: draft.model || m});
-    } else onUse(draft);
-    onClose();
+  const useIt = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await saveModelChoice({ draft, key, model, storageWarned, onUse });
+      setStorageWarned(res.storageWarned);
+      setMsg(res.msg);
+      setPersistTick((x) => x + 1);
+      if (res.close) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
-  const keyPage = (BOOT.keyPages || {})[draft.key];
-  const sugg = SUGG[draft.key] || [];
+  const vaultHealthy = vault.settled ? vault.ok : true;
   return (
     <Dialog isOpen={open} onOpenChange={(o) => !o && onClose()} width={600} purpose="form">
-      <div style={{display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, maxHeight: 'min(82dvh, 680px)'}}>
-        <Heading level={3}>Choose the AI</Heading>
-        <div style={{display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0, flex: 1, paddingBottom: 4}}>
-        <TextInput label="Search models" isLabelHidden value={q} onChange={setQ} placeholder="Search models: name, company or word" autoComplete="off" autoCapitalize="off" hasAutoCorrect={false} enterKeyHint="search" />
-        <HStack gap={2} wrap="wrap">
-          {PROVIDER_CHIPS.map(([id, label]) => (
-            <Button key={id} label={label} size="sm" variant={chip === id ? 'primary' : 'secondary'} icon={id ? <Brand name={brandOf(id)} /> : undefined} onClick={() => setChip(id)} />
-          ))}
-        </HStack>
-        <div role="listbox" aria-label="Models" style={{maxHeight: 'min(22dvh, 200px)', flexShrink: 0, overflowY: 'auto', border: '1px solid var(--color-border-subtle, #8884)', borderRadius: 12}}>
-          {rows.map((m) => (
-            <button key={m.id} role="option" aria-selected={m.id === draft.id} type="button" onClick={() => setDraft(m)}
-              style={{display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', padding: '10px 12px', background: m.id === draft.id ? 'var(--color-background-selected, #8882)' : 'transparent', border: 0, borderBottom: '1px solid var(--color-border-subtle, #8882)', color: 'inherit', font: 'inherit', cursor: 'pointer'}}>
-              <Brand name={brandOf(m.provider)} size={28} />
-              <span style={{flex: 1, minWidth: 0}}>
-                <Text weight="semibold">{m.name}</Text>
-                <Text type="supporting" color="secondary" style={{display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{m.description}</Text>
-              </span>
-              <span style={{display: 'flex', gap: 4, flexShrink: 0}}>
-                {m.free || m.orFree ? <Badge label="Free" variant="success" /> : null}
-                {m.provider === 'openrouter' && m.sees ? <Badge label="Sees images" variant="info" /> : null}
-                {!m.free && !m.orFree && m.price && m.provider !== 'openrouter' ? <Badge label={priceLabel[m.price] || m.price} /> : null}
-              </span>
-            </button>
-          ))}
-          {!rows.length && <Text color="secondary" style={{padding: 12, display: 'block'}}>{orErr || 'No model matches. Clear the search, or type a model name below.'}</Text>}
-        </div>
-        <HStack gap={2} align="center">
-          <Brand name={brandOf(draft.provider)} size={28} />
-          <VStack gap={0}><Text weight="semibold">{draft.name}</Text><Text type="supporting" color="secondary">{draft.free ? 'Free, no key needed' : draft.runner ? 'Uses your own ' + draft.providerName + ' account, no key needed' : 'Uses your key · you pay ' + (draft.providerName || 'the company') + ' directly'}</Text></VStack>
-          {!draft.free && <Badge label={draft.runner ? 'Your login' : 'Your key'} variant="info" />}
-        </HStack>
-        {draft.free ? (
-          <Text color="secondary">The free AI has a daily limit of tasks and needs no key. Pick a model with your own key for no limit and bigger models.</Text>
-        ) : draft.runner ? (
-          <Text color="secondary">{draft.setup}</Text>
-        ) : (
-          <VStack gap={3}>
-            {(needsModelName || needsOrModel) && (
-              <VStack gap={2}>
-                <TextInput label="Model name" value={model} onChange={setModel} placeholder={draft.key === 'openrouter' ? 'Any OpenRouter model id, e.g. google/gemini-2.5-flash' : 'Model, e.g. ' + (sugg[0] || '')} autoCapitalize="off" hasAutoCorrect={false} hasSpellCheck={false} />
-                {sugg.length > 0 && <HStack gap={1} wrap="wrap">{sugg.map((s) => <Button key={s} label={s} size="sm" variant="ghost" onClick={() => setModel(s)} />)}</HStack>}
-              </VStack>
-            )}
-            <KeyField label={'Your ' + (draft.providerName || '') + ' API key'} value={key} onChange={(v) => {setKey(v); setMsg('');}} placeholder="Paste your API key" shape={SHAPE[draft.key]} error={msg} />
-            {keyFor(draft.key) && !key && <Text type="supporting" color="secondary">Key saved in this browser</Text>}
-            <HStack gap={2} wrap="wrap">
-              {keyPage && <Button label={'Get your ' + keyPage[0] + ' key'} variant="secondary" size="sm" href={keyPage[1]} target="_blank" />}
-              {draft.key === 'openrouter' && <Tip text="No key yet? Sign in to your own free OpenRouter account and we receive a key for you (no secret of ours)."><Button label="No key? Log in with OpenRouter, free" variant="ghost" size="sm" onClick={() => orStartLogin('')} /></Tip>}
-              {keyFor(draft.key) && <Button label="Remove my key" variant="ghost" size="sm" onClick={() => { lsSet('chat_key_' + draft.key, ''); lsSet('chat_model_' + draft.key, ''); setKey(''); }} />}
-            </HStack>
-            <Text type="supporting" color="secondary">{KEYNOTE}</Text>
-          </VStack>
-        )}
-        </div>
-        <div style={{flexShrink: 0, paddingTop: 8, borderTop: '1px solid var(--color-border-subtle, #8883)'}}>
-          <HStack gap={2} justify="end">
-            <Tip title="Cancel" text="Closes this window and keeps what you had before."><span><Button label="Cancel" variant="ghost" onClick={onClose} /></span></Tip>
-            <Button label={draft.free || draft.runner ? 'Use ' + draft.name : 'Save and use'} variant="primary" onClick={useIt} />
-          </HStack>
-        </div>
-      </div>
+      <ModelDialogBody
+        q={q} onQ={setQ} chip={chip} onChip={setChip} rows={rows} orErr={orErr}
+        draft={draft} onDraft={setDraft} model={model} onModel={setModel}
+        keyValue={key} onKey={setKey} onClearMsg={() => setMsg('')} msg={msg}
+        hasKey={!!keyFor(draft.key)} savedInBrowser={keyPersisted(draft.key)}
+        vaultHealthy={vaultHealthy} storageWarned={storageWarned} saving={saving}
+        onRemove={() => { void saveSecret('chat_key_' + draft.key, ''); lsSet('chat_model_' + draft.key, ''); setKey(''); setMsg(''); setPersistTick((x) => x + 1); }}
+        onClose={onClose} onUse={useIt} onOpenRouterLogin={() => orStartLogin('')}
+      />
     </Dialog>
   );
 }

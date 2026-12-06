@@ -919,7 +919,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
 
   // Back from OpenRouter login: the key is saved, so run the task the visitor had typed.
   useEffect(() => {
-    orFinishLogin().then((r) => { if (!r) return; if (r.error) setNotice('OpenRouter login failed: ' + r.error); else { setNotice('OpenRouter connected. Your key is saved in this browser.'); if (r.task) setValue(r.task); } }, () => {});
+    orFinishLogin().then((r) => { if (!r) return; if (r.error) setNotice('OpenRouter login failed: ' + r.error); else { setNotice(r.saved ? 'OpenRouter connected. Your key is saved in this browser.' : 'OpenRouter connected for this tab only (browser storage is blocked). It works until you reload.'); if (r.task) setValue(r.task); } }, () => {});
     let p = '', pf = [];
     try {
       p = sessionStorage.getItem('chat_pending') || '';

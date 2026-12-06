@@ -74,6 +74,7 @@ test('size budget: the page, the app and its fonts stay small (#351)', () => {
   // JS limit 580 -> 585 KB on 2026-11-30: main was at 579.4 KB; the ask-first shop question (two buttons, create mode in the store dialog) adds 0.8 KB.
   // JS limit stays 585 KB on 2026-11-30 after the review fixes: the shop-state helper, the guest wording and the sign-in button add about 0.5 KB. The ask card and the create-mode dialog are not lazy-loaded: the card is part of the chat answer and the dialog reuses the connect dialog's body, so a split chunk would save under 1 KB and add a request on the first shop.
   // JS limit 585 -> 590 KB on 2026-12-06: the AI login picker row and runner land at 585.0 KB, right on the old limit.
+  // JS limit stays 590 KB on 2026-12-06: the vault storage warning (saveSecret, keyPersisted, the session-only notice) adds about 1.5 KB (#851).
   // HTML limit 32 -> 34 KB on 2026-11-24: every page carries the settings dialog's CSS and script inline (33.1 KB now).
   const gz = (s) => gzipSync(s).length;
   const fonts = Object.values(APP_FONTS).reduce((n, b) => n + Math.floor((b.length * 3) / 4), 0);
