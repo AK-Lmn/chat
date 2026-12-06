@@ -408,7 +408,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 // All attached files together. Fleet moves at most 256 KB per call, so a file goes to the computer in parts, one call each,
 // and Workers Free stops a run at 50 subrequests: 5 MB is about 28 parts, which leaves room for the task's own steps.
 export const MAX_TOTAL_FILE_BYTES = MAX_FILE_BYTES;
-export const FILE_PART_CHARS = 240_000; // text parts are cut at 60k characters (up to 4 bytes each), base64 parts at 240k: both under fleet's 256 KB
+export const FILE_PART_CHARS = 96_000; // text parts are cut at 24k characters (up to 4 bytes each), base64 parts at 96k: both under fleet's 256 KB and under the 128 KB one command argument Linux allows (a 240k part failed on Upstash with "argument list too long")
 const FILE_BYTES = (content, b64) => (b64 ? Math.floor((content.length * 3) / 4) : new TextEncoder().encode(content).length);
 // Files the visitor attached: text, or base64 for anything else. Names are flattened so nothing escapes the folder.
 export function cleanFiles(list) {

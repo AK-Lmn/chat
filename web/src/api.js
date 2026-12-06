@@ -1,3 +1,4 @@
+import { connectResult } from './connect-result.js';
 // Everything the Astryx UI shares with the server and the browser: the key vault, the task stream, computers, OpenRouter.
 // The vault is the SAME one the current page uses (IndexedDB "chat_vault", AES-GCM, non-extractable master key), so keys a visitor
 // already saved there keep working here.
@@ -68,12 +69,15 @@ export const saveSecret = (k, v) => {
   queue = run.then(() => {}, () => {});
   return run;
 };
+// Only plain setting text reaches localStorage: control characters are dropped and the
+// value is capped, so a crafted value cannot be handed back to the app through storage.
+const storedText = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 100000);
 export const lsSet = (k, v) => {
   if (isSecret(k)) {
     void saveSecret(k, v);
     return;
   }
-  try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
+  try { if (v) localStorage.setItem(k, storedText(v)); else localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
 };
 export const keyFor = (prov) => lsGet('chat_key_' + prov);
 export const keyPersisted = (prov) => !!PERSISTED['chat_key_' + prov];
@@ -162,7 +166,7 @@ export function runInBrowser(payload, onEv, signal) {
 export async function connectComputer(provider, key) {
   const res = await fetch('/api/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, key }) }).catch(() => null);
   const body = res ? await res.json().catch(() => ({})) : {};
-  return { ok: !!res && res.ok, error: body.error || (res ? '' : 'Could not reach Chat. Check your connection.') };
+  return connectResult(res, body);
 }
 
 // ---- OpenRouter: log in with the visitor's own free account (PKCE, no secret of ours) and the model catalogue ----------

@@ -35,7 +35,8 @@
     "site-files": "report",
     "legal-pages": "report",
     "repeat-fix": "report",
-    "crawl-trap": "report"
+    "crawl-trap": "report",
+    "agent-surface": "report"
   },
   "north_star": {
     "metric": "bounce rate of chat.flisk.si visits (last 7 days, Flisk Analytics)",
