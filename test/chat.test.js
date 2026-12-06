@@ -396,24 +396,32 @@ describe('service binding to inference', () => {
     const e = env({ INFERENCE: { fetch: async () => new Response('{}', { status: 401 }) } });
     const w = world();
     const res = await handle(new Request(`${ORIGIN}/health`), e, { fetchImpl: async () => new Response('{}', { status: 200 }) });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(503);
     const r = await res.json();
-    expect(r).toMatchObject({ ok: true, fleet: { status: 200 }, inference: { status: 401 } });
+    expect(r).toMatchObject({ ok: false, fleet: { status: 200, ok: true }, inference: { status: 401, ok: false } });
     expect(Number.isNaN(Date.parse(r.checkedAt))).toBe(false);
+  });
+  test('/health probes only addresses that need no key (#633)', async () => {
+    resetHealthCache();
+    const seen = [];
+    const up = async (u) => (seen.push(u), new Response('{}', { status: 200 }));
+    const res = await handle(new Request(`${ORIGIN}/health`), env({ INFERENCE: { fetch: up } }), { fetchImpl: up });
+    expect(res.status).toBe(200);
+    expect(seen).toContain('https://inf.test/health');
   });
   test('/health answers 503 when fleet cannot be reached (#356)', async () => {
     resetHealthCache();
     const e = env({ INFERENCE: { fetch: async () => new Response('{}', { status: 401 }) } });
     const res = await handle(new Request(`${ORIGIN}/health`), e, { fetchImpl: async () => { throw new Error('down'); } });
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ ok: false, fleet: { status: 0 }, inference: { status: 401 } });
+    expect(await res.json()).toMatchObject({ ok: false, fleet: { status: 0, ok: false }, inference: { status: 401, ok: false } });
   });
   test('/health answers 503 when inference returns a 5xx (#356)', async () => {
     resetHealthCache();
     const e = env({ INFERENCE: { fetch: async () => new Response('bad gateway', { status: 502 }) } });
     const res = await handle(new Request(`${ORIGIN}/health`), e, { fetchImpl: async () => new Response('{}', { status: 200 }) });
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ ok: false, fleet: { status: 200 }, inference: { status: 502, body: 'bad gateway' } });
+    expect(await res.json()).toMatchObject({ ok: false, fleet: { status: 200, ok: true }, inference: { status: 502, ok: false, body: 'bad gateway' } });
   });
   test('/health runs fleet and inference probes concurrently and caches results for 10 seconds (#165)', async () => {
     resetHealthCache();
@@ -431,7 +439,7 @@ describe('service binding to inference', () => {
         fleetStarted = false;
         return new Response('{}', { status: 200 });
       }
-      return new Response('{}', { status: 401 });
+      return new Response('{}', { status: 200 });
     };
 
     const inferenceFetch = async (url) => {
@@ -440,7 +448,7 @@ describe('service binding to inference', () => {
       if (fleetStarted) overlapped = true;
       await new Promise((r) => setTimeout(r, 20));
       inferenceStarted = false;
-      return new Response('{}', { status: 401 });
+      return new Response('{}', { status: 200 });
     };
 
     const e = env({ INFERENCE: { fetch: inferenceFetch } });
@@ -450,7 +458,7 @@ describe('service binding to inference', () => {
     const res1 = await handle(new Request(`${ORIGIN}/health`), e, { fetchImpl, now: t0 });
     expect(res1.status).toBe(200);
     const body1 = await res1.json();
-    expect(body1).toMatchObject({ ok: true, fleet: { status: 200 }, inference: { status: 401 } });
+    expect(body1).toMatchObject({ ok: true, fleet: { status: 200, ok: true }, inference: { status: 200, ok: true } });
     expect(body1.checkedAt).toBe(new Date(t0).toISOString());
     expect(overlapped).toBe(true);
     expect(calls.length).toBe(2);
@@ -477,8 +485,8 @@ describe('service binding to inference', () => {
     expect(res.status).toBe(503);
     const r = await res.json();
     expect(r.ok).toBe(false);
-    expect(r.fleet).toEqual({ status: 0, error: 'request failed' });
-    expect(r.inference).toMatchObject({ status: 200 });
+    expect(r.fleet).toEqual({ status: 0, ok: false, error: 'request failed' });
+    expect(r.inference).toMatchObject({ status: 200, ok: true });
   });
 });
 

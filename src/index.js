@@ -518,19 +518,19 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       try {
         const r = await call(u, { method: 'GET', headers: { 'user-agent': 'flisk-chat-health' }, signal: AbortSignal.timeout(5000) });
         const text = r.status >= 500 || r.status === 403 ? (await r.text()).slice(0, 120) : '';
-        return { status: r.status, ...(text ? { body: text } : {}) };
+        return { status: r.status, ok: r.status >= 200 && r.status < 300, ...(text ? { body: text } : {}) };
       } catch (e) {
         console.log('probe failed', String(e?.message || e));
-        return { status: 0, error: 'request failed' };
+        return { status: 0, ok: false, error: 'request failed' };
       }
     };
     const fleet = (env.FLEET_URL || 'https://fleet.flisk.si').replace(/\/$/, '');
     const inference = new URL(env.INFERENCE_URL || 'https://inference.flisk.si/v1/chat/completions').origin;
-    // Both probes at once (#165). A 4xx still proves the service answers (the probe sends no key); 0 or 5xx is down,
-    // and then the endpoint answers 503 so an uptime monitor alerts (#356).
-    const [f, i] = await Promise.all([probe(`${fleet}/v1/prices`), probe(`${inference}/v1/models`, env.INFERENCE ? (u, init) => env.INFERENCE.fetch(u, init) : fetchImpl)]);
-    const up = (p) => p.status >= 200 && p.status < 500;
-    const ok = up(f) && f.status !== 401 && f.status !== 403 && up(i);
+    // Both probes run at once (#165). Both must return 2xx to be considered healthy,
+    // and then the endpoint answers 503 so an uptime monitor alerts (#356). The probes send no key, so each uses a public
+    // address: inference's /v1/models always answers 401 without one (#633).
+    const [f, i] = await Promise.all([probe(`${fleet}/v1/prices`), probe(`${inference}/health`, env.INFERENCE ? (u, init) => env.INFERENCE.fetch(u, init) : fetchImpl)]);
+    const ok = f.ok && i.ok;
     const code = ok ? 200 : 503;
     const body = { ok, fleet: f, inference: i, checkedAt: new Date(now).toISOString() };
     healthCache = { at: now, result: { status: code, body } };
