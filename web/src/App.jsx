@@ -381,7 +381,10 @@ export function createChatRunner(deps) {
     readerRef.current?.stop();
     const [m, cat] = MODES[opts.mode || mode] || MODES.build;
     const sendFiles = opts.files || [];
-    const idx = opts.reuse ? -1 : turns.length;
+    // Try again / Send again names the turn it was clicked on (opts.at); without one it means the newest turn.
+    const idx = opts.reuse ? (Number.isInteger(opts.at) ? opts.at : turns.length - 1) : turns.length;
+    const older = opts.reuse && idx < turns.length - 1;
+    const dropTurn = (all) => all.filter((_, i) => i !== idx);
     let t = newTurn(task);
     const ac = new AbortController();
     const isStale = () => ac.signal.aborted || runId !== runSeq.current || runChatId !== chatIdRef.current;
@@ -389,7 +392,7 @@ export function createChatRunner(deps) {
     const put = (nt) => {
       if (isStale()) return;
       t = nt;
-      setTurns((all) => { const c = all.slice(); const i = opts.reuse ? c.length - 1 : idx; if (!c[i]) return all; c[i] = {...c[i], task, files: sendFiles.map((f) => f.name), t}; return c; });
+      setTurns((all) => { const c = all.slice(); if (!c[idx] || c[idx].task !== task) return all; c[idx] = {...c[idx], task, files: sendFiles.map((f) => f.name), t}; return c; });
     };
     // A new message answers an open shop question by itself (typed 'preview', 'yes'): the old buttons go away.
     setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t}]));
@@ -406,8 +409,8 @@ export function createChatRunner(deps) {
       // Keep the task (and its files) so it runs on its own once the visitor is back from GitHub sign-in, as on /classic.
       // Plain text we read back into the composer: control characters are dropped first, so only text lands in storage.
       try { sessionStorage.setItem('chat_pending', String(task).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
-      setTurns((all) => all.slice(0, -1)); setNotice('Sign in with GitHub to run tasks.'); return; }
-    if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
+      setTurns(dropTurn); setNotice('Sign in with GitHub to run tasks.'); return; }
+    if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, task)); return; }
     // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
     // the card to connect a computer is shown instead.
     // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
@@ -423,13 +426,16 @@ export function createChatRunner(deps) {
       finishCtl();
       if (isStale()) return;
       if (res.status === -1) { put({...t, error: {message: 'The computer in this tab stopped before the task finished. Try again.', kind: 'busy'}}); return; }
-      if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
+      if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, task)); return; }
     }
     if (res.status === 409) { put({...t, needPod: true}); return; }
     if (res.status && res.status !== 200) { put({...t, error: {message: (res.body && res.body.error) || 'Something went wrong.', kind: 'other'}}); return; }
-    if (!opts.reuse || !hist.current.length || hist.current[hist.current.length - 2]?.content !== task) hist.current.push({role: 'user', content: task});
-    const reply = shownText(t);
-    if (reply) hist.current.push({role: 'assistant', content: reply.slice(0, 4000)});
+    // The history is a conversation in order: a retried older turn already has its place in it, so nothing is appended.
+    if (!older) {
+      if (!opts.reuse || !hist.current.length || hist.current[hist.current.length - 2]?.content !== task) hist.current.push({role: 'user', content: task});
+      const reply = shownText(t);
+      if (reply) hist.current.push({role: 'assistant', content: reply.slice(0, 4000)});
+    }
     persist(runChatId); roll();
   };
   return {persist, newChat, run};
@@ -1071,10 +1077,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           )}
           {turns.map((x, i) => (
             <div key={i}>
-              <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
+              <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
               <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
                 {busy && i === turns.length - 1 && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
-                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onShopStore={setShopStore} onShopAsk={(how) => { if (x.t.shopAsk) shopAnswer(i, x.t.shopAsk, how).catch(() => {}); }} shopBusy={shopBusy} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />
+                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onShopStore={setShopStore} onShopAsk={(how) => { if (x.t.shopAsk) shopAnswer(i, x.t.shopAsk, how).catch(() => {}); }} shopBusy={shopBusy} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})} onPick={pick} />
                 {x.long && <LongPill long={x.long} onSwitch={() => switchLong(i)} isLast={i === turns.length - 1} />}
               </ChatMessage>
             </div>
