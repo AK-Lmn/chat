@@ -54,5 +54,7 @@ jobs:
         run: bun x --no-install --ignore-scripts playwright install --with-deps chromium
       - name: Audit generated pages at mobile width
         run: bun scripts/published-mobile-qa.mjs
+      - name: Check generated quiz interactions in Chromium
+        run: bun scripts/quiz-qa.mjs
       - name: Check widget card contrast in every look
         run: node scripts/widget-contrast-qa.mjs

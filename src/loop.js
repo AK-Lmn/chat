@@ -269,6 +269,9 @@ export function parseAction(text) {
       if (a?.site) {
         const spec = cleanSite(a.site);
         if (spec) return { type: 'site', spec };
+        if (String(a.site?.layout || '').trim().toLowerCase() === 'quiz') {
+          return { type: 'bad', text: s, why: 'A quiz needs a title and 1 to 20 questions with a prompt, 2 to 6 distinct choices, and a zero-based correctIndex. Correct the quiz action and send it again.' };
+        }
         return { type: 'bad', text: s, why: `A "site" needs "layout" (one of ${LAYOUTS.join(', ')}) and a "title". Send it again with both, or write and publish an index.html if no layout fits.` };
       }
       if (a?.shop) {
@@ -1081,8 +1084,11 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         stats.copy = true;
         emit({ type: 'site', layout: action.spec.layout, title: action.spec.title });
         // The photo is a nice extra: when it cannot be drawn the page is published with its plain hero.
-        emit({ type: 'photo', title: action.spec.title });
-        const pic = await photo(photoPrompt(action.spec)).catch(() => '');
+        let pic = '';
+        if (action.spec.layout !== 'quiz') {
+          emit({ type: 'photo', title: action.spec.title });
+          pic = await photo(photoPrompt(action.spec)).catch(() => '');
+        }
         const made = await publish(renderSite(action.spec, pic || '', lang), { limit: MAX_LAYOUT_BYTES });
         if (made.error) shown = { error: made.error };
         else {

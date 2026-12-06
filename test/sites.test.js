@@ -20,8 +20,8 @@ const SAMPLES = {
 };
 
 describe('every layout draws a full page', () => {
-  test('there are five layouts and a sample for each', () => {
-    expect(LAYOUTS).toEqual(Object.keys(SAMPLES));
+  test('every layout is covered by a sample or by the interactive quiz tests', () => {
+    expect(LAYOUTS).toEqual([...Object.keys(SAMPLES), 'quiz']);
   });
 
   for (const [name, raw] of Object.entries(SAMPLES)) {
@@ -125,6 +125,50 @@ describe('the page is safe and honest', () => {
 });
 
 describe('the model can ask for a layout', () => {
+  const quiz = {
+    layout: 'quiz',
+    title: 'Geography quiz',
+    questions: [{ prompt: 'Capital of Japan?', choices: ['Tokyo', 'Osaka'], correctIndex: 0 }],
+  };
+
+  test('quiz actions require valid questions and preserve zero-based answers', () => {
+    expect(parseAction(JSON.stringify({ site: quiz })).spec.questions).toEqual(quiz.questions);
+    for (const question of [
+      { ...quiz.questions[0], correctIndex: 2 },
+      { ...quiz.questions[0], choices: ['Tokyo', ' Tokyo '] },
+      { ...quiz.questions[0], choices: ['Tokyo', ''] },
+      { ...quiz.questions[0], prompt: '' },
+    ]) {
+      const action = parseAction(JSON.stringify({ site: { ...quiz, questions: [question] } }));
+      expect(action.type).toBe('bad');
+      expect(action.why).toContain('correctIndex');
+    }
+  });
+
+  test('a single-file quiz uses the site action without requesting a photo', async () => {
+    const published = [];
+    const photoRequests = [];
+    const model = scripted(JSON.stringify({ site: quiz }), '{"say": "Done"}');
+    const result = await runTask({
+      task: 'Make a geography quiz in one HTML file',
+      model,
+      photo: async (...args) => photoRequests.push(args),
+      publish: async (html) => (published.push(html), { url: 'https://chat.flisk.si/s/quiz' }),
+    });
+    expect(result.stats.errors).toBe(0);
+    expect(photoRequests).toHaveLength(0);
+    expect(published).toHaveLength(1);
+    expect(published[0]).toContain('id="quiz-restart"');
+  });
+
+  test('quiz markup keeps prompt and choice text inside the escaped data attribute', () => {
+    const questions = [{ prompt: '</script><p>Question</p>', choices: ['"Quoted"', '<b>Choice</b>'], correctIndex: 1 }];
+    const html = renderSite(cleanSite({ ...quiz, questions }), '', 'ar');
+    expect(html).toContain('<html lang="ar" dir="rtl">');
+    expect(html).toContain('&lt;/script&gt;&lt;p&gt;Question&lt;/p&gt;');
+    expect(html).toContain('&lt;b&gt;Choice&lt;/b&gt;');
+    expect(html).not.toContain('</script><p>');
+  });
   test('the instructions name the layouts, and the in-tab note prefers them', () => {
     for (const l of LAYOUTS) expect(SYSTEM).toContain(l);
     expect(SYSTEM).toContain('{"site":');
