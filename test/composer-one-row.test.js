@@ -79,6 +79,23 @@ test('the usage rows stack in a column on desktop, so the + menu is not as wide 
   expect(plus).toContain("{display: 'flex', flexDirection: 'column'}");
 });
 
+test('the + button is named for what it opens, in the same pattern as the top bar (#583)', () => {
+  expect(app).toContain("button={{label: 'More: model, computers, voice, attach'");
+  expect(app).not.toContain("button={{label: 'More',");
+});
+
+test('in a short window the whole + menu scrolls, not a strip of it (#919)', () => {
+  expect(css).toMatch(/@media \(max-height:[^)]+\)\s*\{[^@]*:has\(> div \+ \.astryx-dropdown-menu\)[^}]*overflow-y: ?auto/);
+});
+
+test('the top-bar menu descriptions wrap on a phone instead of ending in an ellipsis (#912)', () => {
+  // Astryx cuts a string description to one line; an element wraps.
+  const from = app.indexOf('<MoreMenu label="More: explain');
+  const menu = app.slice(from, app.indexOf(']} />', from));
+  expect(menu).not.toMatch(/description: '/);
+  expect(menu).toContain('description: wraps(');
+});
+
 test('the footer label presses its tool too, not only the icon', () => {
   const plus = readFileSync(new URL('../web/src/PlusMenu.jsx', import.meta.url), 'utf8');
   expect(plus).toContain("onClick={(e) => { if (!e.target.closest('button')) onClick(); }}");
@@ -88,4 +105,34 @@ test('the tooltip draws its own dark keycaps: the theme Kbd is light text and th
   expect(tip).not.toContain('@astryxdesign/core/Kbd');
   expect(tip).toContain('<TipKeys keys={keys} />');
   expect(tip).toMatch(/background: '#eee', color: '#111'/);
+});
+
+test('the Explain card takes focus, keeps Tab inside and gives focus back on close (#918)', () => {
+  expect(tip).toContain('box.current.focus()');
+  expect(tip).toContain("if (e.key === 'Tab') { e.preventDefault(); box.current.focus(); }");
+  expect(tip).toContain('back.focus()');
+});
+
+test('the close hint fits the device: tap on touch, click or Esc with a pointer (#592, #918)', () => {
+  expect(tip).toContain("matchMedia('(pointer: coarse)').matches ? 'Tap anywhere to close' : 'Click anywhere or press Esc to close'");
+  for (const f of ['', '-ar', '-da', '-de', '-es', '-fr', '-hi', '-ja', '-nl', '-tr', '-uk', '-zh']) expect(read(`src/i18n${f}.js`)).toContain('Click anywhere or press Esc to close');
+});
+
+test('a phone held sideways keeps the bottom row of the message box on screen: long text scrolls inside it', () => {
+  expect(css).toMatch(/@media \(max-width:600px\),\(max-height:500px\)\{\s*[^@]*\[contenteditable\]\{max-height:66px!important;overflow-y:auto!important\}/);
+  expect(css).toContain('.earth-content.empty .astryx-chat-layout > div:first-child{flex:0 1 auto;min-height:0;overflow-y:auto}');
+});
+
+test('the Explain card starts under the Flisk bar and fits the space left', () => {
+  expect(tip).toContain("top: 'calc(var(--vv-top, 0px) + var(--fbar, 0px))'");
+  expect(tip).toContain("maxHeight: 'calc(100% - 16px)'");
+});
+
+test('the + menu descriptions wrap on a phone', () => {
+  for (const label of ['Attach files', 'Plugins', 'Connectors']) expect(app).toContain(`{label: '${label}', description: <span>`);
+});
+
+test('the plugin tabs show whole words on a phone', () => {
+  expect(read('web/src/Plugins.jsx')).toContain('className="plug-tabs"');
+  expect(css).toMatch(/\.plug-tabs \.astryx-segmented-control-item\{flex:1 0 auto!important/);
 });

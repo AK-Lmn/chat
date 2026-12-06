@@ -467,6 +467,7 @@ export const NL = {
   "Tap anything to read what it does, without running it": "Tik op iets om te lezen wat het doet, zonder het uit te voeren",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "Uitlegmodus: tik op een gestippeld bedieningselement om te lezen wat het doet. Er wordt niets uitgevoerd.",
   "Tap anywhere to close": "Tik ergens om te sluiten",
+  "Click anywhere or press Esc to close": "Klik ergens of druk op Esc om te sluiten",
   "What this does": "Wat dit doet",
   "Light": "Licht",
   "Dark": "Donker",

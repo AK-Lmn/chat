@@ -132,3 +132,17 @@ test('removing a chip keeps the notice, and the notice goes after its five secon
   b.timers.forEach((fn) => fn());
   expect(b.names()).toEqual(['b.txt']);
 });
+
+test('each attached file in the app has its own "Remove <name>" button, reachable with Tab (#917)', async () => {
+  const {createElement} = await import('../web/node_modules/react/index.js');
+  const {renderToStaticMarkup} = await import('../web/node_modules/react-dom/server.js');
+  const {Token} = await import('../web/node_modules/@astryxdesign/core/dist/Token/index.js');
+  const html = renderToStaticMarkup(createElement(Token, {label: 'f.txt', onRemove: () => {}}));
+  expect(html).toMatch(/<button type="button" aria-label="Remove f\.txt"/);
+  const app = readFileSync(new URL('../web/src/App.jsx', import.meta.url), 'utf8');
+  expect(app).toContain('<Token label={f.name} onRemove=');
+});
+
+test('the classic page drops an unsent file on New chat, which openChat goes through too (#911)', () => {
+  expect(/function newChat\(\)\{[^\n]*attached=\[\];drawFiles\(\);/.test(page)).toBe(true);
+});

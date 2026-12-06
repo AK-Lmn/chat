@@ -467,6 +467,7 @@ export const FR = {
   "Tap anything to read what it does, without running it": "Touche n'importe quoi pour lire ce que cela fait, sans le lancer",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "Mode explication : touche une commande en pointillés pour lire ce qu'elle fait. Rien ne sera lancé.",
   "Tap anywhere to close": "Touche n'importe où pour fermer",
+  "Click anywhere or press Esc to close": "Clique n’importe où ou appuie sur Échap pour fermer",
   "What this does": "Ce que ça fait",
   "Light": "Clair",
   "Dark": "Sombre",

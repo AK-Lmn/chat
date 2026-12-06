@@ -97,6 +97,7 @@ export const JA = {
   'Tap anything to read what it does, without running it': '何かをタップすると、実行せずに役割を読めます',
   'Explain mode: tap any dashed control to read what it does. Nothing will run.': '説明モード: 破線のコントロールをタップすると役割を読めます。何も実行されません。',
   'Tap anywhere to close': 'どこかをタップして閉じる',
+  'Click anywhere or press Esc to close': 'どこかをクリックするか Esc キーで閉じる',
   'What this does': 'これは何をするか',
   'Earth': '地球',
   'Light': 'ライト',

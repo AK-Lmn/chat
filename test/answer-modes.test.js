@@ -77,7 +77,7 @@ test('Studio wears the chat look: the address and a message carry light or dark,
     expect(st).toContain("scheme === 'earth' ? 'dark'");
     expect(st).toContain("'?embed=1&mode='");
     expect(st).toContain("type: 'mode'");
-    expect(st).toContain('src={first.current}');
+    expect(st).toContain('src={studioSrc(first.current, view)}');
     const app = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
     expect(app).toContain('<StudioPanel scheme={scheme}');
 });

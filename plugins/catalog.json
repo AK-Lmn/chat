@@ -129,7 +129,7 @@
       "id": "flisk.cli",
       "title": "Flisk CLI: status, up, down, logs, doctor",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "what is running"
@@ -149,7 +149,7 @@
       "id": "flisk.pages",
       "title": "Pages: publish a page to pages.flisk.si",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "publish this page"
@@ -159,7 +159,7 @@
       "id": "flisk.analytics",
       "title": "Analytics: add a site, read stats",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "how many visitors today"
@@ -169,7 +169,7 @@
       "id": "toolradar.search",
       "title": "Toolradar: find, compare and price tools",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "compare these tools"
@@ -179,7 +179,7 @@
       "id": "toolradar.listing",
       "title": "Toolradar listing: update it, post an update",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "post an update"
@@ -189,7 +189,7 @@
       "id": "flisk.citable",
       "title": "Citable: can AI search cite my site",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "can AI find my site"
@@ -209,7 +209,7 @@
       "id": "flisk.agents",
       "title": "Flisk agents: list and sessions",
       "group": "Flisk",
-      "status": "ready",
+      "status": "soon",
       "owner": "flisk",
       "voice": [
         "list my agents"

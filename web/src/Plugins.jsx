@@ -17,11 +17,10 @@ import catalog from '../../plugins/catalog.json';
 import {countPlugins, pluginStatus} from './plugin-status.js';
 
 // The plugin picker behind the + menu: the whole catalog (plugins/catalog.json), ready ones first, so nothing is offered that is not there.
-// A ready Studio plugin opens the Studio panel (studio.heic and studio.sign-pdf open their own in-browser tools, studio.ocr reads an attached photo or PDF); chat.alt-text starts an alt-text request; chat.history-search starts a chat history search; other ready ones show what to say. Coming soon ones are listed and not clickable.
+// A ready Studio plugin opens the Studio panel (studio.heic and studio.sign-pdf open their own in-browser tools, studio.ocr reads an attached photo or PDF); chat.alt-text starts an alt-text request; chat.history-search starts a chat history search; other ready ones put their phrase in the message box. Coming soon ones are listed and not clickable.
 export const PLUGINS = catalog.plugins;
 export const opensStudio = (p) => p.status === 'ready' && p.id.startsWith('studio.') && p.id !== 'studio.icons' && p.id !== 'studio.ocr';
 const isSignPdf = (p) => p.status === 'ready' && p.id === 'studio.sign-pdf';
-const canClick = (p, onReadAloud, onSignPdf, onHeic, onIcons) => (isSignPdf(p) ? !!onSignPdf || opensStudio(p) : opensStudio(p)) || (p.status === 'ready' && ((p.id === 'voice.read-aloud' && !!onReadAloud) || (p.id === 'studio.heic' && !!onHeic) || (p.id === 'studio.icons' && !!onIcons)));
 
 // One icon per plugin, matched on words in its id; anything unmatched gets the puzzle piece.
 const ICONS = [
@@ -52,7 +51,25 @@ function Tile({p}) {
   );
 }
 
-export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcons, onReadAloud, onAltText, onVoiceCommands, onHistorySearch, onSignPdf, onHeic, onOcr}) {
+// Studio's own views (its address ends #<view>). Every other Studio row is a tool of the one-photo editor.
+const STUDIO_VIEWS = {'studio.merge-pdf': 'merge', 'studio.shrink-pdf': 'shrink', 'studio.watermark-pdf': 'mark', 'studio.photo-batch': 'photo'};
+export const studioView = (id) => STUDIO_VIEWS[id] || 'editor';
+
+// What a tap on a row does. A ready row without a tool of its own puts its phrase in the message box.
+export function pickPlugin(p, {onClose, onSay, onStudio, onIcons, onReadAloud, onAltText, onVoiceCommands, onHistorySearch, onSignPdf, onHeic, onOcr}) {
+  if (isSignPdf(p) && onSignPdf) { onClose(); onSignPdf(); }
+  else if (p.status === 'ready' && p.id === 'studio.heic' && onHeic) { onClose(); onHeic(); }
+  else if (p.status === 'ready' && p.id === 'studio.icons' && onIcons) { onClose(); onIcons(); }
+  else if (p.status === 'ready' && p.id === 'studio.ocr' && onOcr) { onClose(); onOcr(p); }
+  else if (opensStudio(p)) { onClose(); onStudio(studioView(p.id)); }
+  else if (p.status === 'ready' && p.id === 'voice.read-aloud' && onReadAloud) { onClose(); onReadAloud(); }
+  else if (p.status === 'ready' && p.id === 'chat.alt-text' && onAltText) { onClose(); onAltText(p); }
+  else if (p.status === 'ready' && p.id === 'voice.commands' && onVoiceCommands) { onClose(); onVoiceCommands(); }
+  else if (p.status === 'ready' && p.id === 'chat.history-search' && onHistorySearch) { onClose(); onHistorySearch(p); }
+  else if (p.status === 'ready') { onClose(); onSay(p.voice[0]); }
+}
+
+export function PluginsDialog({open, startTab = 'all', onClose, ...on}) {
   const [q, setQ] = useState('');
   const [tab, setTab] = useState('all');
   useEffect(() => { if (open) { setQ(''); setTab(startTab); } }, [open, startTab]);
@@ -81,22 +98,6 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
       .sort((a, b) => (a.status === b.status ? 0 : a.status === 'ready' ? -1 : 1));
   }, [q, tab]);
   const counts = countPlugins(rows);
-  const clickable = (p) => canClick(p, onReadAloud, onSignPdf, onHeic, onIcons)
-    || (p.status === 'ready' && p.id === 'voice.commands' && !!onVoiceCommands)
-    || (p.status === 'ready' && p.id === 'chat.alt-text' && !!onAltText)
-    || (p.status === 'ready' && p.id === 'studio.ocr' && !!onOcr)
-    || (p.status === 'ready' && p.id === 'chat.history-search' && !!onHistorySearch);
-  const pick = (p) => {
-    if (isSignPdf(p) && onSignPdf) { onClose(); onSignPdf(); }
-    else if (p.status === 'ready' && p.id === 'studio.heic' && onHeic) { onClose(); onHeic(); }
-    else if (p.status === 'ready' && p.id === 'studio.icons' && onIcons) { onClose(); onIcons(); }
-    else if (p.status === 'ready' && p.id === 'studio.ocr' && onOcr) { onClose(); onOcr(p); }
-    else if (opensStudio(p)) { onClose(); onStudio(); }
-    else if (p.status === 'ready' && p.id === 'voice.read-aloud' && onReadAloud) { onClose(); onReadAloud(); }
-    else if (p.status === 'ready' && p.id === 'chat.alt-text' && onAltText) { onClose(); onAltText(p); }
-    else if (p.status === 'ready' && p.id === 'voice.commands' && onVoiceCommands) { onClose(); onVoiceCommands(); }
-    else if (p.status === 'ready' && p.id === 'chat.history-search' && onHistorySearch) { onClose(); onHistorySearch(p); }
-  };
   return (
     <Dialog isOpen={open} onOpenChange={(o) => !o && onClose()} width={600} purpose="form">
       <div style={{display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, maxHeight: 'min(82dvh, 680px)'}}>
@@ -105,7 +106,7 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
           <Text type="supporting" color="secondary">Say what you want in the chat, or tap a ready one.</Text>
         </VStack>
         <TextInput label="Search plugins" isLabelHidden value={q} onChange={setQ} startIcon={MagnifyingGlassIcon} placeholder="Search by name or what you would say" autoComplete="off" autoCapitalize="off" hasAutoCorrect={false} enterKeyHint="search" />
-        <SegmentedControl size="sm" value={tab} onChange={setTab} aria-label="Show plugins">
+        <SegmentedControl size="sm" className="plug-tabs" value={tab} onChange={setTab} aria-label="Show plugins">
           {TABS.map((t) => <SegmentedControlItem key={t.id} value={t.id} label={t.label} icon={<Icon icon={t.icon} size="sm" />} />)}
         </SegmentedControl>
         <Text type="caption" color="secondary">{counts.ready} ready{counts.account > 0 && ` · ${counts.account} account connectors`} · {counts.soon} coming soon</Text>
@@ -113,7 +114,7 @@ export function PluginsDialog({open, startTab = 'all', onClose, onStudio, onIcon
           {rows.map((p) => (
             <div role="listitem" key={p.id} style={{opacity: p.status === 'ready' ? 1 : 0.55}}>
               <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
-                <button type="button" className="plug-row" disabled={p.status !== 'ready'} onClick={() => pick(p)} style={{cursor: clickable(p) ? 'pointer' : 'default', flex: 1, minWidth: 0}}>
+                <button type="button" className="plug-row" disabled={p.status !== 'ready'} onClick={() => pickPlugin(p, {...on, onClose})} style={{cursor: p.status === 'ready' ? 'pointer' : 'default', flex: 1, minWidth: 0}}>
                   <Tile p={p} />
                   <span style={{flex: 1, minWidth: 0}}>
                     <Text weight="semibold" style={{display: 'block'}}>{p.title}</Text>

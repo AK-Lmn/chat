@@ -466,6 +466,7 @@ export const ZH = {
   'Tap anything to read what it does, without running it': '点按任意内容即可查看它的作用，不会真正运行',
   'Explain mode: tap any dashed control to read what it does. Nothing will run.': '讲解模式：点按任意虚线控件即可查看其作用。不会运行任何内容。',
   'Tap anywhere to close': '点按任意位置关闭',
+  'Click anywhere or press Esc to close': '点击任意位置或按 Esc 关闭',
   'What this does': '这是做什么的',
   'Light': '浅色',
   'Dark': '深色',

@@ -576,6 +576,7 @@ Object.assign(UK, {
   'Tap anything to read what it does, without running it': 'Торкніться будь-чого, щоб прочитати, що воно робить, не запускаючи',
   'Explain mode: tap any dashed control to read what it does. Nothing will run.': 'Режим пояснень: торкніться будь-якого елемента з пунктиром, щоб прочитати, що він робить. Нічого не запуститься.',
   'Tap anywhere to close': 'Торкніться будь-де, щоб закрити',
+  'Click anywhere or press Esc to close': 'Клацніть будь-де або натисніть Esc, щоб закрити',
   'What this does': 'Що це робить',
   'Light': 'Світла',
   'Dark': 'Темна',

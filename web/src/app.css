@@ -274,7 +274,7 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 .page-panel{display:flex;flex-direction:column;width:min(48%,640px);min-width:360px;flex-shrink:0;border-inline-start:1px solid var(--color-border,#8884);background:var(--color-background-surface,#262626);min-height:0}
 .page-panel-bar{padding:var(--spacing-2) var(--spacing-3);border-block-end:1px solid var(--color-border,#8884)}
 .page-panel-frame{flex:1;width:100%;border:0;background:#fff;min-height:0}
-@media (max-width:767px){.page-panel{position:fixed;inset:0;z-index:60;width:100%;min-width:0}}
+@media (max-width:767px){.page-panel{position:fixed;inset:0;top:calc(var(--vv-top,0px) + var(--fbar,0px));z-index:60;width:100%;min-width:0}}
 
 /* Settings dialog (the Astryx settings-dialog template): section list on the left, the chosen section on the right. */
 .settings-dialog{display:flex;flex-direction:column;gap:var(--spacing-4);max-height:min(86dvh,720px);min-height:0}
@@ -291,6 +291,8 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 .earth-content.empty .astryx-chat-layout { justify-content: center; }
 .earth-content.empty .astryx-chat-layout > div:first-child { flex: 0 0 auto; }
 .earth-content.empty .astryx-chat-layout > div:last-child { position: static; }
+/* A phone held sideways: the greeting and the box do not both fit, so the greeting shrinks and scrolls and the box stays on screen. */
+@media (max-height:500px){.earth-content.empty .astryx-chat-layout > div:first-child{flex:0 1 auto;min-height:0;overflow-y:auto}}
 /* The drawer (Questions, ⌘K menu, held-⌘ list) sits above the one-row grid inside the same box: undo the row's grid rules for it. */
 .astryx-chat-composer.one-row > .astryx-chat-composer-drawer { display: block !important; padding: 12px 16px 40px !important; /* Astryx's own: the bottom 40px sit under the row */ }
 .astryx-chat-composer.one-row > .astryx-chat-composer-drawer > div, .astryx-chat-composer.one-row > .astryx-chat-composer-drawer > div > div { display: block !important; min-height: 0 !important; grid-column: auto !important; grid-row: auto !important; align-self: auto !important; }
@@ -307,6 +309,8 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 .cmdk-empty { padding: var(--spacing-3); }
 .plug-row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 8px; background: transparent; color: inherit; border: 0; border-radius: var(--radius); }
 .plug-row:not(:disabled):hover, .plug-row:focus-visible { background: var(--color-background-secondary, #8882); }
+/* A phone: the four tabs drop their icons and take the width their words need, so none is cut to "A." (the row scrolls if it must). */
+@media (max-width:480px){.plug-tabs{overflow-x:auto;flex-shrink:0}.plug-tabs .astryx-segmented-control-item{flex:1 0 auto!important;padding-inline:6px!important}.plug-tabs .astryx-segmented-control-item span:has(> svg){display:none}}
 
 /* Start screen: the drawer grows the box upward over the empty space, so the greeting and the box do not jump when ⌘ is held or ⌘K opens. */
 .earth-content.empty .astryx-chat-composer.one-row { position: relative; }
@@ -342,10 +346,17 @@ html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-contro
 @media (max-width:360px){
 html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item{padding-inline:5px!important}
 }
-/* On phones, long text scrolls inside the box, so the send button stays on screen. */
-@media (max-width:600px){
+/* On phones, also held sideways, long text scrolls inside the box, so the send button stays on screen. */
+@media (max-width:600px),(max-height:500px){
 html .astryx-chat-composer.astryx-chat-composer.one-row [contenteditable]{max-height:66px!important;overflow-y:auto!important}
 }
 
 /* Shortcut keycaps are physical keys: keep ⌘ ⇧ O left-to-right on RTL pages (#731). The cluster still sits at the button's inline-end. */
 .astryx-kbd{direction:ltr;unicode-bidi:isolate}
+
+/* A short window (200% zoom, a phone held sideways): the + menu's header and footer left its rows a 16px strip, so the whole
+   menu scrolls instead (#919). Only a menu with a header has a div before it. */
+@media (max-height:700px){
+.astryx-popover div:has(> div + .astryx-dropdown-menu){overflow-y:auto!important;overscroll-behavior:contain}
+.astryx-popover div:has(> div + .astryx-dropdown-menu) > *{flex-shrink:0!important;max-height:none!important}
+}

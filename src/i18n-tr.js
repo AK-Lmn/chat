@@ -461,6 +461,7 @@ export const TR = {
   "Tap anything to read what it does, without running it": "Çalıştırmadan ne yaptığını okumak için herhangi bir şeye dokun",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "Açıklama modu: ne yaptığını okumak için kesik çizgili herhangi bir kontrole dokun. Hiçbir şey çalışmaz.",
   "Tap anywhere to close": "Kapatmak için herhangi bir yere dokun",
+  "Click anywhere or press Esc to close": "Kapatmak için herhangi bir yere tıkla veya Esc tuşuna bas",
   "What this does": "Bu ne yapar",
   "Light": "Açık",
   "Dark": "Koyu",

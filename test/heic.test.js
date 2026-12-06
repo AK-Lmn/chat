@@ -173,3 +173,9 @@ describe('convertToJpeg pipeline & ZIP packaging', () => {
     expect(dv.getUint16(eocd + 10, true)).toBe(2);
   });
 });
+
+test('the HEIC dialog has a visible close button', async () => {
+  const src = await Bun.file(new URL('../web/src/Heic.jsx', import.meta.url)).text();
+  expect(src).toContain('<Button label="Close"');
+  expect(src).toContain('icon={XMarkIcon}');
+});

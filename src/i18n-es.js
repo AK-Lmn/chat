@@ -467,6 +467,7 @@ export const ES = {
   "Tap anything to read what it does, without running it": "Toca cualquier cosa para leer qué hace, sin ejecutarla",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "Modo explicar: toca cualquier control con líneas discontinuas para leer qué hace. No se ejecutará nada.",
   "Tap anywhere to close": "Toca en cualquier sitio para cerrar",
+  "Click anywhere or press Esc to close": "Haz clic en cualquier sitio o pulsa Esc para cerrar",
   "What this does": "Qué hace esto",
   "Light": "Claro",
   "Dark": "Oscuro",

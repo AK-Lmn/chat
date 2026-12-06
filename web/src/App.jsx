@@ -58,6 +58,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Card} from '@astryxdesign/core/Card';
 import {Badge} from '@astryxdesign/core/Badge';
+import {Token} from '@astryxdesign/core/Token';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Markdown} from '@astryxdesign/core/Markdown';
 import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
@@ -306,6 +307,8 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
   // Up to 420 px the bar holds the menu, the language pill and More, so Sign in and the account badge move into the more menu.
   // Without that, the Sign in button (about 150 px) and the pill (about 60 to 75 px) push the mode control off a 360 to 420 px bar.
   const tiny = useNarrow(420);
+  // Astryx cuts a string description to one line with an ellipsis; an element wraps, so a phone can read it all.
+  const wraps = (text) => <span>{text}</span>;
   if (isMobile) {
     return (
       <HStack gap={1} align="center" className="chat-head-end">
@@ -313,12 +316,12 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
         {BOOT.login && !BOOT.anon && !tiny && <Badge label={userLabel()} />}
         <LangPill />
         <MoreMenu label="More: explain, look, AI model" size="sm" presentation="adaptive" alignment="end" items={[
-          ...(guest ? [{label: 'You are a guest', description: 'Sign in with GitHub to keep your chats and get more free tasks', isDisabled: true}, {type: 'divider'}] : []),
-          ...(signIn && tiny ? [{label: 'Start free with GitHub', description: 'No card. Keep your chats and get more free tasks', icon: KeyIcon, onClick: () => { location.href = HERO_SIGNIN; }}] : []),
-          {label: explain ? 'Leave explain mode' : 'Explain', description: 'Tap anything to read what it does, without running it', icon: QuestionMarkCircleIcon, onClick: onExplain},
-          {label: 'Look: ' + (LOOKS[scheme] || scheme), description: 'Tap to switch to ' + LOOKS[nextLook(scheme)], icon: SunIcon, onClick: onLook},
+          ...(guest ? [{label: 'You are a guest', description: wraps('Sign in with GitHub to keep your chats and get more free tasks'), isDisabled: true}, {type: 'divider'}] : []),
+          ...(signIn && tiny ? [{label: 'Start free with GitHub', description: wraps('No card. Keep your chats and get more free tasks'), icon: KeyIcon, onClick: () => { location.href = HERO_SIGNIN; }}] : []),
+          {label: explain ? 'Leave explain mode' : 'Explain', description: wraps('Tap anything to read what it does, without running it'), icon: QuestionMarkCircleIcon, onClick: onExplain},
+          {label: 'Look: ' + (LOOKS[scheme] || scheme), description: wraps('Tap to switch to ' + LOOKS[nextLook(scheme)]), icon: SunIcon, onClick: onLook},
           {type: 'divider'},
-          {label: 'Settings and usage', description: 'Free tasks left today, your account, the AI model and keys', icon: Cog6ToothIcon, onClick: onSettings},
+          {label: 'Settings and usage', description: wraps('Free tasks left today, your account, the AI model and keys'), icon: Cog6ToothIcon, onClick: onSettings},
         ]} />
       </HStack>
     );
@@ -341,6 +344,7 @@ export function createChatRunner(deps) {
   const {
     hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef, getState,
     setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats,
+    setFiles = () => {},
     loadChats = RUNNER_DEPS.loadChats,
     saveChats = RUNNER_DEPS.saveChats,
     vaultReady = RUNNER_DEPS.vaultReady,
@@ -367,6 +371,7 @@ export function createChatRunner(deps) {
     hist.current = [];
     memo.current = {text: '', n: 0, busy: false};
     setTurns([]);
+    setFiles([]); // an unsent file never follows you into another chat (#911)
     longCtl.current.forEach((c) => c.abort());
     longCtl.current = [];
     setChatId(nextId);
@@ -532,7 +537,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [asking, setAsking] = useState(null); // {task, files} waiting for the three answers
   const held = useHeldModifier();
   useAnswerKeys(setAnswer, useCallback(() => setPalette((o) => !o), []));
-  const [studio, setStudio] = useState(false), studioFrame = useRef(null); // the Studio plugin beside the chat
+  const [studio, setStudio] = useState(false), studioFrame = useRef(null); // the Studio plugin beside the chat: false, or the Studio view it shows
   const [panel, setPanel] = useState(''); // the published page open in the side panel (#438)
   const [chats, setChats] = useState(loadChats);
   const [chatId, setChatId] = useState(() => 'c' + Date.now());
@@ -642,7 +647,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   runnerRef.current ||= createChatRunner({
     hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef,
     getState: () => stateRef.current,
-    setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats,
+    setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats, setFiles,
   });
   const run = useCallback((task, opts = {}) => runnerRef.current.run(task, opts), []);
 
@@ -710,7 +715,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     return true;
   };
   const toStudio = (text) => {
-    const c = studio && parseStudioCommand(text);
+    const c = studio === 'editor' && parseStudioCommand(text);
     if (!c || c.cmd === 'makeIcons' || c.cmd === 'ocr') return false;
     return sendToStudio(studioFrame.current, c);
   };
@@ -791,7 +796,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       case 'dictate': void dictate(); return true;
       case 'newChat': newChat(); setNotice('Started a new chat.'); return true;
       case 'plugins': setPlugOpen(true); return true;
-      case 'studio': setStudio(true); return true;
+      case 'studio': setStudio('editor'); return true;
       case 'closeStudio': setStudio(false); return true;
       case 'settings': openSettings('usage'); return true;
       case 'model': setMdlOpen(true); return true;
@@ -937,9 +942,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     // What fits is attached; each file turned away or left out is named with the reason, not dropped silently (#365).
     const {take, left, rejected} = planAttach(files, Array.from(list));
     const got = []; const unread = [];
+    const at = chatIdRef.current;
     for (const f of take) {
       const r = await readFile(f); if (r.error) unread.push(r.error); else got.push({...r, size: f.size});
     }
+    if (at !== chatIdRef.current) return; // the chat was switched while the files were being read
     const note = attachNotice({kept: got.map((x) => x.name), left, rejected: [...rejected, ...unread]});
     if (note) setNotice(note);
     if (got.length) setFiles((x) => [...x, ...got]);
@@ -1076,16 +1083,16 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   {kind: 'attach', label: 'Attach files', text: 'Drop up to 3 files, 5 MB in all.'},
                   {kind: 'computers', label: 'Choose computers', text: 'Pick which of your computers may run it.'},
                   {kind: 'model', label: 'Choose AI model', text: 'Use the free AI, or use your own key.'}]}><span><DropdownMenu
-                  button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
+                  button={{label: 'More: model, computers, voice, attach', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
                   isMenuOpen={plusOpen} onOpenChange={setPlusOpen} menuWidth={380} menuMaxHeight={640} presentation="adaptive"
                   header={<PlusHeader usage={plusUsage} named={!!BOOT.login && !BOOT.anon} onAsk={(t) => { setPlusOpen(false); setValue(t); focusComposerEnd(); }} onPick={(t) => { setPlusOpen(false); if (t.id === 'talk') setTalk(true); else if (t.id === 'computer') setPcOpen(true); else { setValue(t.ask); setTimeout(focusComposer, 0); } }} />}
                   footer={<PlusFooter free={brandOf(sel.provider) === 'wolf'} onDictate={() => { setPlusOpen(false); dictate().catch(() => {}); }} onComputers={() => { setPlusOpen(false); setPcOpen(true); }} onModel={() => { setPlusOpen(false); setMdlOpen(true); }} />}
                   items={[
-                    {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
-                    {label: 'Plugins', description: `Edit photos and PDFs, and more: ${PLUGINS.length} plugins, ${pluginReady} ready`, icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
-                    {label: 'Connectors', description: 'GitHub, Linear, web search, maps and more', icon: LinkIcon, onClick: () => { setPlugTab('connect'); setPlugOpen(true); }},
+                    {label: 'Attach files', description: <span>Up to 3 files, 5 MB in all</span>, icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
+                    {label: 'Plugins', description: <span>{`Edit photos and PDFs, and more: ${PLUGINS.length} plugins, ${pluginReady} ready`}</span>, icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
+                    {label: 'Connectors', description: <span>GitHub, Linear, web search, maps and more</span>, icon: LinkIcon, onClick: () => { setPlugTab('connect'); setPlugOpen(true); }},
                   ]} /></span></Tip>
-                {files.map((f, i) => <Tip key={f.name + i} title="Attached file" scene="attach" text={'Sent with your message: ' + f.name + '.'} more="Tap it to take it off again."><span><Badge label={f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))} /></span></Tip>)}
+                {files.map((f, i) => <Tip key={f.name + i} title="Attached file" scene="attach" text={'Sent with your message: ' + f.name + '.'}><span><Token label={f.name} onRemove={() => { setFiles(files.filter((_, j) => j !== i)); setTimeout(focusComposer, 0); }} /></span></Tip>)}
                 {dictating && <Tip title="Listening" scene="dictate" text="Stops listening and writes what you said into the box."><span><Button label="Stop and write what I said" variant="primary" size="sm" icon={<Icon icon={MicrophoneIcon} size="sm" />} onClick={dictate} /></span></Tip>}
               </HStack>
             }
@@ -1128,13 +1135,13 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
         </ChatMessageList>
       </ChatLayout>
       </div>
-      {studio && <StudioPanel scheme={scheme} frameRef={studioFrame} onClose={() => setStudio(false)} onReply={onStudioReply} />}
+      {studio && <StudioPanel scheme={scheme} view={studio} frameRef={studioFrame} onClose={() => setStudio(false)} onReply={onStudioReply} />}
       {panel && <PagePanel url={panel} onClose={() => setPanel('')} onCopy={copy} />}
       </div>
     </AppShell>
     </div>
       <SettingsDialog open={setOpen} onClose={closeSettings} section={setSec} onSection={setSetSec} scheme={scheme} setScheme={setScheme} explain={explain} onExplain={() => { setExplain((e) => !e); setCaption(''); }} onModel={() => setMdlOpen(true)} />
-      <PluginsDialog open={plugOpen} startTab={plugTab} onClose={() => setPlugOpen(false)} onStudio={() => setStudio(true)} onAltText={(p) => { if (files.some(isPhoto)) toChatPlugin(p.voice[0], files); else { setValue(p.voice[0]); setNotice('Attach a photo first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} onHistorySearch={() => { if (value.trim()) { const q = value.trim(); setValue(''); runHistorySearch(q); } else runHistorySearch(''); }} onReadAloud={readResult} onVoiceCommands={() => setTalk(true)} onSignPdf={() => openSignPdf(files)} onIcons={() => openIcons(files)} onHeic={() => openHeic(files)} onOcr={(p) => { if (!toOcr(p.voice[0], files)) { setValue(p.voice[0]); setNotice('Attach a photo or PDF first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} />
+      <PluginsDialog open={plugOpen} startTab={plugTab} onClose={() => setPlugOpen(false)} onStudio={setStudio} onSay={(t) => { setValue(t); focusComposerEnd(); }} onAltText={(p) => { if (files.some(isPhoto)) toChatPlugin(p.voice[0], files); else { setValue(p.voice[0]); setNotice('Attach a photo first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} onHistorySearch={() => { if (value.trim()) { const q = value.trim(); setValue(''); runHistorySearch(q); } else runHistorySearch(''); }} onReadAloud={readResult} onVoiceCommands={() => setTalk(true)} onSignPdf={() => openSignPdf(files)} onIcons={() => openIcons(files)} onHeic={() => openHeic(files)} onOcr={(p) => { if (!toOcr(p.voice[0], files)) { setValue(p.voice[0]); setNotice('Attach a photo or PDF first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} />
       <SignPdfDialog open={signPdfOpen} onClose={() => { setSignPdfOpen(false); setSignPdfFile(null); }} initialFile={signPdfFile} />
       <ShopStoreDialog key={shopMake ? 'ask' + shopMake.turn : 'ask-closed'} open={!!shopMake} spec={shopMake ? shopMake.spec : null} onCreated={(r) => shopMake && shopMade(shopMake.turn, r)} onClose={() => setShopMake(null)} />
       <ShopStoreDialog key={shopStore} open={!!shopStore} shop={shopStore} onClose={() => setShopStore('')} />

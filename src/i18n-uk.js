@@ -467,6 +467,7 @@ export const UK = {
   "Tap anything to read what it does, without running it": "Натисни будь-що, щоб прочитати, що це робить, без запуску",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "Режим пояснень: натисни будь-який пунктирний елемент керування, щоб прочитати, що він робить. Нічого не запуститься.",
   "Tap anywhere to close": "Натисни будь-де, щоб закрити",
+  "Click anywhere or press Esc to close": "Клацни будь-де або натисни Esc, щоб закрити",
   "What this does": "Що це робить",
   "Light": "Світла",
   "Dark": "Темна",

@@ -53,6 +53,7 @@ function makeHarness(overrides = {}) {
     setBusy: (v) => { busy = v; },
     setPanel: () => {},
     setNavOpen: () => {},
+    setFiles: overrides.setFiles,
     setNotice: (v) => { notice = v; },
     setChats: (v) => { chats = v; },
     loadChats,
@@ -274,6 +275,17 @@ describe('newChat() during an in-flight run (#843)', () => {
       });
       expect(h.runner.persist('c_old')).toBe(false);
       expect(h.savedCalls).toEqual([]);
+    });
+  });
+});
+
+describe('an unsent attachment (#911)', () => {
+  test('is cleared by newChat(), which openChat() goes through too', async () => {
+    await withBrowserGlobals(async () => {
+      let files = [{name: 'f.txt'}];
+      const h = makeHarness({setFiles: (v) => { files = v; }});
+      h.runner.newChat();
+      expect(files).toEqual([]);
     });
   });
 });

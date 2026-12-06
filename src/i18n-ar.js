@@ -467,6 +467,7 @@ export const AR = {
   "Tap anything to read what it does, without running it": "اضغط على أي شيء لقراءة وظيفته دون تشغيله",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "وضع الشرح: اضغط على أي عنصر تحكم منقّط لقراءة وظيفته. لن يتم تشغيل أي شيء.",
   "Tap anywhere to close": "اضغط في أي مكان للإغلاق",
+  "Click anywhere or press Esc to close": "انقر في أي مكان أو اضغط Esc للإغلاق",
   "What this does": "ماذا يفعل هذا",
   "Light": "فاتح",
   "Dark": "داكن",

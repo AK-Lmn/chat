@@ -467,6 +467,7 @@ export const DA = {
   "Tap anything to read what it does, without running it": "Tryk på noget for at læse, hvad det gør, uden at køre det",
   "Explain mode: tap any dashed control to read what it does. Nothing will run.": "Forklaringstilstand: tryk på en stiplet kontrol for at læse, hvad den gør. Intet vil køre.",
   "Tap anywhere to close": "Tryk et vilkårligt sted for at lukke",
+  "Click anywhere or press Esc to close": "Klik et vilkårligt sted, eller tryk på Esc for at lukke",
   "What this does": "Hvad det her gør",
   "Light": "Lys",
   "Dark": "Mørk",

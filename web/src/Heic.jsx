@@ -5,7 +5,7 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
-import {ArrowDownTrayIcon, PhotoIcon} from '@heroicons/react/24/outline';
+import {ArrowDownTrayIcon, PhotoIcon, XMarkIcon} from '@heroicons/react/24/outline';
 import {convertToJpeg, buildZip, formatBytes} from './heic.js';
 
 const QUALITIES = [
@@ -82,7 +82,10 @@ export function HeicDialog({open, onClose, initialFiles = []}) {
   return (
     <Dialog isOpen={open} onOpenChange={(o) => !o && onClose()} width={560} purpose="form">
       <div style={{display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, maxHeight: 'min(82dvh, 680px)'}}>
-        <Heading level={3}>Convert HEIC to JPEG</Heading>
+        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+          <Heading level={3}>Convert HEIC to JPEG</Heading>
+          <Button label="Close" variant="ghost" size="sm" isIconOnly icon={<Icon icon={XMarkIcon} size="sm" />} onClick={onClose} />
+        </div>
         <Text type="supporting" color="secondary">Converts HEIC/HEIF photos to standard .jpg in your browser. Nothing is uploaded.</Text>
         <input ref={fileIn} type="file" multiple accept=".heic,.heif,.hif,image/heic,image/heif,image/*" hidden onChange={(e) => {
           const picked = Array.from(e.target.files || []);
