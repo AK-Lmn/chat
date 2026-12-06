@@ -790,6 +790,7 @@ Object.assign(UK, {
   'Draw': 'Намалювати',
   'Type': 'Ввести',
   'Upload image': 'Завантажити зображення',
+  'Method Not Allowed': 'Метод не підтримується',
   'Type your name': 'Введіть своє ім’я',
   'Your full name': 'Ваше повне ім’я',
   'Choose signature image': 'Обрати зображення підпису',

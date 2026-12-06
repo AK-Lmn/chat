@@ -187,7 +187,7 @@ export function voiceDesc(info = {}) {
   const asks = (info.asks || []).map((r, i) => `${i + 1}${r.kind ? ' ' + r.kind : ''} at${r.at ?? 0} o${r.o ?? '-'} s${r.s ?? '-'} a${r.a ?? '-'}${r.x ? ' x' : ''}`);
   return [`${info.tries || 1} tries${info.won ? `, won ${info.won}` : ''}`, ...asks].join(' | ');
 }
-const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+const json = (status, body, extraHeaders = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extraHeaders } });
 const redirect = (location, extra = {}) => new Response(null, { status: 303, headers: { location, ...extra } });
 // A body bigger than the audio limit allows is refused before it is read, so a huge upload costs nothing.
 const MAX_BODY = 2_000_000;
@@ -1073,7 +1073,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         const w = writable.getWriter();
         const enc = new TextEncoder();
         const emit = (e) => w.write(enc.encode(JSON.stringify(e) + '\n')).catch(() => {});
-        emit({ heard, lang });
+        void emit({ heard, lang });
         const last = heard || String(messages[messages.length - 1]?.content || '');
         // An answer to "build me ..." is read after it is whole: only its first sentence is spoken, and a model may answer in JSON.
         const split = sentenceSplitter({ hold: asksBuild(last) });
@@ -1081,17 +1081,18 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         const job = (async () => {
           const r = await modelFrom(env, fetchImpl, chosen, freeModelOpts(env, await who(login), anon))(messages, { onDelta: (d) => { deltas++; for (const s of split.push(d)) { if (saidCount >= MAX_TALK_SENTENCES) break; const t = spokenReply(s); if (t) { saidCount++; void emit({ say: t }); } } } });
           timed('llm', t1);
-          if (r.error) { emit({ error: r.error, kind: r.kind }); return; }
+          if (r.error) { void emit({ error: r.error, kind: r.kind }); return; }
           const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages);
-          if (!text) { emit({ error: 'the model sent an empty answer' }); return; }
+          if (!text) { void emit({ error: 'the model sent an empty answer' }); return; }
           // A model that streamed has said all but its last words; one that cannot (the free AI) sends the whole answer now.
           const rest = deltas && split.live && !build ? split.flush().map(spokenReply).filter(Boolean).slice(0, Math.max(0, MAX_TALK_SENTENCES - saidCount)) : splitReply(text);
-          for (const s of rest) emit({ say: s });
-          emit({ done: true, text, ...(build ? { build } : {}), timing: timing.join(', ') });
+          for (const s of rest) void emit({ say: s });
+          void emit({ done: true, text, ...(build ? { build } : {}), timing: timing.join(', ') });
         })()
           .catch((e) => emit({ error: String(e?.message || e).slice(0, 200) }))
           .finally(() => w.close().catch(() => {}));
         if (waitUntil) waitUntil(job);
+        else void job;
         return new Response(readable, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } });
       }
       const r = await modelFrom(env, fetchImpl, chosen, freeModelOpts(env, await who(login), anon))(messages);
@@ -1189,7 +1190,39 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       return new Response(readable, { headers: { 'content-type': tr ? COGITO_TYPE : 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no', ...(tr ? { vary: 'Accept' } : {}) } });
     }
   }
+  const wrongMethod = methodNotAllowed(request, path, env);
+  if (wrongMethod) return wrongMethod;
   return html(notFoundPage('Page not found', 'Nothing lives at this address.'), 404);
+}
+
+const GET_ROUTES = new Set([
+  '/', '/ja', '/zh', '/hi', '/de', '/uk', '/nl', '/ar', '/fr', '/es',
+  '/next', '/classic', '/embed', '/settings', '/settings/data', '/settings/panel', '/reviews', '/voice',
+  '/og.png', '/apple-touch-icon.png', '/favicon.ico', '/robots.txt', '/llms.txt', '/.well-known/security.txt', '/sitemap.xml',
+  '/health', '/alexa/voice', '/_kit/astryx.css',
+  '/auth/start', '/auth/done', '/auth/callback', '/auth/signout',
+  '/connect/linear/start', '/connect/linear/callback', '/connect/thor/start', '/connect/thor/stores',
+]);
+const POST_ROUTES = new Set(['/alexa', '/github/run-result', '/connect/thor/done', '/reviews/save', '/reviews/delete']);
+const JSON_METHOD_ROUTES = new Set(['/voice', '/settings/data', '/health', '/alexa', '/alexa/voice', '/github/run-result']);
+
+function allowedMethods(path, env) {
+  if (GET_ROUTES.has(path) || path.startsWith('/logo/') || (path.startsWith('/_app/') && appAsset(path))
+    || /^\/s\/[a-f0-9]{16}$/.test(path) || /^\/i\/[a-f0-9]{16}\.(jpg|png|webp|svg)$/.test(path) || /^\/v\/[a-f0-9]{16}\.mp4$/.test(path)
+    || (gatewayOn(env) && /^\/connect\/[a-z0-9-]{1,40}$/.test(path))) {
+    return ['GET', 'HEAD'];
+  }
+  if (POST_ROUTES.has(path)) return ['POST'];
+  return null;
+}
+
+function methodNotAllowed(request, path, env) {
+  const allowed = allowedMethods(path, env);
+  if (!allowed || allowed.includes(request.method)) return null;
+  const allow = allowed.join(', ');
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: allow } });
+  if (JSON_METHOD_ROUTES.has(path)) return json(405, { error: 'Method Not Allowed' }, { Allow: allow });
+  return new Response('Method Not Allowed', { status: 405, headers: { Allow: allow } });
 }
 
 export default {
