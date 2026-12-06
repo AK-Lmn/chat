@@ -80,7 +80,9 @@ export function cleanSite(raw) {
     photo: str(raw.photo, 300),
     title,
     tagline: str(raw.tagline, 160),
-    about: str(raw.about, 700),
+    about: typeof raw.about === 'string' || typeof raw.about === 'number'
+      ? noContacts(String(raw.about)).replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim().slice(0, 700)
+      : '',
     button: str(raw.button, 40),
     currency: str(raw.currency, 4),
   };
@@ -143,6 +145,25 @@ export function photoPrompt(s) {
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Support the formatting used in About copy while keeping model text escaped.
+function renderAbout(text) {
+  const inline = (line) => esc(line).replace(/`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__/g,
+    (_, code, bold, underscore) => code ? `<code>${code}</code>` : `<strong>${bold ?? underscore}</strong>`);
+  const bullet = /^[-*+]\s+/;
+  return text.split(/\n[ \t]*\n/).flatMap((block) => {
+    const groups = [];
+    for (const line of block.split('\n').map((value) => value.trim()).filter(Boolean)) {
+      const list = bullet.test(line);
+      if (groups.at(-1)?.list !== list) groups.push({ list, lines: [] });
+      groups.at(-1).lines.push(inline(list ? line.replace(bullet, '') : line));
+    }
+    return groups.map(({ list, lines }) => list
+      ? `<ul><li>${lines.join('</li><li>')}</li></ul>`
+      : `<p>${lines.join('<br>')}</p>`);
+  }).join('');
+}
+
 const rgba = (hex, a) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
@@ -162,7 +183,7 @@ const KIND = { landing: 'Introducing', portfolio: 'Portfolio', menu: 'Menu', eve
 // The sections under the hero, as [label, heading, inner html]. Both looks draw the same parts in their own way.
 function parts(s) {
   const out = [];
-  const lead = s.about ? `<p class="lead">${esc(s.about)}</p>` : '';
+  const lead = s.about ? `<div class="lead">${renderAbout(s.about)}</div>` : '';
   const rows = (items) =>
     `<div class="rows">${items.map((r, i) => `<div class="r"><span class="n">${esc(r.n ?? pad(i))}</span><b>${esc(r.t)}</b><p>${esc(r.x || '')}</p></div>`).join('')}</div>`;
   if (s.layout === 'landing') {
@@ -242,6 +263,7 @@ h1{font-weight:300;font-size:clamp(48px,8.4vw,116px);line-height:.98;letter-spac
 .sec{padding:clamp(80px,13vh,140px) 0;border-top:1px solid var(--line)}
 .lb{font-size:13px;color:var(--dim);margin:0 0 18px}h2{font-weight:300;font-size:clamp(34px,4.8vw,60px);line-height:1.04;letter-spacing:-.035em;margin:0 0 clamp(36px,6vh,56px);max-width:18ch}
 .lead{font-size:clamp(20px,2.3vw,26px);line-height:1.45;color:#C9C9CD;max-width:36ch;margin:0}
+.lead>:first-child{margin-top:0}.lead>:last-child{margin-bottom:0}
 .band{margin-top:clamp(48px,8vh,80px);aspect-ratio:21/9;background:var(--photo) 50% 60%/cover;position:relative}.band:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,${rgba(bg, 0.55)},transparent 40%)}
 .rows{border-bottom:1px solid var(--line)}.r{display:grid;grid-template-columns:minmax(80px,180px) minmax(0,1fr) minmax(0,1.3fr);gap:24px;padding:24px 0;border-top:1px solid var(--line);align-items:baseline}
 .r .n{font-size:14px;color:var(--dim)}.r b{font-weight:400;font-size:19px}.r p{margin:0;color:var(--dim)}.r:hover b{color:var(--acci)}
@@ -291,6 +313,7 @@ h1{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:clamp(46px,7.4vw
 .main{padding:clamp(36px,6vw,72px) clamp(18px,3vw,40px)}
 h2{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:clamp(32px,4.4vw,56px);line-height:1;letter-spacing:-.03em;margin:0 0 clamp(28px,4vw,44px);max-width:16ch}
 .lead{font-size:clamp(19px,2vw,23px);line-height:1.5;max-width:40ch;margin:0}
+.lead>:first-child{margin-top:0}.lead>:last-child{margin-bottom:0}
 .rows{border-top:1px solid var(--line)}.r{display:grid;grid-template-columns:minmax(70px,150px) minmax(0,1fr) minmax(0,1.3fr);gap:20px;padding:18px 0;border-bottom:1px solid var(--soft);align-items:baseline}.r:last-child{border-bottom:1px solid var(--line)}
 .r .n{color:var(--accp)}.r b{font-weight:600;font-size:18px}.r p{margin:0;color:var(--dim)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}

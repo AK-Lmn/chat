@@ -300,6 +300,12 @@ test('both published looks provide 44 px contact and 24 px footer targets', () =
   }
 });
 
+test('published About copy renders inline formatting, line breaks and lists', () => {
+  const html = renderSite(cleanSite({ layout: 'landing', title: 'カフェ東京', about: '**営業時間**\r\n月〜金 8:00–19:00\r\n- __土・日__\r\n- `水曜日`' }));
+  expect(html).toContain('<p><strong>営業時間</strong><br>月〜金 8:00–19:00</p>');
+  expect(html).toContain('<ul><li><strong>土・日</strong></li><li><code>水曜日</code></li></ul>');
+});
+
 describe('a price says which currency it is in (#826)', () => {
   const plan = (price, extra = {}) => ({ layout: 'prices', title: 'Tidy', about: 'Weekly cleaning.', plans: [{ name: 'Basic', price, per: 'month', features: ['Kitchen'] }], ...extra });
 
