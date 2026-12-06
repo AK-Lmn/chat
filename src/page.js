@@ -572,6 +572,7 @@ const SEO = {
   ar: { url: 'https://chat.flisk.si/ar/', locale: 'ar_AR', desc: "Flisk Chat: صِف موقعًا أو تطبيقًا أو نظامًا من عدة خدمات أو مهمةً. يعمل على حاسوب حقيقي ويعطيك النتيجة ورابطًا عامًا. نموذج مجاني، دون تسجيل دخول.", alt: "Flisk Chat: افتح المتصفح واكتب، وينتهي الأمر" },
   fr: { url: 'https://chat.flisk.si/fr/', locale: 'fr_FR', desc: "Flisk Chat : décrivez un site, une app ou une tâche. Cela tourne sur un vrai ordinateur et vous donne le résultat et un lien public. Gratuit, sans connexion.", alt: "Flisk Chat : ouvrez un navigateur, tapez, c’est fait" },
   da: { url: 'https://chat.flisk.si/da/', locale: 'da_DK', desc: "Flisk Chat: beskriv en hjemmeside, app eller opgave. Den kører på en rigtig computer og giver dig resultatet og et offentligt link. Gratis, uden tilmelding.", alt: "Flisk Chat: åbn browseren, skriv, færdig" },
+  tr: { url: 'https://chat.flisk.si/tr/', locale: 'tr_TR', desc: "Flisk Chat: bir web sitesi, uygulama ya da görev anlat. Gerçek bir bilgisayarda çalışır, sonucu ve açık bir bağlantı verir. Ücretsiz, kayıt yok.", alt: "Flisk Chat: tarayıcıyı aç, yaz, iş bitsin" },
   es: { url: 'https://chat.flisk.si/es/', locale: 'es_ES', desc: "Flisk Chat: describe un sitio web, app o tarea. Se ejecuta en un ordenador real y te da el resultado y un enlace público. Gratis y sin registro.", alt: "Flisk Chat: abre el navegador, escribe, listo" },
 };
 export const seoHead = (lang = 'en', title = 'Flisk Chat') => {

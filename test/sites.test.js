@@ -243,7 +243,7 @@ describe('drawing the photo', () => {
 });
 
 describe('published pages use the page language and RTL direction (#750)', () => {
-  const LOCALES = ['en', 'ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es', 'da'];
+  const LOCALES = ['en', 'ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es', 'da', 'tr'];
 
   test('renderSite sets <html lang> across all 10 supported locales and dir="rtl" for Arabic', () => {
     const spec = cleanSite(SAMPLES.landing);
