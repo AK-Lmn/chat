@@ -29,10 +29,10 @@ export function fleetClient(env, login, fetchImpl = fetch) {
     return { status: res.status, data, error: res.status >= 400 ? data.error || `fleet answered ${res.status}` : null };
   };
   return {
-    // Throws when fleet cannot be reached (callers use .catch to tell "no answer" from "no computers").
+    // Throws when fleet cannot be reached or answers 4xx/5xx (callers use .catch to tell "no answer" from "no computers").
     connections: async () => {
       const r = await call('GET', '/v1/connections');
-      if (r.error === UNREACHABLE) throw new Error(UNREACHABLE);
+      if (r.error) throw new Error(r.error);
       return r.data.connections || {};
     },
     connect: async (provider, key) => call('PUT', `/v1/connections/${encodeURIComponent(provider)}`, { key }),

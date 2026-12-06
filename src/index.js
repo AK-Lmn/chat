@@ -530,7 +530,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // and then the endpoint answers 503 so an uptime monitor alerts (#356).
     const [f, i] = await Promise.all([probe(`${fleet}/v1/prices`), probe(`${inference}/v1/models`, env.INFERENCE ? (u, init) => env.INFERENCE.fetch(u, init) : fetchImpl)]);
     const up = (p) => p.status >= 200 && p.status < 500;
-    const ok = up(f) && up(i);
+    const ok = up(f) && f.status !== 401 && f.status !== 403 && up(i);
     const code = ok ? 200 : 503;
     const body = { ok, fleet: f, inference: i, checkedAt: new Date(now).toISOString() };
     healthCache = { at: now, result: { status: code, body } };
