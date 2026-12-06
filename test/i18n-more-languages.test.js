@@ -78,3 +78,10 @@ test('a visit from Egypt or Türkiye, or an Arabic or Turkish browser, gets that
   expect(eg).toContain("if(on&&L==='ar')document.documentElement.dir='rtl'");
   expect(chatPage({ login: 'ada', geo: 'TR' })).toContain('L="tr",F=false');
 });
+
+test('tr: the page-drawing progress lines are translated, not left in English', () => {
+  for (const k of ['Drawing a landing page', 'Drawing a portfolio page', 'Drawing a menu page', 'Drawing an event page', 'Drawing a pricing page', 'Drawing a page']) {
+    expect(TR[k], k).toBeString();
+    expect(TR[k]).not.toBe(k);
+  }
+});
