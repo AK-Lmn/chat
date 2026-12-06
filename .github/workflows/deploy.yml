@@ -1,7 +1,7 @@
 name: Deploy
 
 # chat.flisk.si deploys itself once the Check workflow is green on main. Needs the repo secret CLOUDFLARE_API_TOKEN
-# (Workers Scripts: edit) and CLOUDFLARE_ACCOUNT_ID. Without them the run stops early and says so.
+# (Workers Scripts: edit, D1: edit) and CLOUDFLARE_ACCOUNT_ID. Without them the run stops early and says so.
 on:
   workflow_run:
     workflows: [Check]
@@ -45,5 +45,9 @@ jobs:
         run: |
           bun install --frozen-lockfile --ignore-scripts --cwd web
           cd web && bun run build
+      # Applies schema.sql only when a table or index is missing. The token also needs D1: edit.
+      # A failure warns instead of blocking the deploy; the counters have a fallback.
+      - name: Apply the database schema
+        run: bun scripts/apply-schema.mjs || echo "::warning::schema.sql was not applied. Check that CLOUDFLARE_API_TOKEN has the D1 edit permission."
       - name: Deploy the Worker
         run: bunx wrangler@4 deploy

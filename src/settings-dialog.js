@@ -100,6 +100,7 @@ ${row(t('API key'), t('The key is encrypted before it is stored and never shown 
   };
   const tile = (u) => {
     const left = Math.max(0, u.limit - u.used), name = (USAGE_NAMES[u.key] || [u.key])[0];
+    if (u.unavailable) return `<div class="sd-tile"><div><p class="sd-tl">${t(name)}</p><p class="sd-ts">${t('Usage is not available right now.')}</p></div></div>`;
     return `<div class="sd-tile"><div><p class="sd-tl">${t(name)}</p><p class="sd-tv"><b>${left}</b> <span>${t('left of')} ${u.limit}</span></p><p class="sd-ts">${u.used} ${t('used today')}</p></div>${ring(u)}</div>`;
   };
   // Bars of the last days, with the daily limit as a dashed line (the pictures: the one allowance chat keeps a history for).

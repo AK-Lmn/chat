@@ -89,6 +89,7 @@ function Usage({data, go}) {
       <Group title="Free allowance today">
         {usage.length ? usage.map((u) => {
           const [name, hint] = USAGE[u.key] || [u.key, ''];
+          if (u.unavailable) return <Row key={u.key} icon={ClockIcon} label={name} description="Usage is not available right now." />;
           const left = Math.max(0, u.limit - u.used);
           return <Row key={u.key} icon={ClockIcon} label={name} description={<>{hint}<br />{left} left of {u.limit} · {u.used} used today</>}
             control={<div style={{width: 160}}><ProgressBar label={name} isLabelHidden value={u.used} max={u.limit} variant={u.used >= u.limit ? 'error' : undefined} /></div>} />;

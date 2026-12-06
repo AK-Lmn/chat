@@ -815,15 +815,16 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const usageToday = async (named) => {
       const login = session?.login || 'anon-none';
       const id = await who(login).catch(() => login);
-      // One counter failing (a slow store, a D1 hiccup) must not blank the others, so each is read on its own and a failed one is left out.
-      const safe = (key, p) => p.then((v) => ({ key, ...v })).catch(() => null);
+      // One counter failing (a slow store, a D1 hiccup) must not blank the others, so each is read on its own and a failed one is marked
+      // unavailable: a row that vanished or read as unused would both mislead.
+      const safe = (key, limit, p) => p.then((v) => ({ key, ...v })).catch((e) => { console.error(`usage: cannot read ${key}:`, e?.message || e); return { key, limit, unavailable: true }; });
       const rows = await Promise.all([
-        safe('tasks', usageOf(env, 'chat', { anon: !named, id })),
-        safe('computer', usageOf(env, 'computer', { anon: !named, id })),
-        safe('pictures', (session ? photosUsed(env, session.login, undefined, true) : Promise.resolve(0)).then((used) => ({ used, limit: PHOTOS_PER_LOGIN }))),
-        safe('talk', usageOf(env, 'talk', { anon: !named, id })),
+        safe('tasks', limitOf('chat', !named), usageOf(env, 'chat', { anon: !named, id })),
+        safe('computer', limitOf('computer', !named), usageOf(env, 'computer', { anon: !named, id })),
+        safe('pictures', PHOTOS_PER_LOGIN, (session ? photosUsed(env, session.login, undefined, true) : Promise.resolve(0)).then((used) => ({ used, limit: PHOTOS_PER_LOGIN }))),
+        safe('talk', limitOf('talk', !named), usageOf(env, 'talk', { anon: !named, id })),
       ]);
-      return rows.filter(Boolean);
+      return rows;
     };
   if (request.method === 'GET' && path === '/settings/data') {
 

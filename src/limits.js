@@ -52,6 +52,9 @@ const KINDS = {
 export const limitOf = (kind, anon) => KINDS[kind][anon ? 1 : 0];
 const scopeOf = (kind, anon) => KINDS[kind][anon ? 3 : 2];
 
+// A failing D1 (an unapplied schema, an outage) must not be silent: every counter falls back, and says why here.
+const d1Failed = (e) => console.error('limits: D1 failed, using the fallback counter:', e?.message || e);
+
 export async function overDailyLimit(login, { cache = globalThis.caches?.default, db, counter, now = Date.now(), limit = TASKS_PER_DAY, scope = 'chat-limit' } = {}) {
   const day = new Date(now).toISOString().slice(0, 10);
   if (db) {
@@ -60,7 +63,7 @@ export async function overDailyLimit(login, { cache = globalThis.caches?.default
         'INSERT INTO limits (day, scope, id, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, scope, id) DO UPDATE SET n = n + 1 RETURNING n'
       ).bind(day, scope, String(login)).first();
       return (Number(row?.n) || 0) > limit;
-    } catch {}
+    } catch (e) { d1Failed(e); }
   }
   if (counter) {
     const n = await counter.increment(`${scope}:${login}:${day}`);
@@ -85,7 +88,7 @@ export async function refundDailyLimit(login, { cache = globalThis.caches?.defau
     try {
       await db.prepare('UPDATE limits SET n = MAX(0, n - 1) WHERE day = ? AND scope = ? AND id = ?').bind(day, scope, String(login)).run();
       return;
-    } catch {}
+    } catch (e) { d1Failed(e); }
   }
   if (counter?.decrement) {
     await counter.decrement(`${scope}:${login}:${day}`);
@@ -114,7 +117,7 @@ export async function overBurstLimit(id, { cache = globalThis.caches?.default, d
         'INSERT INTO limits (day, scope, id, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, scope, id) DO UPDATE SET n = n + 1 RETURNING n'
       ).bind(bucket, scope, String(id)).first();
       return (Number(row?.n) || 0) > limit;
-    } catch {}
+    } catch (e) { d1Failed(e); }
   }
   if (counter) {
     const n = await counter.increment(`${scope}:${id}:${bucket}`);
@@ -139,7 +142,7 @@ export async function usedToday(id, { cache = globalThis.caches?.default, db, co
     try {
       const row = await db.prepare('SELECT n FROM limits WHERE day = ? AND scope = ? AND id = ?').bind(day, scope, String(id)).first();
       return Math.max(0, Number(row?.n) || 0);
-    } catch (e) { if (strict) throw e; return 0; }
+    } catch (e) { d1Failed(e); } // read the store the writers fell back to
   }
   if (counter?.get) {
     return Math.max(0, Number(await counter.get(`${scope}:${id}:${day}`)) || 0);
