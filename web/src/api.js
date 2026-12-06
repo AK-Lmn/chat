@@ -69,7 +69,6 @@ export const saveSecret = (k, v) => {
   queue = run.then(() => {}, () => {});
   return run;
 };
-
 // Only plain setting text reaches localStorage: control characters are dropped and the
 // value is capped, so a crafted value cannot be handed back to the app through storage.
 const storedText = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 100000);
