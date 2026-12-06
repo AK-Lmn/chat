@@ -27,7 +27,8 @@ import {markEngaged} from './engaged.js';
 import {Widget, WorkerCard, BrowserAnswer} from './Cards.jsx';
 import {PagePanel} from './Panel.jsx';
 import {StudioPanel, sendToStudio} from './Studio.jsx';
-import {PluginsDialog} from './Plugins.jsx';
+import {PLUGINS, PluginsDialog} from './Plugins.jsx';
+import {countPlugins} from './plugin-status.js';
 import {PlusHeader, PlusFooter, useUsage} from './PlusMenu.jsx';
 import {FaviconsDialog} from './Favicons.jsx';
 import {parseIconCommand} from './favicons.js';
@@ -81,6 +82,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['search', 'answer'], video: ['create', 'video'], computer: ['computer', 'answer']};
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
 const ICON = {Globe: GlobeAltIcon, Cloud: CloudIcon, Chart: ChartBarIcon, Film: FilmIcon, Server: ServerStackIcon};
+const {ready: pluginReady} = countPlugins(PLUGINS);
 const WOLF = {id: 'flisk-wolf-chat', name: 'The free AI', provider: 'flisk', providerName: 'Flisk', description: '', free: true, key: '', model: 'flisk-wolf-chat'};
 
 // A shortcut in a menu row: its keycaps, then the small live scene when the row has one.
@@ -404,12 +406,13 @@ export function createChatRunner(deps) {
     ctl.current = ac;
     const seen = serverMsgs(hist.current);
     const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: seen.slice(-6), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
-    if (opts.long && !opts.reuse && !sel.runner) startLong(idx, payload);
+    const rid = opts.long && !opts.reuse && !sel.runner ? crypto.randomUUID() : '';
+    if (rid) startLong(idx, payload, rid);
     let res;
     const onEv = (ev) => put(applyEv(t, ev));
     // A model from an AI login answers in this page (docs/adr/0003): the message must never reach chat's server or another AI.
     const ask = () => {
-      if (!sel.runner) return runTask(payload, onEv, ac.signal);
+      if (!sel.runner) return runTask(rid ? {...payload, rid} : payload, onEv, ac.signal);
       if (sel.gone) { onEv({type: 'error', error: sel.gone, kind: 'other'}); return {status: 200}; }
       if (sendFiles.length) { onEv({type: 'error', error: sel.name + ' cannot read files here yet. Remove the file, or choose another AI.', kind: 'other'}); return {status: 200}; }
       return runWithLogin(sel, [...hist.current.slice(-20).map((x) => ({role: x.role, content: x.content})), {role: 'user', content: payload.task}], onEv, ac.signal);
@@ -619,13 +622,13 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
 
   // Take your time: the plain request answers first; this second request works longer and fills a pill under the answer.
   const longCtl = useRef([]);
-  const startLong = useCallback((idx, payload) => {
+  const startLong = useCallback((idx, payload, rid) => {
     const ac = new AbortController(); longCtl.current.push(ac);
     let lt = newTurn(payload.task);
-    const putL = (nt, state) => { if (ac.signal.aborted) return; lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state}}; return c; }); };
+    const putL = (nt, state, limit) => { if (ac.signal.aborted) return; lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state, ...(limit ? {limit} : {})}}; return c; }); };
     putL(lt, 'cook');
-    runTask({...payload, task: frame(payload.task, 'long')}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
-      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done'); })
+    runTask({...payload, task: frame(payload.task, 'long'), ...(rid ? {longOf: rid} : {})}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
+      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done', res.status === 429 ? limitInfo(res.body, payload.task) : undefined); })
       .catch(() => { if (!ac.signal.aborted) putL(lt, 'error'); });
   }, []);
   const switchLong = (i) => {
@@ -1074,7 +1077,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   footer={<PlusFooter free={brandOf(sel.provider) === 'wolf'} onDictate={() => { setPlusOpen(false); dictate().catch(() => {}); }} onComputers={() => { setPlusOpen(false); setPcOpen(true); }} onModel={() => { setPlusOpen(false); setMdlOpen(true); }} />}
                   items={[
                     {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 54 plugins, 36 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
+                    {label: 'Plugins', description: `Edit photos and PDFs, and more: ${PLUGINS.length} plugins, ${pluginReady} ready`, icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
                     {label: 'Connectors', description: 'GitHub, Linear, web search, maps and more', icon: LinkIcon, onClick: () => { setPlugTab('connect'); setPlugOpen(true); }},
                   ]} /></span></Tip>
                 {files.map((f, i) => <Tip key={f.name + i} title="Attached file" scene="attach" text={'Sent with your message: ' + f.name + '.'} more="Tap it to take it off again."><span><Badge label={f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))} /></span></Tip>)}

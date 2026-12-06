@@ -42,7 +42,8 @@ describe('plugin picker', () => {
   });
   test('the menu text names the real counts', async () => {
     const app = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
-    expect(app).toContain(`${list.length} plugins, ${list.filter((p) => p.status === 'ready').length} ready`);
+    expect(app).toContain('countPlugins(PLUGINS)');
+    expect(app).toContain('${PLUGINS.length} plugins, ${pluginReady} ready');
   });
 });
 

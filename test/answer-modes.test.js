@@ -48,7 +48,7 @@ test('shortcuts: command 1 to 3, command K, hold command to show them, and a ski
 test('take your time sends the plain words as the quick answer and a second request with the long line', () => {
   const app = read('web/src/App.jsx');
   expect(app).toContain("send: picked1 === 'long' ? undefined : frame(words, picked1), long: picked1 === 'long'");
-  expect(read('web/src/App.jsx')).toContain("runTask({...payload, task: frame(payload.task, 'long')}");
+  expect(read('web/src/App.jsx')).toContain("runTask({...payload, task: frame(payload.task, 'long')");
   expect(app).toContain('<LongPill long={x.long}');
   const m = read('web/src/Modes.jsx');
   expect(m).toContain("e.altKey && e.key === 'Enter'");
@@ -80,4 +80,18 @@ test('Studio wears the chat look: the address and a message carry light or dark,
     expect(st).toContain('src={first.current}');
     const app = await Bun.file(new URL('../web/src/App.jsx', import.meta.url)).text();
     expect(app).toContain('<StudioPanel scheme={scheme}');
+});
+
+test('take your time shares one request id across the pair and surfaces 429 limitInfo on the long pill (#850)', () => {
+  const app = read('web/src/App.jsx');
+  expect(app).toContain('crypto.randomUUID()');
+  expect(app).toContain('longOf: rid');
+  expect(app).toContain('res.status === 429 ? limitInfo(res.body, payload.task) : undefined');
+  const m = read('web/src/Modes.jsx');
+  expect(m).toContain('Daily limit reached');
+  expect(m).toContain('resetText(limit.resetsIn)');
+  const srv = read('src/index.js');
+  expect(srv).toContain('body.longOf');
+  expect(srv).toContain('long-rid');
+  expect(read('docs/adr/0002-answer-modes-visible.md')).not.toContain('40 answers a day');
 });
