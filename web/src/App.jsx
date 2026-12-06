@@ -404,12 +404,13 @@ export function createChatRunner(deps) {
     ctl.current = ac;
     const seen = serverMsgs(hist.current);
     const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: seen.slice(-6), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
-    if (opts.long && !opts.reuse && !sel.runner) startLong(idx, payload);
+    const rid = opts.long && !opts.reuse && !sel.runner ? crypto.randomUUID() : '';
+    if (rid) startLong(idx, payload, rid);
     let res;
     const onEv = (ev) => put(applyEv(t, ev));
     // A model from an AI login answers in this page (docs/adr/0003): the message must never reach chat's server or another AI.
     const ask = () => {
-      if (!sel.runner) return runTask(payload, onEv, ac.signal);
+      if (!sel.runner) return runTask(rid ? {...payload, rid} : payload, onEv, ac.signal);
       if (sel.gone) { onEv({type: 'error', error: sel.gone, kind: 'other'}); return {status: 200}; }
       if (sendFiles.length) { onEv({type: 'error', error: sel.name + ' cannot read files here yet. Remove the file, or choose another AI.', kind: 'other'}); return {status: 200}; }
       return runWithLogin(sel, [...hist.current.slice(-20).map((x) => ({role: x.role, content: x.content})), {role: 'user', content: payload.task}], onEv, ac.signal);
@@ -619,13 +620,13 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
 
   // Take your time: the plain request answers first; this second request works longer and fills a pill under the answer.
   const longCtl = useRef([]);
-  const startLong = useCallback((idx, payload) => {
+  const startLong = useCallback((idx, payload, rid) => {
     const ac = new AbortController(); longCtl.current.push(ac);
     let lt = newTurn(payload.task);
-    const putL = (nt, state) => { if (ac.signal.aborted) return; lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state}}; return c; }); };
+    const putL = (nt, state, limit) => { if (ac.signal.aborted) return; lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state, ...(limit ? {limit} : {})}}; return c; }); };
     putL(lt, 'cook');
-    runTask({...payload, task: frame(payload.task, 'long')}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
-      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done'); })
+    runTask({...payload, task: frame(payload.task, 'long'), ...(rid ? {longOf: rid} : {})}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
+      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done', res.status === 429 ? limitInfo(res.body, payload.task) : undefined); })
       .catch(() => { if (!ac.signal.aborted) putL(lt, 'error'); });
   }, []);
   const switchLong = (i) => {
