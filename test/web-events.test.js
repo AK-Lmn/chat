@@ -3,6 +3,20 @@ import { applyEv, newTurn, nextSteps, shownText, resetText, linkQuestion } from 
 
 const feed = (...evs) => evs.reduce(applyEv, newTurn('make a shop'));
 
+test('site progress names each layout and falls back for unknown layouts', () => {
+  for (const [layout, label] of [
+    ['landing', 'Drawing a landing page'],
+    ['portfolio', 'Drawing a portfolio page'],
+    ['menu', 'Drawing a menu page'],
+    ['event', 'Drawing an event page'],
+    ['prices', 'Drawing a pricing page'],
+    ['constructor', 'Drawing a page'],
+  ]) {
+    const turn = feed({ type: 'site', layout, title: 'Example' });
+    expect(turn.steps[0].target).toBe(label + ': Example');
+  }
+});
+
 test('a build stream becomes ordered steps, a live link and a final answer', () => {
   const t = feed(
     { type: 'pod_starting' }, { type: 'pod_started', provider: 'upstash' },
@@ -27,9 +41,23 @@ test('a retry drops the half-written text, and a repeated note shows once', () =
 
 test('errors keep their kind, and a failed output is flagged', () => {
   const t = feed({ type: 'output', stderr: 'boom', exitCode: 1 }, { type: 'error', error: 'bad key', kind: 'key' });
-  expect(t.outs[0]).toEqual({ text: 'boom', bad: true });
+  expect(t.outs[0]).toEqual({ text: 'boom', bad: true, exitCode: 1 });
   expect(t.error).toEqual({ message: 'bad key', kind: 'key' });
   expect(feed({ type: 'unknown-future-event' }).steps.length).toBe(0);
+});
+
+test('a silent command failure shows its exit code', () => {
+  const t = feed({ type: 'output', exitCode: 1, stdout: '', stderr: '' });
+  expect(t.outs).toEqual([{ text: 'Exit code 1 (no output)', bad: true, exitCode: 1 }]);
+});
+
+test('a silent command success adds no output', () => {
+  expect(feed({ type: 'output', exitCode: 0, stdout: '', stderr: '' }).outs).toEqual([]);
+});
+
+test('stderr from a successful command remains normal output', () => {
+  expect(feed({ type: 'output', exitCode: 0, stderr: 'warning\n' }).outs)
+    .toEqual([{ text: 'warning', bad: false, exitCode: 0 }]);
 });
 
 test('the recovery choices match the live page, and the free model never offers its own key', () => {

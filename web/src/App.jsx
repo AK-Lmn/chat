@@ -1,4 +1,5 @@
 import { keepComposerFocused } from './autofocus.js';
+import { Notice } from './Notice.jsx';
 import { LANG_PAGES, LANG_SHORT, langHref } from './lang-pill.js';
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {focusComposer, focusComposerEnd, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
@@ -6,7 +7,9 @@ import {Tip, ExplainContext} from './Tip.jsx';
 import {ChatRow, useCompact} from './ChatRow.jsx';
 import {AnswerActions} from './AnswerActions.jsx';
 import {PendingCard} from './PendingCard.jsx';
+import {TurnOutputs} from './TurnOutputs.jsx';
 import {KEYS} from './keymap.js';
+import {MAX_TOTAL_BYTES, mb, planAttach, attachNotice} from './attach.js';
 import {useHotkeys} from '@astryxdesign/core/hooks';
 import {Kbd} from '@astryxdesign/core/Kbd';
 import {createStaticSource} from '@astryxdesign/core/Typeahead';
@@ -90,7 +93,7 @@ const lang = (task) => (/[іїєґ]/i.test(task) ? 'uk' : /[ыэъё]/i.test(tas
 
 function readFile(f) {
   return new Promise((res) => {
-    if (f.size > 5 * 1024 * 1024) {res({error: f.name + ' is bigger than 5 MB'}); return;}
+    if (f.size > MAX_TOTAL_BYTES) {res({error: f.name + ' is bigger than ' + mb(MAX_TOTAL_BYTES)}); return;}
     const r = new FileReader();
     const text = TEXTY.test(f.name) || (f.type || '').startsWith('text/');
     r.onload = () => res({name: f.name, type: f.type, content: text ? String(r.result) : String(r.result).split(',')[1] || '', b64: !text});
@@ -124,7 +127,7 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
       {t.steps.length > 0 && (
         <ChatToolCalls defaultIsExpanded calls={t.steps.map((s) => ({name: s.name, target: s.target, status: s.status, duration: s.duration, node: s.node, errorMessage: s.errorMessage}))} />
       )}
-      {t.outs.length > 0 && <pre style={{margin: 0, padding: 12, borderRadius: 12, background: 'var(--color-background-secondary, #8881)', overflow: 'auto', maxHeight: 220, fontSize: 12}}>{t.outs.map((o) => o.text).join('\n')}</pre>}
+      <TurnOutputs outputs={t.outs} />
       {text && <AnswerActions text={text} onAgain={onAgain} onQuote={onQuote}><ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble></AnswerActions>}
       {t.pending && <PendingCard pending={t.pending} />}
       {t.historyResults && t.historyResults.length > 0 && onOpenChat && (
@@ -329,6 +332,117 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
   );
 }
 
+const RUNNER_DEPS = {loadChats, saveChats, vaultReady, runTask, podOk, getPod, runInBrowser, markEngaged};
+
+export function createChatRunner(deps) {
+  const {
+    hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef, getState,
+    setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats,
+    loadChats = RUNNER_DEPS.loadChats,
+    saveChats = RUNNER_DEPS.saveChats,
+    vaultReady = RUNNER_DEPS.vaultReady,
+    runTask = RUNNER_DEPS.runTask,
+    podOk = RUNNER_DEPS.podOk,
+    getPod = RUNNER_DEPS.getPod,
+    runInBrowser = RUNNER_DEPS.runInBrowser,
+    markEngaged = RUNNER_DEPS.markEngaged,
+  } = deps;
+  const persist = (id) => {
+    if (!hist.current.length || id !== chatIdRef.current) return false;
+    const all = withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
+    saveChats(all); setChats(all.slice(0, 30));
+    return true;
+  };
+  const newChat = () => { setNavOpen(false);
+    runSeq.current += 1;
+    const nextId = 'c' + Date.now();
+    chatIdRef.current = nextId;
+    readerRef.current?.stop();
+    ctl.current && ctl.current.abort();
+    ctl.current = null;
+    hist.current = [];
+    memo.current = {text: '', n: 0, busy: false};
+    setTurns([]);
+    longCtl.current.forEach((c) => c.abort());
+    longCtl.current = [];
+    setChatId(nextId);
+    setLimit(null);
+    setBusy(false);
+    setPanel('');
+    return nextId;
+  };
+  const run = async (task, opts = {}) => {
+    const {busy, mode, turns, picked, sel, startLong, roll, aiBlock} = getState();
+    const seqAtCall = runSeq.current, chatAtCall = chatIdRef.current;
+    if (busy) return;
+    markEngaged();
+    await vaultReady;
+    if (seqAtCall !== runSeq.current || chatAtCall !== chatIdRef.current) return;
+    const runId = ++runSeq.current;
+    const runChatId = chatIdRef.current;
+    readerRef.current?.stop();
+    const [m, cat] = MODES[opts.mode || mode] || MODES.build;
+    const sendFiles = opts.files || [];
+    // Try again / Send again names the turn it was clicked on (opts.at); without one it means the newest turn.
+    const idx = opts.reuse ? (Number.isInteger(opts.at) ? opts.at : turns.length - 1) : turns.length;
+    const older = opts.reuse && idx < turns.length - 1;
+    const dropTurn = (all) => all.filter((_, i) => i !== idx);
+    let t = newTurn(task);
+    const ac = new AbortController();
+    const isStale = () => ac.signal.aborted || runId !== runSeq.current || runChatId !== chatIdRef.current;
+    const finishCtl = () => { if (ctl.current === ac) { setBusy(false); ctl.current = null; } };
+    const put = (nt) => {
+      if (isStale()) return;
+      t = nt;
+      setTurns((all) => { const c = all.slice(); if (!c[idx] || c[idx].task !== task) return all; c[idx] = {...c[idx], task, files: sendFiles.map((f) => f.name), t}; return c; });
+    };
+    // A new message answers an open shop question by itself (typed 'preview', 'yes'): the old buttons go away.
+    setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t}]));
+    setLimit(null); setBusy(true);
+    ctl.current = ac;
+    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
+    if (opts.long && !opts.reuse) startLong(idx, payload);
+    let res;
+    try { res = await runTask(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
+    catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; if (res.status === -1 && !isStale()) put({...t, error: {message: 'Could not reach Chat. Check your connection and try again.', kind: 'busy'}}); }
+    finishCtl();
+    if (isStale()) return;
+    if (res.status === 401) {
+      // Keep the task (and its files) so it runs on its own once the visitor is back from GitHub sign-in, as on /classic.
+      // Plain text we read back into the composer: control characters are dropped first, so only text lands in storage.
+      try { sessionStorage.setItem('chat_pending', String(task).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
+      setTurns(dropTurn); setNotice('Sign in with GitHub to run tasks.'); return; }
+    if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, task)); return; }
+    // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
+    // the card to connect a computer is shown instead.
+    // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
+    if ((res.status === 409 || (res.status === 200 && t.needPod)) && podOk()) {
+      setBusy(true); ctl.current = ac;
+      put({...t, needPod: false, status: 'Starting a computer in this tab'});
+      const podReady = await getPod().then(() => true, () => false);
+      if (isStale()) { finishCtl(); return; }
+      if (podReady) {
+        try { res = await runInBrowser(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
+        catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; }
+      }
+      finishCtl();
+      if (isStale()) return;
+      if (res.status === -1) { put({...t, error: {message: 'The computer in this tab stopped before the task finished. Try again.', kind: 'busy'}}); return; }
+      if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, task)); return; }
+    }
+    if (res.status === 409) { put({...t, needPod: true}); return; }
+    if (res.status && res.status !== 200) { put({...t, error: {message: (res.body && res.body.error) || 'Something went wrong.', kind: 'other'}}); return; }
+    // The history is a conversation in order: a retried older turn already has its place in it, so nothing is appended.
+    if (!older) {
+      if (!opts.reuse || !hist.current.length || hist.current[hist.current.length - 2]?.content !== task) hist.current.push({role: 'user', content: task});
+      const reply = shownText(t);
+      if (reply) hist.current.push({role: 'assistant', content: reply.slice(0, 4000)});
+    }
+    persist(runChatId); roll();
+  };
+  return {persist, newChat, run};
+}
+
 export default function App({scheme = 'system', setScheme = () => {}}) {
   const [sel, setSel] = useState(() => {
     try {
@@ -402,6 +516,8 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [panel, setPanel] = useState(''); // the published page open in the side panel (#438)
   const [chats, setChats] = useState(loadChats);
   const [chatId, setChatId] = useState(() => 'c' + Date.now());
+  const chatIdRef = useRef(chatId);
+  const runSeq = useRef(0);
   const [filter, setFilter] = useState('');
   const hist = useRef([]);
   const memo = useRef({text: '', n: 0, busy: false});
@@ -434,7 +550,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
   const pendingSend = useRef(null);
   const [sendNow, setSendNow] = useState(0);
-  useEffect(() => { if (sendNow && pendingSend.current) { const q = pendingSend.current; pendingSend.current = null; submit(q); } }, [sendNow]);
+  useEffect(() => { if (sendNow && pendingSend.current) { const q = pendingSend.current; pendingSend.current = null; void submit(q); } }, [sendNow]);
   // A link with ?q= opens with the question in the box (see linkQuestion). The address is cleaned up after it is read.
   useEffect(() => {
     try {
@@ -459,11 +575,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   }, [busy]);
 
   const toast = useToast();
-  const persist = useCallback((id, tr) => {
-    if (!hist.current.length) return;
-    const all = withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
-    saveChats(all); setChats(all.slice(0, 30));
-  }, []);
+  // The phone chat drawer. Declared before the runner below, which takes setNavOpen at render time (TDZ otherwise: blank page).
+  const [navOpen, setNavOpen] = useState(false);
+  const runnerRef = useRef(null);
+  const stateRef = useRef(null);
+  const persist = useCallback((id) => runnerRef.current.persist(id), []);
 
   const aiBlock = () => {
     const prov = sel.free ? 'wolf' : sel.key;
@@ -489,7 +605,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const startLong = useCallback((idx, payload) => {
     const ac = new AbortController(); longCtl.current.push(ac);
     let lt = newTurn(payload.task);
-    const putL = (nt, state) => { lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state}}; return c; }); };
+    const putL = (nt, state) => { if (ac.signal.aborted) return; lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state}}; return c; }); };
     putL(lt, 'cook');
     runTask({...payload, task: frame(payload.task, 'long')}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
       .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done'); })
@@ -500,52 +616,13 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     const x = turns[i], reply = x && x.long ? shownText(x.long.t) : '';
     if (reply && i === turns.length - 1 && hist.current.length && hist.current[hist.current.length - 1].role === 'assistant') hist.current[hist.current.length - 1].content = reply.slice(0, 4000);
   };
-  const run = useCallback(async (task, opts = {}) => {
-    if (busy) return;
-    markEngaged();
-    await vaultReady;
-    readerRef.current?.stop();
-    const [m, cat] = MODES[opts.mode || mode] || MODES.build;
-    const sendFiles = opts.files || [];
-    const idx = opts.reuse ? -1 : turns.length;
-    let t = newTurn(task);
-    const put = (nt) => { t = nt; setTurns((all) => { const c = all.slice(); const i = opts.reuse ? c.length - 1 : idx; c[i] = {...c[i], task, files: sendFiles.map((f) => f.name), t}; return c; }); };
-    // A new message answers an open shop question by itself (typed 'preview', 'yes'): the old buttons go away.
-    setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t}]));
-    setLimit(null); setBusy(true);
-    const ac = new AbortController(); ctl.current = ac;
-    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
-    if (opts.long && !opts.reuse) startLong(idx, payload);
-    let res;
-    try { res = await runTask(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
-    catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; if (res.status === -1) put({...t, error: {message: 'Could not reach Chat. Check your connection and try again.', kind: 'busy'}}); }
-    setBusy(false); ctl.current = null;
-    if (res.status === 401) {
-      // Keep the task (and its files) so it runs on its own once the visitor is back from GitHub sign-in, as on /classic.
-      try { sessionStorage.setItem('chat_pending', String(task).slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
-      setTurns((all) => all.slice(0, -1)); setNotice('Sign in with GitHub to run tasks.'); return; }
-    if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
-    // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
-    // the card to connect a computer is shown instead.
-    // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
-    if ((res.status === 409 || (res.status === 200 && t.needPod)) && podOk()) {
-      setBusy(true); ctl.current = ac;
-      put({...t, needPod: false, status: 'Starting a computer in this tab'});
-      if (await getPod().then(() => true, () => false)) {
-        try { res = await runInBrowser(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
-        catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; }
-      }
-      setBusy(false); ctl.current = null;
-      if (res.status === -1) { put({...t, error: {message: 'The computer in this tab stopped before the task finished. Try again.', kind: 'busy'}}); return; }
-      if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
-    }
-    if (res.status === 409) { put({...t, needPod: true}); return; }
-    if (res.status && res.status !== 200) { put({...t, error: {message: (res.body && res.body.error) || 'Something went wrong.', kind: 'other'}}); return; }
-    if (!opts.reuse || !hist.current.length || hist.current[hist.current.length - 2]?.content !== task) hist.current.push({role: 'user', content: task});
-    const reply = shownText(t);
-    if (reply) hist.current.push({role: 'assistant', content: reply.slice(0, 4000)});
-    persist(chatId); roll();
-  }, [busy, mode, turns, picked, sel, chatId, startLong]);
+  stateRef.current = {busy, mode, turns, picked, sel, startLong, roll, aiBlock};
+  runnerRef.current ||= createChatRunner({
+    hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef,
+    getState: () => stateRef.current,
+    setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats,
+  });
+  const run = useCallback((task, opts = {}) => runnerRef.current.run(task, opts), []);
 
   // The answer to chat's question before a shop is built. The shop is made on the server from the spec chat showed (never from the
   // page's own words), already attached to a public store, or as a preview. The link goes into the chat history so chat does not ask again.
@@ -553,7 +630,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setShopMake(null);
     setTurns((all) => all.map((x, i) => (i === turn ? {...x, t: {...x.t, shopAsk: null, answer: '', link: r.url, shopMade: r.source}} : x)));
     hist.current.push({role: 'assistant', content: 'Your shop: ' + r.url});
-    persist(chatId); void roll();
+    persist(chatIdRef.current); void roll();
   };
   const shopAnswer = async (turn, spec, how) => {
     if (how === 'connect') { setShopMake({turn, spec}); return; }
@@ -641,8 +718,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       setNotice('Type a topic to search your chat history, e.g. "find what I asked about pdfs".');
       return true;
     }
-    const current = hist.current.length ? [{id: chatId, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}] : [];
-    const pool = [...current, ...chats.filter((c) => c.id !== chatId)];
+    const current = chats.find((c) => c.id === chatId);
+    const pool = hist.current.length
+      ? [{...current, id: chatId, at: Date.now(), title: current?.title || chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}, ...chats.filter((c) => c.id !== chatId)]
+      : chats;
     const results = searchChatHistory(pool, q);
     setFilter(results.length ? q : '');
     setNotice(results.length ? 'Found ' + results.length + (results.length === 1 ? ' matching chat.' : ' matching chats.') : 'No past chats matched "' + q + '".');
@@ -785,8 +864,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   };
   pick.free = sel.free;
 
-  const [navOpen, setNavOpen] = useState(false); // the phone chat drawer
-  const newChat = () => { setNavOpen(false); readerRef.current?.stop(); ctl.current && ctl.current.abort(); hist.current = []; memo.current = {text: '', n: 0, busy: false}; setTurns([]); longCtl.current.forEach((c) => c.abort()); longCtl.current = []; setChatId('c' + Date.now()); setLimit(null); setBusy(false); setPanel(''); };
+  const newChat = () => runnerRef.current.newChat();
   // Delete one past chat from this browser (#355). Deleting the open chat starts a new one.
   // No confirm box: the chat goes at once and a toast offers Undo for a few seconds.
   const dropChat = (c) => {
@@ -804,7 +882,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const chatUrl = (c) => location.origin + location.pathname + '#chat=' + encodeURIComponent(c.id);
   const linkOne = (c) => { void copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
   const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
-  const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; setChatId(c.id);
+  const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; chatIdRef.current = c.id; setChatId(c.id);
     const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
     setTurns(out); };
   // A link made by "Copy link" or "Open in new tab" on a chat row: #chat=<id> opens that chat if it is in this browser.
@@ -831,13 +909,14 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   useEffect(() => { try { sessionStorage.setItem('chat_model', sel.id); } catch (e) { /* storage blocked */ } }, [sel]);
 
   const attach = async (list) => {
-    const room = 3 - files.length; const got = [];
-    if (list.length > room) setNotice('You can attach up to 3 files.'); // what fits is attached, the rest is said, not dropped silently (#365)
-    let used = files.reduce((n, x) => n + (x.size || 0), 0);
-    for (const f of Array.from(list).slice(0, room)) {
-      if (used + f.size > 5 * 1024 * 1024) { setNotice('Attached files can be 5 MB in all'); continue; }
-      const r = await readFile(f); if (r.error) setNotice(r.error); else { got.push({...r, size: f.size}); used += f.size; }
+    // What fits is attached; each file turned away or left out is named with the reason, not dropped silently (#365).
+    const {take, left, rejected} = planAttach(files, Array.from(list));
+    const got = []; const unread = [];
+    for (const f of take) {
+      const r = await readFile(f); if (r.error) unread.push(r.error); else got.push({...r, size: f.size});
     }
+    const note = attachNotice({kept: got.map((x) => x.name), left, rejected: [...rejected, ...unread]});
+    if (note) setNotice(note);
     if (got.length) setFiles((x) => [...x, ...got]);
   };
   // A guest (most visitors) sees what they get and three things to ask for, not six category names (the 74% bounce of 2026-11-22).
@@ -846,6 +925,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const used = connected.length ? connected.join(', ') : '';
   const pcLabel = picked.length ? picked.map((p) => (BOOT.providerNames || {})[p] || p).join(' + ') : 'Fleet auto';
   const shown = chats.filter((c) => !filter || matchesChat(c, filter));
+  const nameQuery = filter.trim().toLowerCase();
   const compact = useCompact();
   const groups = groupChats(shown);
   const flat = groups.flatMap((g) => g.chats);
@@ -884,6 +964,18 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     {keys: KEYS.stop, allowInInputs: true, isDisabled: !busy, onPress: () => ctl.current && ctl.current.abort()},
   ]);
 
+  useEffect(() => {
+    if (!notice || busy) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        readerRef.current?.stop();
+        setNotice('');
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [notice, busy]);
+
   const side = (
         <SideNav collapsible
           header={<HStack gap={2} align="center"><Brand name="wolf" size={28} /><Text type="emphasized">Flisk Chat</Text></HStack>}
@@ -901,7 +993,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           }>
           {groups.map((g) => (
             <SideNavSection key={g.id} title={g.title}>
-              {g.chats.map((c) => <ChatRow key={c.id} chat={c} selected={c.id === chatId} onOpen={openChat} onRename={renameOne} onPin={pinOne} onDuplicate={dupOne} onDelete={dropChat} onCopyLink={linkOne} onNewTab={tabOne} />)}
+              {g.chats.map((c) => <ChatRow key={c.id} chat={c} selected={c.id === chatId} nameMatch={!!nameQuery && String(c.name || '').toLowerCase().includes(nameQuery)} onOpen={openChat} onRename={renameOne} onPin={pinOne} onDuplicate={dupOne} onDelete={dropChat} onCopyLink={linkOne} onNewTab={tabOne} />)}
             </SideNavSection>
           ))}
           <SideNavSection title={shown.length ? undefined : 'Your chats'}>
@@ -917,11 +1009,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     <ExplainContext.Provider value={ctx}>
     <div className="vv-root">
     {explain && <div className="caption" role="status">{caption || 'Explain mode: tap any dashed control to read what it does. Nothing will run.'}</div>}
-    {notice && <div className="caption" role="status" onClick={() => { readerRef.current?.stop(); setNotice(''); }}>{notice} (tap to close)</div>}
+    {notice && <Notice key={notice} onClose={() => { readerRef.current?.stop(); setNotice(''); }}>{notice}</Notice>}
     {voiceNote && <div className="caption voice-note" role="status">Tap anywhere to start talking</div>}
     <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="turn-status">{liveText(turns, busy)}</div>
     {turns.length > 0 && <h1 className="sr-only">{'Flisk Chat: ' + String(turns[0].task || 'files').slice(0, 80)}</h1>  /* the greeting h1 is gone once a chat has turns (#357) */}
-    <input ref={fileIn} type="file" multiple hidden onChange={(e) => { attach(e.target.files); e.target.value = ''; }} />
+    <input ref={fileIn} type="file" multiple hidden onChange={(e) => { void attach(e.target.files); e.target.value = ''; }} />
     {/* A custom top bar gets no automatic menu button, so it is placed here: without it phones cannot reach New chat or the chat list. */}
     <AppShell height="fill" mobileNav={{hasToggle: false, isOpen: navOpen, onOpenChange: setNavOpen, content: drawer}}
       topNav={BOOT.embed ? undefined : 
@@ -999,10 +1091,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           )}
           {turns.map((x, i) => (
             <div key={i}>
-              <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
+              <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
               <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
                 {busy && i === turns.length - 1 && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
-                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onShopStore={setShopStore} onShopAsk={(how) => { if (x.t.shopAsk) shopAnswer(i, x.t.shopAsk, how).catch(() => {}); }} shopBusy={shopBusy} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />
+                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onShopStore={setShopStore} onShopAsk={(how) => { if (x.t.shopAsk) shopAnswer(i, x.t.shopAsk, how).catch(() => {}); }} shopBusy={shopBusy} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})} onPick={pick} />
                 {x.long && <LongPill long={x.long} onSwitch={() => switchLong(i)} isLast={i === turns.length - 1} />}
               </ChatMessage>
             </div>
@@ -1030,7 +1122,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           const pairs = [];
           for (let k = 0; k + 1 < ts.length; k += 2) pairs.push({old: true, task: ts[k].content, files: [], t: {...newTurn(ts[k].content), answer: ts[k + 1].content, status: 'Done'}});
           setTurns((all) => [...all, ...pairs]);
-          ts.forEach((m) => hist.current.push(m)); persist(chatId); void roll();
+          ts.forEach((m) => hist.current.push(m)); persist(chatIdRef.current); void roll();
         }} />
       <ComputerDialog open={pcOpen} onClose={() => setPcOpen(false)} connected={connected} onConnected={(id) => setConnected((c) => [...new Set([...c, id])])} picked={picked} setPicked={setPicked} />
     </ExplainContext.Provider>

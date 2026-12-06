@@ -42,7 +42,7 @@ export function useUsage(open) {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('usage ' + r.status))))
       .then((d) => { if (live) setUsage((p) => mergeUsage(p, d.usage)); })
       .catch(() => { if (!live) return; if (again) setTimeout(() => live && read(false), 800); else setUsage((p) => p || []); });
-    read(true);
+    void read(true);
     return () => { live = false; };
   }, [open]);
   return usage;

@@ -5,6 +5,8 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size
 :root[data-keyboard="closed"] .vv-root{padding-bottom:env(safe-area-inset-bottom)}
 :root[data-keyboard="open"] .vv-root{padding-bottom:0}
 .caption{position:fixed;z-index:50;left:8px;right:8px;top:calc(var(--vv-top,0px) + 8px);padding:12px 14px;border-radius:12px;background:#1d3a8a;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 6px 24px #0006}
+.notice{position:fixed;z-index:50;left:8px;right:8px;top:calc(var(--vv-top,0px) + var(--fbar,0px) + 56px);padding:10px 14px;border-radius:12px;background:#1d3a8a;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 6px 24px #0006;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.notice button{color:#fff;flex-shrink:0}
 
 html[data-scheme=earth] body{background:#000}
 html[data-scheme=earth] body::before{content:"";position:fixed;z-index:0;pointer-events:none;width:80vh;height:80vh;left:calc(90vw - 40vh);top:21vh;border-radius:50%;background:radial-gradient(circle at 72% 28%,rgba(255,255,255,.16),rgba(255,255,255,0) 38%),radial-gradient(circle at 70% 30%,rgba(0,0,0,0) 34%,rgba(0,0,0,.94) 74%),url(https://unpkg.com/three-globe@2.45.6/example/img/earth-blue-marble.jpg) 30% 50%/auto 100%,radial-gradient(circle at 68% 32%,#2a5f96,#0d2a4a 55%,#02060d);box-shadow:0 0 70px rgba(110,160,255,.22)}
@@ -317,6 +319,7 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 @media (prefers-reduced-motion:reduce){.ans-tools{transition:none}}
 
 /* Chat rows: the pin, rename and delete icons show on hover or keyboard focus, and on the open chat; always on touch screens. */
+.chat-row[data-name-match]{outline:1px solid currentColor;outline-offset:-1px}
 .chat-row .row-actions{opacity:0;transition:opacity .12s ease}
 .chat-row:hover .row-actions,.chat-row:focus-within .row-actions,.chat-row[data-selected] .row-actions{opacity:1}
 @media (hover:none){.chat-row .row-actions{opacity:1}}

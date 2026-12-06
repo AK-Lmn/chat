@@ -3,6 +3,12 @@
 // Chosen automatically when the browser asks for Ukrainian or the visit comes from Ukraine; the "УКР / EN" link overrides it.
 
 export const UK = {
+  'Drawing a landing page': 'Створюю посадкову сторінку',
+  'Drawing a portfolio page': 'Створюю сторінку портфоліо',
+  'Drawing a menu page': 'Створюю сторінку меню',
+  'Drawing an event page': 'Створюю сторінку події',
+  'Drawing a pricing page': 'Створюю сторінку з цінами',
+  'Drawing a page': 'Створюю сторінку',
   'Flisk Chat': 'Flisk Chat',
   'The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.': 'Безкоштовна частка безкоштовного ШІ тимчасово вичерпана, тож відповідає безкоштовна резервна модель. Щоб не чекати, використайте власний ключ (Claude, OpenAI або OpenRouter): Оберіть ШІ, потім Додати мій API-ключ.',
   'The free AI is resting after a limit, using a free backup model': 'Безкоштовний ШІ відпочиває після ліміту, відповідає безкоштовна резервна модель',
