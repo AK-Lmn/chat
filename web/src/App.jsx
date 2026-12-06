@@ -27,7 +27,8 @@ import {markEngaged} from './engaged.js';
 import {Widget, WorkerCard, BrowserAnswer} from './Cards.jsx';
 import {PagePanel} from './Panel.jsx';
 import {StudioPanel, sendToStudio} from './Studio.jsx';
-import {PluginsDialog} from './Plugins.jsx';
+import {PLUGINS, PluginsDialog} from './Plugins.jsx';
+import {countPlugins} from './plugin-status.js';
 import {PlusHeader, PlusFooter, useUsage} from './PlusMenu.jsx';
 import {FaviconsDialog} from './Favicons.jsx';
 import {parseIconCommand} from './favicons.js';
@@ -81,6 +82,7 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['search', 'answer'], video: ['create', 'video'], computer: ['computer', 'answer']};
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
 const ICON = {Globe: GlobeAltIcon, Cloud: CloudIcon, Chart: ChartBarIcon, Film: FilmIcon, Server: ServerStackIcon};
+const {ready: pluginReady} = countPlugins(PLUGINS);
 const WOLF = {id: 'flisk-wolf-chat', name: 'The free AI', provider: 'flisk', providerName: 'Flisk', description: '', free: true, key: '', model: 'flisk-wolf-chat'};
 
 // A shortcut in a menu row: its keycaps, then the small live scene when the row has one.
@@ -1075,7 +1077,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   footer={<PlusFooter free={brandOf(sel.provider) === 'wolf'} onDictate={() => { setPlusOpen(false); dictate().catch(() => {}); }} onComputers={() => { setPlusOpen(false); setPcOpen(true); }} onModel={() => { setPlusOpen(false); setMdlOpen(true); }} />}
                   items={[
                     {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 54 plugins, 36 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
+                    {label: 'Plugins', description: `Edit photos and PDFs, and more: ${PLUGINS.length} plugins, ${pluginReady} ready`, icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
                     {label: 'Connectors', description: 'GitHub, Linear, web search, maps and more', icon: LinkIcon, onClick: () => { setPlugTab('connect'); setPlugOpen(true); }},
                   ]} /></span></Tip>
                 {files.map((f, i) => <Tip key={f.name + i} title="Attached file" scene="attach" text={'Sent with your message: ' + f.name + '.'} more="Tap it to take it off again."><span><Badge label={f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))} /></span></Tip>)}

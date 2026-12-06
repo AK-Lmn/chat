@@ -82,7 +82,6 @@ describe('studio.ocr catalog & command parsing', () => {
     expect(pluginsSrc).toContain("['ocr', DocumentTextIcon]");
     expect(appSrc).toContain('toOcr(text, filesRef.current)');
     expect(appSrc).toContain('toOcr(task, files)');
-    expect(appSrc).toContain(`${catalog.plugins.length} plugins, ${catalog.plugins.filter((p) => p.status === 'ready').length} ready`);
   });
 });
 
