@@ -4,6 +4,12 @@
 import { langScript } from './i18n-script.js';
 
 export const ES = {
+  'Drawing a landing page': 'Diseñando una página de destino',
+  'Drawing a portfolio page': 'Diseñando una página de portafolio',
+  'Drawing a menu page': 'Diseñando una página de menú',
+  'Drawing an event page': 'Diseñando una página de evento',
+  'Drawing a pricing page': 'Diseñando una página de precios',
+  'Drawing a page': 'Diseñando una página',
   "Flisk Chat": "Flisk Chat",
   "The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.": "La IA gratuita ya ha usado su parte gratuita por ahora, así que responde un modelo de respaldo gratuito. Para saltarte la espera, usa tu propia clave (Claude, OpenAI u OpenRouter): Elegir la IA y luego Añadir mi clave API.",
   "The free AI is resting after a limit, using a free backup model": "La IA gratuita descansa tras un límite y usa un modelo de respaldo gratuito",
@@ -306,6 +312,7 @@ export const ES = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "Productos de ejemplo hasta que se conecte una tienda pública de Thor. Conectar solo funciona en tus propias tiendas.",
   "that is not a shop id": "eso no es un ID de tienda",
   "Could not reach Chat. Check your connection and try again.": "No se pudo contactar con Chat. Revisa tu conexión e inténtalo de nuevo.",
+  "Voice talk cannot use your AI login. Choose another AI.": "Voice talk no puede usar tu inicio de sesión de IA. Elige otra IA.",
   "Close settings": "Cerrar ajustes",
   "Search settings": "Buscar en ajustes",
   "Settings sections": "Secciones de ajustes",

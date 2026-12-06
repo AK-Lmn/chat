@@ -1,5 +1,9 @@
+import {spokenText} from './spoken-text.js';
+
 // Turns the NDJSON events of POST /api/run (and of the browser computer) into the state of one chat turn.
 // Pure and framework-free, so the tests can run it without a browser. Every event type the current page understands is here.
+import { siteProgress } from '../../src/site-progress.js';
+
 export const newTurn = (task) => ({
   task, steps: [], text: '', answer: null, status: 'Working', link: '', video: '', outs: [], sources: [], widgets: [], workers: [],
   error: null, needPod: false, browser: null, model: '', podStarted: 0, kept: null,
@@ -21,7 +25,11 @@ export function applyEv(t, ev) {
     case 'read': return step(t, { name: 'read', target: ev.path, node: t.node });
     case 'publish': return { ...step(t, { name: 'publish', target: ev.path }), status: 'Publishing' };
     case 'worker': return { ...step(t, { name: 'worker', target: 'Running ' + ev.path + ' as a Worker in this tab' }), workers: [...t.workers, ev] };
-    case 'site': return { ...step(t, { name: 'site', target: 'Drawing a ' + ev.layout + ' page: ' + ev.title }), status: 'Publishing' };
+    case 'site': {
+      const label = siteProgress(ev.layout);
+      const translate = globalThis.window?.__t;
+      return { ...step(t, { name: 'site', target: (translate ? translate(label) : label) + ': ' + ev.title }), status: 'Publishing' };
+    }
     case 'image_start': return { ...step(t, { name: 'image', target: 'Drawing the picture' }), status: 'Drawing the picture' };
     case 'photo': return { ...step(t, { name: 'image', target: 'Drawing the photo for the page' }), status: 'Drawing the photo' };
     case 'share': return { ...step(t, { name: 'share', target: 'Giving the running app a public link (port ' + Number(ev.port) + ')' }), status: 'Sharing the app' };
@@ -33,9 +41,17 @@ export function applyEv(t, ev) {
       return last && last.name === 'note' && last.target === ev.text ? t : step(t, { name: 'note', target: ev.text });
     }
     case 'output': {
-      if (ev.error) return { ...t, outs: [...t.outs, { text: ev.error, bad: true }] };
+      const exitCode = ev.exitCode == null ? null : Number(ev.exitCode);
+      if (ev.error) return { ...t, outs: [...t.outs, { text: ev.error, bad: true, exitCode }] };
       const text = [ev.stdout, ev.stderr, ev.content].filter(Boolean).join('\n').replace(/\n$/, '');
-      return { ...t, link: webUrl(ev.live || ev.published) || t.link, video: ev.video || t.video, outs: text || ev.exitCode > 0 ? [...t.outs, { text, bad: ev.exitCode > 0 }] : t.outs };
+      const bad = Boolean(exitCode);
+      const line = text.trim() ? text : bad ? 'Exit code ' + exitCode + ' (no output)' : '';
+      return {
+        ...t,
+        link: webUrl(ev.live || ev.published) || t.link,
+        video: ev.video || t.video,
+        outs: line ? [...t.outs, { text: line, bad, exitCode }] : t.outs,
+      };
     }
     case 'search': return { ...step(t, { name: 'search', target: 'Searching the web: ' + ev.query }), status: 'Searching the web' };
     case 'websources': return { ...t, sources: [...t.sources, ...(ev.results || []).filter((r) => webUrl(r?.url))] };
@@ -80,6 +96,24 @@ export const chatTitle = (msgs) => String((msgs[0] && msgs[0].content) || '').sp
 // The part of a task's streamed text and answer the user reads: the final answer wins over the live text.
 export const shownText = (t) => (t.answer !== null ? t.answer : t.text);
 
+function announceAnswer(answer) {
+  const prefix = 'Answer ready: ';
+  const limit = 200 - prefix.length;
+  const endsSentence = /[.!?…。！？]$/;
+  const text = spokenText(answer.replace(/^[ \t]*(?:[-*+] |\d+[.)] )[ \t]*/gm, ''));
+  if (!text) return 'Answer ready.';
+  const punctuated = endsSentence.test(text) ? text : text + '.';
+  if (punctuated.length <= limit) return prefix + punctuated;
+
+  let preview = '';
+  for (const {segment, index} of new Intl.Segmenter(undefined, {granularity: 'sentence'}).segment(text)) {
+    const end = index + segment.trimEnd().length;
+    if (end > limit) break;
+    if (endsSentence.test(segment.trimEnd())) preview = text.slice(0, end);
+  }
+  return preview ? prefix + preview : 'Answer ready.';
+}
+
 // The words a screen reader hears in the polite live region (#353): the running status, then the end of the last turn.
 export function liveText(turns, busy) {
   const x = turns[turns.length - 1];
@@ -87,7 +121,7 @@ export function liveText(turns, busy) {
   if (busy) return (x.t.status || 'Working') + '…';
   if (x.t.error) return '';  // the error card is a role="alert" of its own
   const a = shownText(x.t);
-  return a ? 'Answer ready: ' + a.slice(0, 300) : (x.t.status === 'Done' ? 'Done.' : '');
+  return a ? announceAnswer(a) : (x.t.status === 'Done' ? 'Done.' : '');
 }
 
 // Pictures in an answer, as Markdown images (![alt](src)): each gets a Save picture button (#354).

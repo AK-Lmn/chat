@@ -4,6 +4,12 @@
 import { langScript } from './i18n-script.js';
 
 export const DA = {
+  'Drawing a landing page': 'Designer en landingsside',
+  'Drawing a portfolio page': 'Designer en porteføljeside',
+  'Drawing a menu page': 'Designer en menuside',
+  'Drawing an event page': 'Designer en begivenhedsside',
+  'Drawing a pricing page': 'Designer en prisside',
+  'Drawing a page': 'Designer en side',
   "Flisk Chat": "Flisk Chat",
   "The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.": "Den gratis AI har brugt sin gratis andel for nu, så en gratis reservemodel svarer. For at springe ventetiden over, brug din egen nøgle (Claude, OpenAI eller OpenRouter): Vælg AI'en, og tilføj derefter min API-nøgle.",
   "The free AI is resting after a limit, using a free backup model": "Den gratis AI hviler efter en grænse og bruger en gratis reservemodel",
@@ -306,6 +312,7 @@ export const DA = {
   "Sample products until a public Thor store is connected. Connecting works on your own shops only.": "Eksempelprodukter, indtil en offentlig Thor-butik er forbundet. Forbinding virker kun for dine egne butikker.",
   "that is not a shop id": "det er ikke et butiks-ID",
   "Could not reach Chat. Check your connection and try again.": "Kunne ikke nå Chat. Tjek din forbindelse, og prøv igen.",
+  "Voice talk cannot use your AI login. Choose another AI.": "Voice talk kan ikke bruge dit AI-login. Vælg en anden AI.",
   "Close settings": "Luk indstillinger",
   "Search settings": "Søg i indstillinger",
   "Settings sections": "Indstillingsafsnit",

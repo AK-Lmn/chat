@@ -4,6 +4,12 @@
 import { langScript } from './i18n-ja.js';
 
 export const HI = {
+  'Drawing a landing page': 'लैंडिंग पेज बना रहे हैं',
+  'Drawing a portfolio page': 'पोर्टफ़ोलियो पेज बना रहे हैं',
+  'Drawing a menu page': 'मेनू पेज बना रहे हैं',
+  'Drawing an event page': 'इवेंट पेज बना रहे हैं',
+  'Drawing a pricing page': 'मूल्य सूची का पेज बना रहे हैं',
+  'Drawing a page': 'पेज बना रहे हैं',
   'Flisk Chat': 'Flisk Chat',
   'New chat': 'नई चैट',
   'Start a fresh chat. Your old chats stay in the list.': 'नई चैट शुरू करें। आपकी पुरानी चैट सूची में बनी रहती हैं।',
@@ -101,6 +107,7 @@ export const HI = {
   'Something went wrong.': 'कुछ गड़बड़ हो गई।',
   'Try again': 'फिर कोशिश करें',
   'Could not reach Chat. Check your connection and try again.': 'Chat तक नहीं पहुँच सके। अपना कनेक्शन जाँचें और फिर कोशिश करें।',
+  'Voice talk cannot use your AI login. Choose another AI.': 'वॉइस टॉक आपके AI लॉगिन का उपयोग नहीं कर सकता। कोई दूसरा AI चुनें।',
   'Starting a computer in this tab': 'इस टैब में कंप्यूटर शुरू हो रहा है',
   'You can attach up to 3 files.': 'आप अधिकतम 3 फ़ाइलें जोड़ सकते हैं।',
   'Live': 'लाइव',

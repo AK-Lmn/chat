@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<title>Party RSVP</title>
+<form id="rsvp">
+  <label>Guest name <input name="guest" required></label>
+  <label>Attending
+    <select name="attending" required>
+      <option value="">Choose</option>
+      <option value="yes">Yes</option>
+      <option value="no">No</option>
+    </select>
+  </label>
+  <button>Send RSVP</button>
+</form>
+<p id="form-message" role="status" hidden></p>
+<script>
+  const form = document.querySelector('#rsvp');
+  const messageEl = document.querySelector('#form-message');
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = new FormData(form).get('guest');
+    messageEl.hidden = false;
+    messageEl.textContent = 'Thanks, ' + name + '.';
+    form.reset();
+  });
+</script>
+</html>

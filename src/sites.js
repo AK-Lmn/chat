@@ -54,6 +54,42 @@ export const str = (v, max = 160) => {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
   return noContacts(String(v)).replace(/\s+/g, ' ').trim().slice(0, max);
 };
+// A schedule time is a date and a time together ("January 22, 2027 · 7:00 PM", 26 characters), so a hard cut
+// drops the time of day. This keeps up to 40, and past that cuts on a space and marks the cut instead of
+// leaving half a word (#828).
+// Cut trailing characters that are in `chars`. A plain loop, so it runs in linear time on any input, where a
+// trailing-class regex can backtrack quadratically (SonarCloud S8786).
+const trimEndChars = (s, chars) => {
+  let end = s.length;
+  while (end > 0 && chars.includes(s[end - 1])) end--;
+  return s.slice(0, end);
+};
+const CLIP_TRAIL = ' \t\n\r\f\v\u00a0·,;:–—-';
+const DAY_TRAIL = ' \t\n\r\f\v\u00a0,;:.…';
+const clipped = (v, max = 40) => {
+  const s = str(v, 400);
+  if (s.length <= max) return s;
+  // A word that ends exactly at the limit is whole: keep it, so "7:00 PM" does not lose its "PM".
+  const cut = s.slice(0, max);
+  const at = /\s/.test(s[max]) ? cut.length : cut.lastIndexOf(' ');
+  return `${trimEndChars(at > 0 ? cut.slice(0, at) : cut, CLIP_TRAIL)}…`;
+};
+// Which day a schedule row is on. Take the row without its times of day ("7:00 PM", "19:00", "7 pm", a range
+// of them) and without the joining words and marks; what is left is the day ("January 8, 2027", "Saturday").
+// A row that gives only a time says nothing about the day, so it counts as no day at all.
+const TIME_OF_DAY = /\b\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?|\b\d{1,2}(?:\.\d{2})?\s*[ap]\.?m\.?/giu;
+// A row that was clipped ends in "…" (see clipped), which is not part of the day, so it is cut here too.
+const dayOf = (time) =>
+  trimEndChars(
+    String(time || '')
+      .replace(TIME_OF_DAY, ' ')
+      .replace(/\bat\b|\bfrom\b|\buntil\b|\bto\b|\bonwards\b/giu, ' ')
+      .replace(/[·|@–—-]/gu, ' '),
+    DAY_TRAIL,
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 const list = (v, n, fn) => (Array.isArray(v) ? v.slice(0, n).map(fn).filter(Boolean) : []);
 // A price written as a bare number ("29", "4.50") takes the page's currency symbol; one that already carries a
 // symbol ("£29") is left as the model wrote it (#826).
@@ -83,7 +119,9 @@ export function cleanSite(raw) {
     photo: str(raw.photo, 300),
     title,
     tagline: str(raw.tagline, 160),
-    about: str(raw.about, 700),
+    about: typeof raw.about === 'string' || typeof raw.about === 'number'
+      ? noContacts(String(raw.about)).replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim().slice(0, 700)
+      : '',
     button: str(raw.button, 40),
     currency: str(raw.currency, 4),
   };
@@ -114,7 +152,7 @@ export function cleanSite(raw) {
     s.where = str(raw.where, 80);
     s.schedule = list(raw.schedule, 12, (o) => {
       const c = card(o);
-      return c && { ...c, time: str(o?.time, 20) };
+      return c && { ...c, time: clipped(o?.time) };
     });
     s.speakers = list(raw.speakers, 8, card);
   }
@@ -150,6 +188,25 @@ export function photoPrompt(s) {
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Support the formatting used in About copy while keeping model text escaped.
+function renderAbout(text) {
+  const inline = (line) => esc(line).replace(/`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__/g,
+    (_, code, bold, underscore) => code ? `<code>${code}</code>` : `<strong>${bold ?? underscore}</strong>`);
+  const bullet = /^[-*+]\s+/;
+  return text.split(/\n[ \t]*\n/).flatMap((block) => {
+    const groups = [];
+    for (const line of block.split('\n').map((value) => value.trim()).filter(Boolean)) {
+      const list = bullet.test(line);
+      if (groups.at(-1)?.list !== list) groups.push({ list, lines: [] });
+      groups.at(-1).lines.push(inline(list ? line.replace(bullet, '') : line));
+    }
+    return groups.map(({ list, lines }) => list
+      ? `<ul><li>${lines.join('</li><li>')}</li></ul>`
+      : `<p>${lines.join('<br>')}</p>`);
+  }).join('');
+}
+
 const rgba = (hex, a) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
@@ -169,34 +226,42 @@ const KIND = { landing: 'Introducing', portfolio: 'Portfolio', menu: 'Menu', eve
 // The sections under the hero, as [label, heading, inner html]. Both looks draw the same parts in their own way.
 function parts(s) {
   const out = [];
-  const lead = s.about ? `<p class="lead">${esc(s.about)}</p>` : '';
+  const lead = s.about ? `<div class="lead">${renderAbout(s.about)}</div>` : '';
   const rows = (items) =>
     `<div class="rows">${items.map((r, i) => `<div class="r"><span class="n">${esc(r.n ?? pad(i))}</span><b>${esc(r.t)}</b><p>${esc(r.x || '')}</p></div>`).join('')}</div>`;
   if (s.layout === 'landing') {
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     if (s.features.length) out.push(['What you get', 'Made with care', rows(s.features.map((c) => ({ t: c.title, x: c.text })))]);
   }
   if (s.layout === 'portfolio') {
     const tags = s.skills.length ? `<ul class="tags">${s.skills.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-    if (lead || tags) out.push(['About', s.tagline || s.title, lead + tags]);
+    if (lead) {
+      out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About me' ? 'About' : 'About me'), lead + tags]);
+    } else if (tags) {
+      out.push(['Skills', s.title === 'What I work with' ? 'Skills' : 'What I work with', tags]);
+    }
     if (s.projects.length)
       out.push(['Selected work', 'Work', `<div class="grid">${s.projects.map((c, i) => `<div class="cell"><span class="n">${esc(c.tag || pad(i))}</span>${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>`]);
   }
   if (s.layout === 'menu') {
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     for (const m of s.sections)
       out.push(['Menu', m.name || 'Menu', `<ul class="menu">${m.items.map((it) => `<li><div class="ln"><b>${esc(it.name)}</b><i></i>${it.price ? `<span class="pr">${esc(money(it.price, s.currency))}</span>` : ''}</div>${it.text ? `<p>${esc(it.text)}</p>` : ''}</li>`).join('')}</ul>`]);
     if (s.hours.length) out.push(['Visit', 'Opening hours', rows(s.hours.map((h) => { const m = /^(\S+(?:\s*[-–]\s*\S+)?)\s+(.+)$/.exec(h); return m ? { n: m[1], t: m[2] } : { n: '', t: h }; }))]);
   }
   if (s.layout === 'event') {
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
-    if (s.schedule.length) out.push(['Programme', 'The day', rows(s.schedule.map((x) => ({ n: x.time, t: x.title, x: x.text })))]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
+    if (s.schedule.length) {
+      // "The day" only when the programme really is one day: rows on different dates say "Dates" instead (#828).
+      const days = new Set(s.schedule.map((x) => dayOf(x.time)).filter(Boolean));
+      out.push(['Programme', days.size > 1 ? 'Dates' : 'The day', rows(s.schedule.map((x) => ({ n: x.time, t: x.title, x: x.text })))]);
+    }
     if (s.speakers.length) out.push(['People', 'Who is there', `<div class="grid">${s.speakers.map((c, i) => `<div class="cell"><span class="n">${pad(i)}</span>${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>`]);
   }
   if (s.layout === 'prices') {
     if (s.plans.length)
       out.push(['Plans', 'Pick a plan', `<div class="grid plans">${s.plans.map((p) => `<div class="cell plan${p.best ? ' best' : ''}"><span class="n">${p.best ? 'Most popular' : esc(p.name)}</span>${p.best ? `<h3>${esc(p.name)}</h3>` : ''}<p class="price">${esc(money(p.price, s.currency))}${p.per ? `<small> / ${esc(p.per)}</small>` : ''}</p>${p.features.length ? `<ul class="ticks">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<a class="btn ${p.best ? '' : 'ghost'}" href="#contact">Choose ${esc(p.name)} <span aria-hidden="true">→</span></a></div>`).join('')}</div>`]);
-    if (s.about) out.push(['About', s.tagline || s.title, lead]);
+    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
     if (s.faq.length) out.push(['Questions', 'Good to know', s.faq.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')]);
   }
   return out;
@@ -245,6 +310,7 @@ h1{font-weight:300;font-size:clamp(48px,8.4vw,116px);line-height:.98;letter-spac
 .sec{padding:clamp(80px,13vh,140px) 0;border-top:1px solid var(--line)}
 .lb{font-size:13px;color:var(--dim);margin:0 0 18px}h2{font-weight:300;font-size:clamp(34px,4.8vw,60px);line-height:1.04;letter-spacing:-.035em;margin:0 0 clamp(36px,6vh,56px);max-width:18ch}
 .lead{font-size:clamp(20px,2.3vw,26px);line-height:1.45;color:#C9C9CD;max-width:36ch;margin:0}
+.lead>:first-child{margin-top:0}.lead>:last-child{margin-bottom:0}
 .band{margin-top:clamp(48px,8vh,80px);aspect-ratio:21/9;background:var(--photo) 50% 60%/cover;position:relative}.band:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,${rgba(bg, 0.55)},transparent 40%)}
 .rows{border-bottom:1px solid var(--line)}.r{display:grid;grid-template-columns:minmax(80px,180px) minmax(0,1fr) minmax(0,1.3fr);gap:24px;padding:24px 0;border-top:1px solid var(--line);align-items:baseline}
 .r .n{font-size:14px;color:var(--dim)}.r b{font-weight:400;font-size:19px}.r p{margin:0;color:var(--dim)}.r:hover b{color:var(--acci)}
@@ -260,7 +326,7 @@ details{border-top:1px solid var(--line);padding:22px 0}details:last-child{borde
 .contact .rows .r{grid-template-columns:minmax(80px,180px) minmax(0,1fr)}.contact .r b{color:var(--dim);font-style:italic}
 footer{border-top:1px solid var(--line);padding:36px 0 56px;font-size:14px;color:var(--dim)}footer .w{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}footer a{display:inline-flex;align-items:center;min-width:24px;min-height:24px;text-decoration:none}footer a:hover{color:var(--ink)}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}@keyframes drift{from{transform:scale(1.07)}to{transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){.hc,.ph{animation:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hc,.ph{animation:none}}
 @media (max-width:720px){.hero:after{background:linear-gradient(0deg,var(--bg) 0%,${rgba(bg, 0.85)} 38%,${rgba(bg, 0.25)} 70%,${rgba(bg, 0.6)} 100%)}.ph{background-position:62% center}
 .r,.contact .rows .r{grid-template-columns:1fr;gap:4px}.facts li{padding-right:16px;margin-right:16px;letter-spacing:.1em;font-size:12px}.band{aspect-ratio:4/3}}`;
 }
@@ -294,6 +360,7 @@ h1{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:clamp(46px,7.4vw
 .main{padding:clamp(36px,6vw,72px) clamp(18px,3vw,40px)}
 h2{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:clamp(32px,4.4vw,56px);line-height:1;letter-spacing:-.03em;margin:0 0 clamp(28px,4vw,44px);max-width:16ch}
 .lead{font-size:clamp(19px,2vw,23px);line-height:1.5;max-width:40ch;margin:0}
+.lead>:first-child{margin-top:0}.lead>:last-child{margin-bottom:0}
 .rows{border-top:1px solid var(--line)}.r{display:grid;grid-template-columns:minmax(70px,150px) minmax(0,1fr) minmax(0,1.3fr);gap:20px;padding:18px 0;border-bottom:1px solid var(--soft);align-items:baseline}.r:last-child{border-bottom:1px solid var(--line)}
 .r .n{color:var(--accp)}.r b{font-weight:600;font-size:18px}.r p{margin:0;color:var(--dim)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
@@ -307,7 +374,7 @@ h2{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:clamp(32px,4.4vw
 details{border-bottom:1px solid var(--soft);padding:18px 0}details:first-of-type{border-top:1px solid var(--line)}summary{cursor:pointer;font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:16px}summary::-webkit-details-marker{display:none}summary:after{content:"+";font-family:${MONOS}}details[open] summary:after{content:"−"}details p{margin:10px 0 0;color:var(--dim);max-width:60ch}
 .contact .r{grid-template-columns:minmax(70px,150px) minmax(0,1fr)}.contact .r b{font-weight:400;color:var(--dim);font-style:italic}
 footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:22px clamp(18px,3vw,32px) 40px;color:var(--dim)}footer a{display:inline-flex;align-items:center;min-width:24px;min-height:24px;text-decoration:none}footer a:hover{color:var(--accp)}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.hc{animation:none}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hc{animation:none}}
 @media (max-width:760px){.fr{border:0}.hero{grid-template-columns:1fr}.hc{border-right:0;border-bottom:1px solid var(--line);order:2}.pic{order:1;min-height:62vw}.facts{grid-template-columns:1fr 1fr}.facts li{border-bottom:1px solid var(--soft);margin-bottom:-1px}.sec{grid-template-columns:1fr}.side{border-right:0;border-bottom:1px solid var(--soft);padding-bottom:14px}.r,.contact .r{grid-template-columns:1fr;gap:2px}}`;
 }
 

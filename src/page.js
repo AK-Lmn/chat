@@ -1,6 +1,7 @@
 import { icon, fam } from './icons.js';
 import { EARTH_JS, TEXTURES, earthUsers, orbJs } from './earth.js';
 import { LOGOS } from './logos.js';
+import { siteProgress } from './site-progress.js';
 import { UK_WORDS, RU_WORDS } from './lang.js';
 import { REASONING_CSS, REASONING_JS } from './reasoning.js';
 import { SETTINGS_CSS, SETTINGS_JS, settingsPanel } from './settings-dialog.js';
@@ -543,7 +544,9 @@ html .side .newchat,html .side .search{display:flex;align-items:center;justify-c
 `;
 
 const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist+Mono:wght@400;500;600&display=swap">';
-const FAVICON = `data:image/svg+xml,${encodeURIComponent(icon('chat', 32).replace(' aria-hidden="true" focusable="false"', ''))}`;
+// The chat bubble, inline on every page and served on its own at /favicon.ico (#627).
+export const FAVICON_SVG = icon('chat', 32).replace(' aria-hidden="true" focusable="false"', '');
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`;
 
 const DESC = 'Flisk Chat: describe a website, app, or task. It runs on a real computer and gives you the result and a live link. Free model, no sign-in needed.';
 // iPhone Safari does not shrink the page when the keyboard opens, so the full-height chat hides its
@@ -570,6 +573,7 @@ const SEO = {
   ar: { url: 'https://chat.flisk.si/ar/', locale: 'ar_AR', desc: "Flisk Chat: صِف موقعًا أو تطبيقًا أو نظامًا من عدة خدمات أو مهمةً. يعمل على حاسوب حقيقي ويعطيك النتيجة ورابطًا عامًا. نموذج مجاني، دون تسجيل دخول.", alt: "Flisk Chat: افتح المتصفح واكتب، وينتهي الأمر" },
   fr: { url: 'https://chat.flisk.si/fr/', locale: 'fr_FR', desc: "Flisk Chat : décrivez un site, une app ou une tâche. Cela tourne sur un vrai ordinateur et vous donne le résultat et un lien public. Gratuit, sans connexion.", alt: "Flisk Chat : ouvrez un navigateur, tapez, c’est fait" },
   da: { url: 'https://chat.flisk.si/da/', locale: 'da_DK', desc: "Flisk Chat: beskriv en hjemmeside, app eller opgave. Den kører på en rigtig computer og giver dig resultatet og et offentligt link. Gratis, uden tilmelding.", alt: "Flisk Chat: åbn browseren, skriv, færdig" },
+  tr: { url: 'https://chat.flisk.si/tr/', locale: 'tr_TR', desc: "Flisk Chat: bir web sitesi, uygulama ya da görev anlat. Gerçek bir bilgisayarda çalışır, sonucu ve açık bir bağlantı verir. Ücretsiz, kayıt yok.", alt: "Flisk Chat: tarayıcıyı aç, yaz, iş bitsin" },
   es: { url: 'https://chat.flisk.si/es/', locale: 'es_ES', desc: "Flisk Chat: describe un sitio web, app o tarea. Se ejecuta en un ordenador real y te da el resultado y un enlace público. Gratis y sin registro.", alt: "Flisk Chat: abre el navegador, escribe, listo" },
 };
 export const seoHead = (lang = 'en', title = 'Flisk Chat') => {
@@ -611,9 +615,11 @@ h1{font:600 32px/1.2 var(--sans);letter-spacing:-.02em;margin:28px 0 8px}p{color
 .btn{display:inline-block;padding:8px 16px;background:var(--green);color:#fff;text-decoration:none;border-radius:var(--radius);font-weight:500}
 `;
 
-export const notFoundPage = (title = 'Page not found', text = 'Nothing lives at this address.') =>
+export const compactMessagePage = (title, text) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} · chat</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.ico"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${NOT_FOUND_CSS}</style></head><body><main id="main" class="col"><a class="logo" href="/"><b>chat<span>.</span>flisk</b></a><h1>${esc(title)}</h1><p>${esc(text)}</p><a class="btn" href="/">Back to chat</a></main></body></html>`;
 
+export const notFoundPage = (title = 'Page not found', text = 'Nothing lives at this address.') =>
+  compactMessagePage(title, text);
 
 // Where a person manages the AI behind their pull request reviews (@flisk-chat review). The key is never shown again.
 // The looks a person can pick under the box. A new visitor gets Earth (see index.js), kept in the chat_theme cookie.
@@ -1017,14 +1023,17 @@ document.querySelectorAll('.card form').forEach(f=>f.onsubmit=async(e)=>{
 });
  // Attached files: read in the browser, sent with the task, written to the computer before the first step.
 let attached=[];const fileBox=$('files'),fileIn=$('fileIn');
-const drawFiles=()=>{fileBox.textContent='';attached.forEach((f,i)=>{const c=node('span','fchip',f.name+' ');const x=node('button','','×');x.type='button';x.title='Remove '+f.name;x.onclick=()=>{attached.splice(i,1);drawFiles();};c.appendChild(x);fileBox.appendChild(c);});};
+// Only the chips are redrawn: the notice from fileNote shares this box and must outlive each file finishing to read.
+const drawFiles=()=>{fileBox.querySelectorAll('.fchip').forEach(c=>c.remove());const nt=fileBox.querySelector('.fnote');attached.forEach((f,i)=>{const c=node('span','fchip',f.name+' ');const x=node('button','','×');x.type='button';x.title='Remove '+f.name;x.onclick=()=>{attached.splice(i,1);drawFiles();};c.appendChild(x);fileBox.insertBefore(c,nt);});};
 const TEXTY=['txt','md','csv','json','js','ts','py','html','css','xml','yml','yaml','log','sh','sql','tsv','toml','ini','rb','go','rs','java','c','cpp','h'];
 $('attach').onclick=()=>fileIn.click();
 const fileNote=(t)=>{const n=node('span','fnote',T(t));fileBox.appendChild(n);setTimeout(()=>n.remove(),5000);};
-fileIn.onchange=()=>{[...fileIn.files].forEach(f=>{if(attached.length>=3){fileNote('You can attach up to 3 files.');return;}if(f.size>5*1024*1024){fileNote(f.name+' is over 5 MB.');return;}if(attached.reduce((n,a)=>n+(a.size||0),0)+f.size>5*1024*1024){fileNote('Attached files can be 5 MB in all.');return;}
+// Decimal megabytes, rounded up, so a turned-away file never reads as the limit itself. Same text as web/src/attach.js.
+const MB=(b)=>Math.ceil(b/1e5)/10+' MB',LIM='Files can total up to 5 MB.';
+fileIn.onchange=()=>{const picked=[...fileIn.files],room=Math.max(0,3-attached.length),left=picked.slice(room).map(f=>f.name),no=[],kept=[];let used=attached.reduce((n,a)=>n+(a.size||0),0);picked.slice(0,room).forEach(f=>{if(f.size>5e6){no.push(f.name+' is '+MB(f.size)+'. '+LIM);return;}if(used+f.size>5e6){no.push(f.name+' would make '+MB(used+f.size)+' in all. '+LIM);return;}used+=f.size;kept.push(f.name);
   const ext=(f.name.split('.').pop()||'').toLowerCase(),text=TEXTY.indexOf(ext)>=0||(f.type||'').indexOf('text/')===0,r=new FileReader();
   r.onload=()=>{let c=String(r.result||'');if(!text)c=c.slice(c.indexOf(',')+1);attached.push({name:f.name,type:f.type||'',size:f.size,content:c,b64:!text});drawFiles();};r.onerror=()=>fileNote('Could not read '+f.name+'.');
-  if(text)r.readAsText(f);else r.readAsDataURL(f);});fileIn.value='';};
+  if(text)r.readAsText(f);else r.readAsDataURL(f);});if(left.length)no.push((kept.length?'Attached '+kept.join(', ')+'. ':'')+'Left out '+left.join(', ')+' (3 files at most).');if(no.length)fileNote(no.join(' '));fileIn.value='';};
 // Voice. The mic records in the browser and chat writes it down on the server (Whisper), so it works in every browser.
 // With Voice on, a spoken task is sent by itself and each answer is read aloud, a sentence at a time (Chrome stops
 // reading one long text after about 15 seconds).
@@ -1354,7 +1363,7 @@ async function run(task){
     else if(ev.type==='read')step('Read '+code(ev.path),'','file');
     else if(ev.type==='publish'){step('Publishing '+code(ev.path),'','upload');ws.textContent='Publishing';}
     else if(ev.type==='worker'){step('Running '+code(ev.path)+' as a Worker in this tab','','server');const w=workerCard(ev);if(w){turn.appendChild(w);down();}}
-    else if(ev.type==='site'){step('Drawing a '+txt(ev.layout)+' page: '+txt(ev.title),'','layers');ws.textContent='Publishing';}
+    else if(ev.type==='site'){step(txt(T((${siteProgress.toString()})(ev.layout)))+': '+txt(ev.title),'','layers');ws.textContent='Publishing';}
     else if(ev.type==='image_start'){step('Drawing the picture','','image');ws.textContent='Drawing the picture';}
     else if(ev.type==='photo'){step('Drawing the photo for the page','','image');ws.textContent='Drawing the photo';}
     else if(ev.type==='share'){step('Giving the running app a public link (port '+Number(ev.port)+')','','upload');ws.textContent='Sharing the app';}

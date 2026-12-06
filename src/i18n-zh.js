@@ -2,6 +2,12 @@
 // knows for the Chinese one (text, placeholder, title, aria-label). Patterns handle strings with a number or a name inside.
 
 export const ZH = {
+  'Drawing a landing page': '正在设计落地页',
+  'Drawing a portfolio page': '正在设计作品集页面',
+  'Drawing a menu page': '正在设计菜单页面',
+  'Drawing an event page': '正在设计活动页面',
+  'Drawing a pricing page': '正在设计价格页面',
+  'Drawing a page': '正在设计页面',
   'Flisk Chat': 'Flisk Chat',
   'The free AI has used its free share for now, so a free backup model answers. To skip the wait, use your own key (Claude, OpenAI or OpenRouter): Choose the AI, then Add my API key.': '免费 AI 的免费额度暂时用完了，现由免费备用模型作答。想不用等待，请使用你自己的密钥（Claude、OpenAI 或 OpenRouter）：选择 AI，然后添加我的 API 密钥。',
   'The free AI is resting after a limit, using a free backup model': '免费 AI 达到上限后在休息，现使用免费备用模型',
@@ -272,7 +278,7 @@ export const ZH = {
   'Use a public Thor store you already have. You type its ids, never a token.': '使用你已有的公开 Thor 商店。你只需输入它的 ID，不要输入令牌。',
   'See the shop with sample products. No prices, checkout is off. You can connect a store later.': '查看带示例商品的商店。没有价格，结账已关闭。你之后可以再连接商店。',
   'Saved with your Thor store ids. Products and prices come from Thor if the store is public. A protected store shows the preview; a wrong id shows an error instead of products.': '已用你的 Thor 商店 ID 保存。若商店是公开的，商品和价格来自 Thor。受保护的商店会显示预览；ID 错误则显示错误而不是商品。',
-  'A Thor store has to exist first: npx create-thor-store sets one up, with a few steps in your browser. Nobody should paste a token anywhere, here or in chat. Only the public store ids below are needed.': '需要先有一个 Thor 商店：运行 npx create-thor-store 即可创建，需在浏览器中完成几个步骤。任何人都不应在这里或对话中粘贴令牌。只需要下面的公开商店 ID。',
+  'A Thor store has to exist first: npx create-thor-store sets one up, with a few steps in your browser. Nobody should paste a token anywhere, here or in chat. Only the public store ids below are needed.': '需要先有一个 Thor 商店：运行 npx create-thor-store 即可创建，需在浏览器中完成几个步骤。任何人都不应在这里或对话中粘贴令牌。只需要下面的公开商店 ID。', // NOSONAR: help text telling people not to paste a token, not a secret
   'Make my shop with this store': '用这个商店创建我的店铺',
   'Your shop is made now and uses this store if it is public. A protected store shows the preview; a wrong id shows an error instead of products.': '你的店铺已创建；若该商店是公开的，就会使用它。受保护的商店会显示预览；ID 错误则显示错误而不是商品。',
   'The shop could not be made. Try again.': '无法创建店铺。请重试。',
@@ -304,6 +310,7 @@ export const ZH = {
   'Sample products until a public Thor store is connected. Connecting works on your own shops only.': '在连接公开的 Thor 商店之前显示示例商品。连接功能仅适用于你自己的店铺。',
   'that is not a shop id': '这不是店铺 ID',
   'Could not reach Chat. Check your connection and try again.': '无法连接 Chat。请检查网络后重试。',
+  'Voice talk cannot use your AI login. Choose another AI.': '语音对话无法使用你的 AI 登录。请选择其他 AI。',
   'Close settings': '关闭设置',
   'Search settings': '搜索设置',
   'Settings sections': '设置分区',
