@@ -177,9 +177,11 @@ describe('dayout widget (maps.flisk.si)', () => {
   test('calls maps through the binding, draws safe links and tells the model the picks', async () => {
     let asked = '';
     const maps = async (u) => ((asked = u), Response.json(API));
-    const { input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7], date: '2026-12-05' });
+    // The date must be within 60 days of today (cleanDayout), so the test uses tomorrow instead of a fixed day.
+    const day = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const { input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7], date: day });
     const r = await WIDGETS.dayout.run(input, { fetch: () => { throw new Error('public fetch'); }, maps });
-    expect(asked).toBe('https://maps.flisk.si/api/dayout?near=Breda&adults=2&km=25&limit=8&date=2026-12-05&kids=3%2C7');
+    expect(asked).toBe(`https://maps.flisk.si/api/dayout?near=Breda&adults=2&km=25&limit=8&date=${day}&kids=3%2C7`);
     await WIDGETS.dayout.run({ ...input, indoor: true }, { maps });
     expect(asked).toEndWith('&indoor=true');
     expect(r.data.places[1].map).toBe('');
