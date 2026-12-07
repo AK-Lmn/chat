@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { PROMPTS } from '../src/openui-prompt.generated.js';
-import { asksForUi, uiTier, uiSection, dropUiSection } from '../src/openui-prompt.js';
+import { asksForUi, uiTier, uiSection, dropUiSection, backupUiSystem } from '../src/openui-prompt.js';
 import { UI_TOOLS } from '../src/openui-tools.js';
 
 const signatures = (p) => [...p.matchAll(/^([A-Z]\w*)\(/gm)].map((m) => m[1]);
@@ -88,4 +88,12 @@ test('dropUiSection removes the whole section and nothing else', () => {
     expect(dropUiSection(`before${uiSection(o)}\nafter`)).toBe('before\nafter');
   }
   expect(dropUiSection('plain system')).toBe('plain system');
+});
+
+test('a backup model gets the small prompt only for an ask that wants an interface', () => {
+  const asked = backupUiSystem(`base${uiSection({task: 'a bar chart of sales', free: true})}`);
+  expect(asked.ui).toBe(true);
+  expect(asked.system).toContain('## Interactive interface');
+  expect(asked.system.length).toBeLessThan(14000);
+  expect(backupUiSystem(`base${uiSection({task: 'hello', free: true})}`)).toEqual({system: 'base', ui: false});
 });

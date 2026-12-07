@@ -59,3 +59,11 @@ export function dropUiSection(system) {
   const a = s.indexOf(START), b = s.lastIndexOf(END);
   return a < 0 || b < a ? s : s.slice(0, a) + s.slice(b + END.length);
 }
+
+// For a free backup model: an ask that wants an interface keeps a section, with the small core prompt in place of
+// the large ones. Any other ask has the core prompt already and loses the section, so a plain answer costs no more.
+export function backupUiSystem(system) {
+  const s = String(system ?? '');
+  const large = [PROMPTS.full, PROMPTS.dashboard].find((p) => s.includes(p));
+  return large ? { system: s.replace(large, () => PROMPTS.core), ui: true } : { system: dropUiSection(s), ui: false };
+}

@@ -148,19 +148,26 @@ describe('the server', () => {
     for (const t of ['switch to Spanish', 'расскажи о реформе', 'como estas', 'формула воды']) expect([t, asksForUi(t)]).toEqual([t, false]);
   });
 
-  test('a backup that stops at 1024 tokens is not asked for an interface', async () => {
-    resetFallbacks();
-    const bodies = [];
-    const fetchImpl = async (url, init) => {
-      if (!init?.body) return Response.json({data: []});
-      const body = JSON.parse(init.body);
-      bodies.push(body);
-      return body.max_tokens === 1024 ? Response.json({choices: [{message: {content: 'ok'}}]}) : new Response('down', {status: 503});
+  test('a backup asked for a chart gets room and the small instructions; a plain ask gets neither', async () => {
+    const ask = async (task) => {
+      resetFallbacks();
+      const bodies = [];
+      const fetchImpl = async (url, init) => {
+        if (!init?.body) return Response.json({data: []});
+        const body = JSON.parse(init.body);
+        bodies.push(body);
+        return String(url).startsWith('https://openrouter.ai/') ? Response.json({choices: [{message: {content: 'ok'}}]}) : new Response('down', {status: 503});
+      };
+      await modelFrom({WOLF_KEY: 'k', WOLF_URL: 'https://wolf.test', OPENROUTER_KEY: 'o'}, fetchImpl)([{role: 'system', content: 'base' + uiSection({task, free: true})}, {role: 'user', content: task}]);
+      resetFallbacks();
+      return bodies.at(-1);
     };
-    await modelFrom({WOLF_KEY: 'k', WOLF_URL: 'https://wolf.test', OPENROUTER_KEY: 'o'}, fetchImpl)([{role: 'system', content: 'base' + uiSection({task: 'a chart'})}, {role: 'user', content: 'a chart'}]);
-    resetFallbacks();
-    const backups = bodies.filter((b) => b.max_tokens === 1024);
-    expect(backups.length).toBeGreaterThan(0);
-    for (const b of backups) expect(b.messages[0].content).not.toContain('## Interactive interface');
+    const chart = await ask('a chart');
+    expect(chart.max_tokens).toBe(2048);
+    expect(chart.messages[0].content).toContain('## Interactive interface');
+    expect(chart.messages[0].content.length).toBeLessThan(14000);
+    const plain = await ask('hello');
+    expect(plain.max_tokens).toBe(1024);
+    expect(plain.messages[0].content).toBe('base');
   });
 });

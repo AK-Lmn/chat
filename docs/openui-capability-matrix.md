@@ -210,3 +210,15 @@ Design: [ADR 0004](adr/0004-openui-generative-ui.md). Browser runs used headless
 - DatePicker calendar and binding, gallery enlarge, carousel controls, Modal close, EditableTable number columns.
 
 Counts: pass 129, fixed 8, not offered 1, not-testable 1.
+
+## Live check on chat.flisk.si (2026-12-07, guest)
+
+| What | Result |
+| --- | --- |
+| Renderer, bar chart, form, follow-up under the production policy (program placed in local history) | pass |
+| `weather` Query through `/api/ui-tool` | pass |
+| Form button sends the typed value to the real model | pass |
+| A chart asked of the model while the free AI's share was used up | fail: a backup answered with a Markdown table, no interface. Backups now get the small prompt for such asks; not yet checked live |
+| An interface written by Flisk Wolf (the main free model) | not tested: its share was used up |
+
+When a backup model answers an ask for an interface, it gets the `core` prompt and 2048 tokens.
