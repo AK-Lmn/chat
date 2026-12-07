@@ -19,7 +19,7 @@ test('sign-in asks GitHub for public_repo and keeps the token sealed, sign-out f
   const row = await env.DB.prepare('SELECT token_enc FROM github_tokens WHERE login = ?').bind('ann').first();
   expect(row.token_enc).not.toContain(TOKEN);
   expect(await loadGithubToken(env, 'ann')).toEqual({ token: TOKEN, scope: 'public_repo' });
-  const sess = cb.headers.getSetCookie().find((c) => c.startsWith('chat_sess=')).split(';')[0];
+  const sess = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-chat_sess=')).split(';')[0];
   // Signed in already: /auth/start goes home, unless ?again=1 asks GitHub once more.
   expect((await handle(new Request(`${ORIGIN}/auth/start`, { headers: { cookie: sess } }), env, {})).headers.get('location')).toBe('/');
   expect((await handle(new Request(`${ORIGIN}/auth/start?again=1`, { headers: { cookie: sess } }), env, {})).headers.get('location')).toContain('github.com/login/oauth/authorize');

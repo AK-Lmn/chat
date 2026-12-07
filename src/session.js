@@ -1,6 +1,9 @@
 // Signed session cookie: "<login>.<expiry ms>.<hmac>".
 const enc = new TextEncoder();
-const COOKIE = 'chat_sess';
+// __Host-: only this host can set it, so another flisk.si site cannot put its own session in a visitor's browser.
+const COOKIE = '__Host-chat_sess';
+// The name before that. Read for guests only, so they keep their chats; remove after March 2027 (ANON_DAYS later).
+const OLD_COOKIE = 'chat_sess';
 const DAYS = 7;
 
 async function hmac(secret, text) {
@@ -36,8 +39,16 @@ export const clearSession = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSit
 
 export async function readSession(env, request, now = Date.now()) {
   if (!secretOf(env)) return null;
-  const raw = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1];
-  if (!raw) return null;
+  const cookies = request.headers.get('cookie') || '';
+  const valueOf = (name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(cookies)?.[1];
+  const current = valueOf(COOKIE);
+  if (current) return verified(env, current, now);
+  const old = valueOf(OLD_COOKIE);
+  const guest = old ? await verified(env, old, now) : null;
+  return guest && isAnon(guest.login) ? guest : null;
+}
+
+async function verified(env, raw, now) {
   const at = raw.lastIndexOf('.');
   const body = raw.slice(0, at);
   const sig = raw.slice(at + 1);

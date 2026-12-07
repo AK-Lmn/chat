@@ -173,7 +173,8 @@ async function check() {
     });
     if (signedIn) {
       const [name, value] = (await makeSession({SESSION_SECRET: SECRET}, 'qa-person')).split(';')[0].split('=');
-      await context.addCookies([{name, value, url: BASE}]);
+      // A __Host- cookie must be Secure, so it is set for https; Chromium still sends it to http://localhost.
+      await context.addCookies([{name, value, url: BASE.replace('http:', 'https:')}]);
     }
     const page = await context.newPage();
     page.requests = [];
