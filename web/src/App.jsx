@@ -51,7 +51,7 @@ import {isPhotoFile} from '../../src/ocr.js';
 import {isReadAloudCommand, resultText, createReader} from './read-aloud.js';
 import {parseVoiceCommand} from './voice-commands.js';
 import {parseConnectorCommand, connectorReply, connectorWorking, runLiveConnector} from './connector-commands.js';
-import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, linkQuestion, resetText} from './events.js';
+import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, linkQuestion, resetText, holdEnter} from './events.js';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
@@ -360,6 +360,7 @@ export function createChatRunner(deps) {
     hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef, getState,
     setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats,
     setFiles = () => {},
+    setValue = () => {},
     setRunAt = () => {},
     loadChats = RUNNER_DEPS.loadChats,
     saveChats = RUNNER_DEPS.saveChats,
@@ -445,6 +446,14 @@ export function createChatRunner(deps) {
     const idx = opts.reuse ? (Number.isInteger(opts.at) ? opts.at : turns.length - 1) : turns.length;
     const older = opts.reuse && idx < turns.length - 1;
     const dropTurn = (all) => all.filter((_, i) => i !== idx);
+    // A message refused at the free limit goes back in the box with its files (#689), unless there is a newer draft or file: the two are never mixed.
+    const refused = (body) => {
+      setTurns(dropTurn); setLimit(limitInfo(body, fromUi ? '' : task));
+      const now = getState();
+      if (fromUi || now.value || now.files?.length) return;
+      setValue(task);
+      if (sendFiles.length) setFiles(sendFiles);
+    };
     let t = newTurn(task);
     // A button turn stays one when it is sent again: its words are still model text.
     const prior = opts.reuse ? turns[idx] : null;
@@ -496,7 +505,7 @@ export function createChatRunner(deps) {
       // Plain text we read back into the composer: control characters are dropped first, so only text lands in storage.
       if (!fromUi) try { sessionStorage.setItem('chat_pending', String(task).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
       setTurns(dropTurn); setNotice('Sign in with GitHub to run tasks.'); return; }
-    if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, fromUi ? '' : task)); return; }
+    if (res.status === 429) { refused(res.body); return; }
     // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
     // the card to connect a computer is shown instead.
     // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
@@ -513,7 +522,7 @@ export function createChatRunner(deps) {
       if (isStale()) return;
       if (res.status === -1 || t.error) halt();
       if (res.status === -1) { put({...t, error: {message: 'The computer in this tab stopped before the task finished. Try again.', kind: 'busy'}}); return; }
-      if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, fromUi ? '' : task)); return; }
+      if (res.status === 429) { refused(res.body); return; }
     }
     if (res.status === 409) { put({...t, needPod: true}); return; }
     if (res.status && res.status !== 200) { put({...t, error: {message: (res.body && res.body.error) || 'Something went wrong.', kind: 'other'}}); return; }
@@ -777,11 +786,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       hist.current[hist.current.length - 1] = {...last, content: capAnswer(reply), ...(hasUi(reply) && x.uid ? {uid: x.uid} : {})};
     }
   };
-  stateRef.current = {busy, mode, turns, picked, sel, startLong, roll, aiBlock};
+  stateRef.current = {busy, mode, turns, value, files, picked, sel, startLong, roll, aiBlock};
   runnerRef.current ||= createChatRunner({
     hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef,
     getState: () => stateRef.current,
-    setTurns, setChatId, setLimit, setBusy, setRunAt, setPanel, setNavOpen, setNotice, setChats, setFiles,
+    setTurns, setChatId, setLimit, setBusy, setRunAt, setPanel, setNavOpen, setNotice, setChats, setFiles, setValue,
   });
   const run = useCallback((task, opts = {}) => runnerRef.current.run(task, opts), []);
 
@@ -1219,6 +1228,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
             placeholder={PLACEHOLDER[answer] || 'Ask or build…'} {...(BOOT.embed && hints.length ? {placeholder: hints[hintAt % hints.length]} : {})}
             input={<ChatComposerInput handleRef={composerInput} triggers={SLASH} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
               if (touch && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); }
+              else if (holdEnter(e, {busy, value})) { e.preventDefault(); setNotice('Wait for the answer or press Stop first. Your message is still in the box.'); }
             }} />}
             headerActions={
               <HStack gap={1} wrap="wrap" align="center">

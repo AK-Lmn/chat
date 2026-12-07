@@ -5,6 +5,10 @@ import {splitUi} from '../../src/openui-text.js';
 // Pure and framework-free, so the tests can run it without a browser. Every event type the current page understands is here.
 import { siteProgress } from '../../src/site-progress.js';
 
+// While a task runs there is no Send button, but the composer still empties itself on Enter (#650). True means: hold the key,
+// so the draft stays. Touch keyboards add a line on Enter, and an IME uses it to finish a word.
+export const holdEnter = (e, {busy, value}) => !!(busy && e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing && e.keyCode !== 229 && String(value || '').trim());
+
 export const newTurn = (task) => ({
   task, steps: [], text: '', answer: null, status: 'Working', link: '', video: '', outs: [], sources: [], widgets: [], workers: [],
   error: null, needPod: false, browser: null, model: '', podStarted: 0, kept: null,
