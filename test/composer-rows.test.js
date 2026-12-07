@@ -13,3 +13,10 @@ test('+, the modes and send share the second row', () => {
   expect(css).toContain('.one-row > div > div:last-child > div:first-child{grid-column:3;grid-row:2;');
   expect(css).toContain('.one-row > div > div:last-child > div:last-child{grid-column:4;grid-row:2;');
 });
+
+test('on a phone an unchosen mode shows its icon on a 44px target', () => {
+  const phone = css.slice(css.indexOf('Up to 480px an unchosen mode'));
+  expect(phone).toContain('@media (max-width:480px){');
+  expect(phone).toContain('.astryx-segmented-control-item{min-width:44px!important;min-height:44px!important}');
+  expect(phone).toContain('.astryx-segmented-control-item[aria-checked="false"] svg{display:block!important}');
+});

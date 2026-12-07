@@ -346,6 +346,12 @@ html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-contro
 @media (max-width:360px){
 html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item{padding-inline:5px!important}
 }
+/* Up to 480px an unchosen mode has no name (Modes.jsx useNarrow), so its icon is all there is: show it, on a 44px target. */
+@media (max-width:480px){
+html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item{min-width:44px!important;min-height:44px!important}
+html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item[aria-checked="false"] svg{display:block!important}
+html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item[aria-checked="false"] :has(> svg){display:inline-flex!important}
+}
 /* On phones, also held sideways, long text scrolls inside the box, so the send button stays on screen. */
 @media (max-width:600px),(max-height:500px){
 html .astryx-chat-composer.astryx-chat-composer.one-row [contenteditable]{max-height:66px!important;overflow-y:auto!important}
