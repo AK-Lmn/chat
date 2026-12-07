@@ -69,7 +69,9 @@ async function geocode(name, fetchImpl, minPop = 0) {
   // Russian spellings of Ukrainian cities are aliased.
   const word = (ALIAS.find(([re]) => re.test(name)) || [])[1] || name;
   const names = [word, word.slice(0, -1), word.slice(0, -2), word.slice(0, -3)].filter((n) => n.length >= (cyr ? 3 : 4));
-  const found = (await Promise.all(names.map(q))).flatMap((j) => j?.results || []);
+  const answers = await Promise.all(names.map(q));
+  if (answers.every((j) => !j)) throw new Error('no answer');
+  const found = answers.flatMap((j) => j?.results || []);
   found.sort((a, b) => (b.population || 0) - (a.population || 0));
   const best = found.find((r) => r.latitude != null);
   return best && (best.population || 0) >= minPop ? best : null;
@@ -97,7 +99,11 @@ const line = (p, w, mine) => {
 // Through connectors.flisk.si when the flag is on and the visitor is signed in (ctx = { env, login }); otherwise the
 // in-chat path above. A gateway error is an empty answer, never a silent switch to the old path.
 const viaGateway = (ctx) => (ctx && usesGateway(ctx.env, ctx.login) ? ctx : null);
-const gwPlace = async (g, name, minPop, fetchImpl) => (await readVia(g.env, g.login, 'weather', 'find_place', { name, minPopulation: minPop }, fetchImpl)).data ?? null;
+const gwPlace = async (g, name, minPop, fetchImpl) => {
+  const r = await readVia(g.env, g.login, 'weather', 'find_place', { name, minPopulation: minPop }, fetchImpl);
+  if (r.error) throw new Error(r.error);
+  return r.data ?? null;
+};
 const gwForecast = async (g, p, fetchImpl) => fromGateway((await readVia(g.env, g.login, 'weather', 'forecast', { latitude: p.latitude, longitude: p.longitude, days: 1 }, fetchImpl)).data);
 const forecastOf = async (p, fetchImpl, g) => (g ? gwForecast(g, p, fetchImpl) : fromOpenMeteo(await forecast(p, fetchImpl)));
 
@@ -123,12 +129,16 @@ export async function weatherNote(text, fetchImpl = fetch, here = null, ctx = nu
   const sure = new Set(after);
   const g = viaGateway(ctx);
   // A word right after "in" / "в" is a place for sure; any other word must name a real city, not a village.
-  const places = await Promise.all(guesses.map((x) => (g ? gwPlace(g, x, sure.has(x) ? 0 : 100000, fetchImpl) : geocode(x, fetchImpl, sure.has(x) ? 0 : 100000)).catch(() => null)));
+  let down = false;
+  const places = await Promise.all(guesses.map((x) => (g ? gwPlace(g, x, sure.has(x) ? 0 : 100000, fetchImpl) : geocode(x, fetchImpl, sure.has(x) ? 0 : 100000)).catch(() => { down = true; return null; })));
   for (const p of places) {
     if (!p) continue;
     const l = line(p, await forecastOf(p, fetchImpl, g), false);
     if (l) return l;
+    down = true;
   }
+  // A named place that could not be looked up is not "no place", and the visitor's own city would answer another question.
+  if (down && (sure.size || !here)) return 'The weather service did not answer just now. Say so in one short sentence and do not give any numbers.';
   if (here) {
     const l = line(here, await forecastOf(here, fetchImpl, g), true);
     if (l) return l;

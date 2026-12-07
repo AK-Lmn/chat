@@ -9,7 +9,7 @@
 //                 so it answers "not connected" (docs/shop.md). It never adds to a cart, pays or shows a price we worked out.
 // Nothing here puts a token in an answer. Text that comes from other people (titles, bodies, snippets) is escaped so it can
 // never become markup.
-import { call as gatewayCall, gatewayOn, pendingOf } from './connectors-gateway.js';
+import { call as gatewayCall, connections, gatewayOn, pendingOf } from './connectors-gateway.js';
 import { loadGithubToken } from './github.js';
 import { open, upsertSealed } from './keys.js';
 import { thorSource } from './shop-source.js';
@@ -568,7 +568,13 @@ async function runLinearViaGateway(req, ctx) {
   const r = await gatewayCall(env, login, 'linear', action, args, fetchImpl);
   const b = r.body || {};
   // The held action goes to the page as pending (id, summary, args) so its card shows what the person approves.
-  if (r.status === 202 && b.pending) return fail(GW_WAITING, { pending: pendingOf(r) });
+  if (r.status === 202 && b.pending) {
+    // The gateway holds a write even for someone with no Linear connection. No Approve card for that: it could only fail.
+    const c = await connections(env, login, fetchImpl);
+    const list = c.status === 200 && Array.isArray(c.body?.connections) ? c.body.connections : null;
+    if (list && !list.some((x) => x?.name === 'linear' && x.status === 'connected')) return fail(GW_NOT_CONNECTED, { needs: 'linear' });
+    return fail(GW_WAITING, { pending: pendingOf(r) });
+  }
   if (r.status === 200 && b.result) return linearFromGateway(req, b.result.data);
   if (r.status === 409 && (b.error === 'needs_reconnect' || b.error === 'not_connected')) return fail(b.error === 'not_connected' ? GW_NOT_CONNECTED : GW_RECONNECT, { needs: 'linear' });
   if (r.status === 400 && b.error === 'args') return fail(esc(clip(b.message, 150)) || 'Check the request and try again.');
@@ -673,6 +679,12 @@ async function commerceGatewayRead(ctx, action, args) {
   return { error: GW_STORE_DOWN };
 }
 
+const categoryNames = (products) => {
+  const seen = new Map();
+  for (const p of Array.isArray(products) ? products : []) for (const c of p?.categories || []) seen.set(c.id, c.name);
+  return [...seen.values()].filter(Boolean);
+};
+
 // The same source shape thorSource gives (products, product, collections), read through the gateway.
 function commerceGatewaySource(ctx) {
   return {
@@ -689,11 +701,9 @@ function commerceGatewaySource(ctx) {
       return p && typeof p === 'object' ? { product: p } : { error: 'Thor has no such product.' };
     },
     collections: async () => {
-      const r = await commerceGatewayRead(ctx, 'collections', {});
-      if (r.error) return r;
-      const d = r.data;
-      const list = Array.isArray(d) ? d : d?.collections || d?.categories || [];
-      return { names: list.map((c) => (typeof c === 'string' ? c : c?.name)).filter(Boolean) };
+      // The commerce connector has no collections action: they are the categories of the products it lists.
+      const r = await commerceGatewayRead(ctx, 'products_list', {});
+      return r.error ? r : { names: categoryNames(r.data?.products) };
     },
   };
 }
@@ -706,9 +716,7 @@ async function runCommerce(req, ctx) {
   const thorCollections = async () => {
     const r = await source.products({});
     if (r.error) return r;
-    const seen = new Map();
-    for (const p of r.products) for (const c of p.categories || []) seen.set(c.id, c.name);
-    return { names: [...seen.values()] };
+    return { names: categoryNames(r.products) };
   };
   return commerceAnswer(req, { ...source, collections: thorCollections }, ctx.commerce.shopUrl);
 }

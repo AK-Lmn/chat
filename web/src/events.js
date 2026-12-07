@@ -56,7 +56,7 @@ export function applyEv(t, ev) {
     }
     case 'search': return { ...step(t, { name: 'search', target: 'Searching the web: ' + ev.query }), status: 'Searching the web' };
     case 'websources': return { ...t, sources: [...t.sources, ...(ev.results || []).filter((r) => webUrl(r?.url))] };
-    case 'pod_stopped': return step(t, { name: 'computer', target: 'Computer stopped' });
+    case 'pod_stopped': return step(t, { name: 'computer', target: ev.ok === false ? 'Could not stop the computer. Check it at your provider.' : 'Computer stopped' });
     case 'pod_kept': {
       const until = ev.until ? new Date(ev.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'the provider stops it';
       const target = ev.days

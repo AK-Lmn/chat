@@ -1,5 +1,8 @@
 // Query and Mutation reach the Worker's allowlisted read-only tools and nothing else (docs/adr/0004).
-export const TOOL_NAMES = ['weather', 'day_out', 'web_search'];
+import {CONNECTOR_TOOLS} from '../../../src/ui-tools.generated.js';
+
+export const TOOL_NAMES = ['weather', 'day_out', 'web_search', ...Object.keys(CONNECTOR_TOOLS)];
+export const isPrivateTool = (name) => !!CONNECTOR_TOOLS[name]?.private;
 // Answers are reused this long, so redraws and blocks that ask the same thing share one call. A Refresh button or a
 // refreshInterval is asked again after it, so a self-refreshing query costs at most one call a minute.
 const KEEP_MS = 60_000;
@@ -27,7 +30,7 @@ export function createTools({fetch = (...a) => globalThis.fetch(...a), now = Dat
   let calls = [];
 
   async function ask(name, args) {
-    const res = await fetch('/api/ui-tool', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json'}, body: JSON.stringify({name, args})});
+    const res = await fetch('/api/ui-tool', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json'}, body: JSON.stringify({name, args, ...(isPrivateTool(name) ? {allow: true} : {})})});
     if (res.status === 429) throw new Error('Too many requests. Try again later.');
     if (!res.ok) throw new Error(`The tool failed (${res.status}).`);
     const data = await res.json();

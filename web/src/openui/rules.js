@@ -32,10 +32,14 @@ export function linkUrl(value) {
 // Every Markdown image starts with "![". One that is not plainly an allowed inline image gets a space after the "!",
 // which turns it into text and a link (react-markdown drops dangerous link schemes). This also covers reference images.
 const INLINE = /^!\[[^[\]\\`<]*\]\(([^\s()]+)(?:[ \t]+"[^"\\\n]*")?\)/;
-export const markdown = (text) => text.replace(/!\[/g, (mark, at) => {
+export const markdown = (text, image = imageUrl) => text.replace(/!\[/g, (mark, at) => {
   const m = INLINE.exec(text.slice(at));
-  return m && imageUrl(m[1]) ? mark : '! [';
+  return m && image(m[1]) ? mark : '! [';
 });
+
+// In a program that reads private data (private.js) an address could carry that data away: pictures must be inline, and a
+// link must be one a private read returned.
+const inline = (value) => (/^data:image\//i.test(value) ? imageUrl(value) : '');
 
 const IMAGE_KEYS = new Set(['src', 'bgImageSrc', 'image']);
 const LINK_KEYS = new Set(['url']);
@@ -43,11 +47,12 @@ const LINK_KEYS = new Set(['url']);
 const VERBATIM_KEYS = new Set(['codeString']);
 
 // A copy of the props with every address checked, nested elements included. Unchanged parts keep their identity.
-export function cleanProps(value, key = '', depth = 0) {
+// `locked` is the gate of a private program, or null.
+export function cleanProps(value, locked = null, key = '', depth = 0) {
   if (typeof value === 'string') {
-    if (IMAGE_KEYS.has(key)) return imageUrl(value);
-    if (LINK_KEYS.has(key)) return linkUrl(value);
-    return VERBATIM_KEYS.has(key) ? value : markdown(value);
+    if (IMAGE_KEYS.has(key)) return locked ? inline(value) : imageUrl(value);
+    if (LINK_KEYS.has(key)) return !locked || locked.linkOk(value) ? linkUrl(value) : '';
+    return VERBATIM_KEYS.has(key) ? value : markdown(value, locked ? inline : imageUrl);
   }
   if (!value || typeof value !== 'object') return value;
   // Deeper than any real program: dropped, not passed on unchecked.
@@ -59,7 +64,7 @@ export function cleanProps(value, key = '', depth = 0) {
   const out = list ? [] : {};
   for (const k of Object.keys(value)) {
     // Parser trees inside action steps are evaluated later and reach the host through onAction, which checks them.
-    const next = k.endsWith('AST') ? value[k] : cleanProps(value[k], list ? key : k, depth + 1);
+    const next = k.endsWith('AST') ? value[k] : cleanProps(value[k], locked, list ? key : k, depth + 1);
     if (next !== value[k]) changed = true;
     out[k] = next;
   }

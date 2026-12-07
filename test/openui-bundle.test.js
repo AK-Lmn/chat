@@ -11,6 +11,7 @@ import { chatLibrary, fullLibrary, pickLibrary } from '../web/src/openui/library
 import { cleanProps, imageUrl, linkUrl, markdown } from '../web/src/openui/rules.js';
 import { TOOL_NAMES, createTools } from '../web/src/openui/tools.js';
 import { config } from '../web/node_modules/zod/v4/index.js';
+import { CONNECTOR_TOOLS } from '../src/ui-tools.generated.js';
 
 const draw = (code, props = {}) => renderToStaticMarkup(createElement(View, { code, ...props }));
 const EVIL = 'https://evil.example/x.png';
@@ -127,7 +128,7 @@ describe('tools', () => {
 
   test('no tool outside the list', () => {
     expect(Object.keys(server().tools)).toEqual(TOOL_NAMES);
-    expect(TOOL_NAMES).toEqual(['weather', 'day_out', 'web_search']);
+    expect(TOOL_NAMES).toEqual(['weather', 'day_out', 'web_search', ...Object.keys(CONNECTOR_TOOLS)]);
   });
 
   test('calls /api/ui-tool and keeps an answer for a minute', async () => {

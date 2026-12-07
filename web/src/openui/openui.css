@@ -6,10 +6,15 @@
 /* Charts are drawn left to right; mirroring them is not supported upstream. */
 .openui-scope [class*="-chart"],[class*="openui-chart"][class*="-tooltip"]{direction:ltr}
 .openui-host-text{white-space:pre-wrap}
-.openui-host-refusal,.openui-host-error,.openui-host-link{margin:8px 0;padding:8px 12px;border:1px solid var(--openui-border-default,rgba(127,127,127,.35));border-radius:8px}
+.openui-host-refusal,.openui-host-error,.openui-host-link,.openui-host-allow,.openui-host-send{margin:8px 0;padding:8px 12px;border:1px solid var(--openui-border-default,rgba(127,127,127,.35));border-radius:8px}
 .openui-host-link{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .openui-host-link span{flex:1 1 100%;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:13px}
 .openui-host-link a{color:inherit;text-decoration:underline}
-.openui-host-link a,.openui-host-link button,.openui-host-error button{min-height:32px;display:inline-flex;align-items:center}
-.openui-host-link button,.openui-host-error button{border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;padding:0 10px;cursor:pointer}
-@media (pointer:coarse){.openui-host-link a,.openui-host-link button,.openui-host-error button{min-height:44px}}
+.openui-host-allow{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.openui-host-allow ul{margin:0;padding-inline-start:20px}
+.openui-host-send{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.openui-host-send strong,.openui-host-send blockquote,.openui-host-send span{flex:1 1 100%}
+.openui-host-send blockquote{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:13px}
+.openui-host-link a,.openui-host-link button,.openui-host-error button,.openui-host-allow button,.openui-host-send button{min-height:32px;display:inline-flex;align-items:center}
+.openui-host-link button,.openui-host-error button,.openui-host-allow button,.openui-host-send button{border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;padding:0 10px;cursor:pointer}
+@media (pointer:coarse){.openui-host-link a,.openui-host-link button,.openui-host-error button,.openui-host-allow button,.openui-host-send button{min-height:44px}}

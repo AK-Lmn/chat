@@ -37,7 +37,7 @@ export function PendingCard({pending}) {
           ))}
         </dl>
       )}
-      {done ? <Text>{done.text}</Text> : <Button onClick={approve} disabled={busy}>{busy ? 'Approving…' : 'Approve'}</Button>}
+      {done ? <Text>{done.text}{done.url && <> <a href={done.url} target="_blank" rel="noopener noreferrer">{done.label}</a></>}</Text> : <Button onClick={approve} disabled={busy}>{busy ? 'Approving…' : 'Approve'}</Button>}
     </div>
   );
 }

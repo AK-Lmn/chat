@@ -47,14 +47,27 @@ export async function runLiveConnector(c, fetchImpl = fetch) {
   }
 }
 
+const APPROVE_ERRORS = {
+  not_connected: 'the service is not connected. Connect it, then ask again.',
+  needs_reconnect: 'the connection expired. Connect the service again, then ask again.',
+  upstream: 'the service could not answer just now. Ask again in a minute.',
+  args: 'check the request and ask again.',
+};
+
 // Approves a write or spend a connector held for the person (ADR 0005). Always gives { ok, text }; the server does the provider call once.
 export async function approvePending(id, fetchImpl = fetch) {
   try {
     const res = await fetchImpl(`/api/connectors/pending/${encodeURIComponent(id)}/approve`, { method: 'POST' });
     const j = await res.json().catch(() => null);
-    if (res.ok) return { ok: true, text: 'Done. The action ran once, with your approval.' };
+    if (res.ok) {
+      const made = j?.result?.data ?? j?.result;
+      const url = typeof made?.url === 'string' && made.url.startsWith('https://linear.app/') ? made.url : '';
+      return { ok: true, text: 'Done. The action ran once, with your approval.', ...(url ? { url, label: String(made.identifier || 'Open it').slice(0, 40) } : {}) };
+    }
     if (res.status === 410) return { ok: false, text: 'This request expired or was already used. Ask again if you still want it.' };
-    return { ok: false, text: typeof j?.error === 'string' ? `Not approved: ${j.error}` : 'That did not work. Try again in a minute.' };
+    // The sentence the service sent says more than its code.
+    const why = typeof j?.message === 'string' && j.message ? j.message.slice(0, 200) : APPROVE_ERRORS[j?.error] || j?.error;
+    return { ok: false, text: typeof why === 'string' ? `Not approved: ${why}` : 'That did not work. Try again in a minute.' };
   } catch {
     return { ok: false, text: 'Could not reach chat. Check your connection and try again.' };
   }

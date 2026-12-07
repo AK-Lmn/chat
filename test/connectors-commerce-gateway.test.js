@@ -41,10 +41,10 @@ describe('Thor commerce through the connectors gateway', () => {
     expect(r.text).not.toMatch(/does not hand out store access/);
   });
 
-  it('collections: calls the collections action and lists the names it returns', async () => {
-    const { fetchImpl, seen } = fake(200, result({ collections: [{ name: 'Candles' }, { name: 'Mugs' }] }));
+  it('collections: reads products_list (there is no collections action) and lists their categories', async () => {
+    const { fetchImpl, seen } = fake(200, result({ products: [{ categories: [{ id: 'c', name: 'Candles' }] }, { categories: [{ id: 'm', name: 'Mugs' }, { id: 'c', name: 'Candles' }] }] }));
     const r = await runConnector({ id: 'commerce', cmd: 'collections' }, signedIn(gwOn, fetchImpl));
-    expect(seen[0].sent).toEqual({ connector: 'commerce', action: 'collections', args: {} });
+    expect(seen[0].sent).toEqual({ connector: 'commerce', action: 'products_list', args: {} });
     expect(r.text).toBe("**Collections** · the store's categories\n\n- Candles\n- Mugs");
   });
 

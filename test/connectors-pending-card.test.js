@@ -68,7 +68,8 @@ describe('a 202 from the gateway reaches the page as a pending object with args'
       return new Response(JSON.stringify({ pending: { id: 'p-9', connector: 'linear', action: 'create_issue', summary: SUMMARY, args: { title: 'Fix login', team: 'ENG', token: 'nope' } } }), { status: 202, headers: { 'content-type': 'application/json' } });
     };
     const out = await runConnector({ id: 'linear', cmd: 'create-issue', title: 'Fix login', team: 'eng' }, { env: gwOn, login: 'ada', anon: false, fetchImpl });
-    expect(seen).toHaveLength(1);
+    // The call, then the check that Linear is connected before a card is shown.
+    expect(seen.map((x) => String(x.url).split('/api/')[1])).toEqual(['call', 'connections']);
     expect(seen[0].url).toBe('https://connectors.flisk.si/api/call');
     expect(out.ok).toBe(false);
     expect(out.text).toContain('waits for your approval');

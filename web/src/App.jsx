@@ -42,6 +42,7 @@ import {shopLinkOf, createShop, shopStateOf} from './shop-store.js';
 import {parseHeicCommand, isConvertibleFile} from './heic.js';
 import {SignPdfDialog} from './SignPdf.jsx';
 import {parseSignPdfCommand} from './sign-pdf.js';
+import {parsePluginPhrase} from './plugin-phrases.js';
 import {parseStudioCommand} from './studio-commands.js';
 import {parseChatCommand} from './chat-commands.js';
 import {parseHistorySearchCommand, searchChatHistory, matchesChat, formatHistorySummary} from './history-search.js';
@@ -900,6 +901,14 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (c.live) runLiveConnector(c).then((r) => { show(r.text, r.pending); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); }).catch(() => {});
     return true;
   };
+  const toPluginPhrase = (text) => {
+    const c = !sel.runner && parsePluginPhrase(text, {studio});
+    if (!c) return false;
+    setValue('');
+    if (c.view) setStudio(c.view);
+    setTurns((all) => [...all, {task: text, files: [], t: {...newTurn(text), answer: c.answer, status: 'Done'}}]);
+    return true;
+  };
   const toHistorySearch = (text) => {
     const c = parseHistorySearchCommand(text);
     return !!c && runHistorySearch(c.query, text);
@@ -975,6 +984,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
         else if (text && toOcr(text, filesRef.current)) { /* toOcr reads the attached file */ }
         else if (text && toStudio(text)) setNotice('Studio: ' + text);
         else if (text && !filesRef.current.length && toConnector(text)) { /* connectorReply says it is not connected */ }
+        else if (text && !filesRef.current.length && toPluginPhrase(text)) { /* answered by chat */ }
         else if (text && toHistorySearch(text)) { /* runHistorySearch sets notice */ }
         else if (text && toReadAloud(text)) { /* readResult sets notice */ }
         else if (text && toChatPlugin(text, filesRef.current, {fromVoice: true})) {}
@@ -997,6 +1007,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (toOcr(task, files)) return;
     if (toChatPlugin(task, files)) return;
     if (!files.length && toConnector(task)) return;
+    if (!files.length && toPluginPhrase(task)) return;
     if (!files.length && toHistorySearch(task)) { setValue(''); return; }
     if (!files.length && toReadAloud(task)) { setValue(''); return; }
     if (!files.length) {

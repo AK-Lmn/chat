@@ -2,7 +2,8 @@
 // The program and the errors are model and renderer text, so both go in as fenced data.
 import { replyRule } from './lang.js';
 import { PROMPTS } from './openui-prompt.generated.js';
-import { uiTier } from './openui-prompt.js';
+import { connectorSection, uiTier } from './openui-prompt.js';
+import { CONNECTOR_TOOLS } from './ui-tools.generated.js';
 import { MAX_PROGRAM, splitUi } from './openui-text.js';
 import { SAFETY, fence } from './safety.js';
 
@@ -17,11 +18,13 @@ export const cleanErrors = (errors) => (Array.isArray(errors) ? errors : [])
 
 export function fixMessages({ program, errors, lang = '' }) {
   const rule = replyRule(lang);
+  // The tools the program already names, so a correction does not take them for unknown ones.
+  const connectors = connectorSection(Object.keys(CONNECTOR_TOOLS).filter((n) => String(program).includes(n)));
   const system = `You repair an interface written in openui-lang. You get the program and the errors found while drawing it.
 Reply with ONLY the statements that are changed or new, in one fenced openui-lang block. No JSON, no explanation. Do not send statements that stay the same.
 ${SAFETY}${rule ? `\n${rule}` : ''}
 
-${PROMPTS[uiTier({ current: program })] || ''}`;
+${PROMPTS[uiTier({ current: program })] || ''}${connectors ? `\n\n${connectors}` : ''}`;
   return [
     { role: 'system', content: system },
     { role: 'user', content: `Program:\n${fence(program, 'program')}\n\nErrors:\n${fence(JSON.stringify(errors), 'errors')}` },

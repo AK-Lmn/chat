@@ -10,8 +10,10 @@ import { loadLogins } from './ai-logins.js';
 import { forgetLinearKey, linearAuthorizeUrl, linearOauthDone, linearOauthOn, loadLinearKey, runConnector, saveLinearKey } from './connectors.js';
 import { THREE_SRC, TEXTURES } from './earth.js';
 import { cleanErrors, cleanPatch, fixMessages } from './openui-fix.js';
-import { MAX_PROGRAM } from './openui-text.js';
+import { MAX_PROGRAM, lastProgram } from './openui-text.js';
 import { UI_TOOLS, runUiTool } from './openui-tools.js';
+import { connectorTool, runConnectorTool, uiToolsFor } from './openui-connectors.js';
+import { uiTier } from './openui-prompt.js';
 import { fleetClient } from './fleet.js';
 import { BYO_STEPS, GITHUB_STEPS, cleanFiles, MAX_STEPS, MAX_TASK, runTask } from './loop.js';
 import { runWithAltText } from './alt-text.js';
@@ -61,6 +63,13 @@ const webCalls = (env, login, fetchImpl) => (viaGateway(env, login) ? {
   webRead: (u) => gatewayRead(env, login, u, fetchImpl),
 } : { search: (q) => searchWeb(q, { fetch: fetchImpl }), lookupFacts: (q) => lookup(q), webRead: null });
 export * from './limits.js';
+
+// The connector tools for one turn's instructions. The small core prompt takes none, so nothing is asked for it.
+const toolsForUi = async (env, { history, ...o }) => {
+  const current = lastProgram(Array.isArray(history) ? history.slice(-6).filter((m) => m && typeof m.content === 'string') : []);
+  if (uiTier({ task: o.task, current, free: o.free }) === 'core') return [];
+  return uiToolsFor({ env, current, ...o }).catch(() => []);
+};
 
 // RFC 9116 contact for security researchers, published at /.well-known/security.txt.
 const SECURITY_TXT = `Contact: https://github.com/flisk-sh/chat/security/advisories/new
@@ -924,7 +933,11 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       overQuota(env, 'computer', { anon, id: await who(login) }).catch(() => {}); // counted for Usage today, never refused
       return { model: m.ask, free: !!chosen.free, settle: () => refund(), maxSteps: chosen.free ? MAX_STEPS : BYO_STEPS, vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen) };
     };
-    const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
+    const uiTools = async (task, history, free) => {
+      const connected = await fleetClient(env, login, fetchImpl).connections().catch(() => null);
+      return toolsForUi(env, { login, anon, free, task, history, fleetOn: !!Object.keys(connected || {}).length, fetchImpl });
+    };
+    const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), uiTools, gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
     if (waitUntil) waitUntil(job);
     return socketPair ? json(200, { socket: true }) : new Response(null, { status: 101, webSocket: client });
   }
@@ -1126,11 +1139,13 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     }
 
     // Errors here reuse sentences every language already has.
-    // A Query or Mutation of an interface in an answer (docs/adr/0004): read-only, allowlisted tools, no model.
+    // A Query or Mutation of an interface in an answer (docs/adr/0004): read-only tools and connector reads, no model.
     if (path === '/api/ui-tool') {
       const body = (await readJson(request)) || {};
-      if (!UI_TOOLS.includes(body.name)) return json(400, { error: 'not found' });
+      const connector = connectorTool(body.name);
+      if (!connector && !UI_TOOLS.includes(body.name)) return json(400, { error: 'not found' });
       if (await overQuota(env, 'connector', { anon, id: await who(login) })) return json(429, { error: 'connector limit for today' });
+      if (connector) return json(200, await runConnectorTool(body.name, body.args, { env, login, anon, allow: body.allow === true, fetchImpl }));
       return json(200, await runUiTool(body.name, body.args, { fetch: fetchImpl, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, search: webCalls(env, login, fetchImpl).search }));
     }
 
@@ -1203,7 +1218,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const decision = await (decide(env)?.(task, { needLang: !detectLang(task) }) ?? null);
       const turnLang = decision?.lang && !detectLang(task) ? decision.lang : heuristicLang;
       if (decision?.lang && heuristicLang && decision.lang !== heuristicLang) await sendTrace(env, { route: '/api/run', kind: 'unexpected', why: `Jev says ${decision.lang}, word lists say ${heuristicLang}`, lang: turnLang }, fetchImpl);
-      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), ...webCalls(env, login, fetchImpl), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), task, genui: body.genui === true ? { free: !!chosen.free } : null, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs, login), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
+      // An interface may be told about connector reads: only those this person can call, and only when the ask is about them.
+      const tools = body.genui === true ? await toolsForUi(env, { login, anon, free: !!chosen.free, task, history: body.history, fleetOn: !noPod, fetchImpl }) : [];
+      const genui = body.genui === true ? { free: !!chosen.free, ...(tools.length ? { tools } : {}) } : null;
+      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), ...webCalls(env, login, fetchImpl), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), task, genui, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs, login), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
         .then(async (r) => {
           if (needPod) return;
           for (const e of buffered) send(e);

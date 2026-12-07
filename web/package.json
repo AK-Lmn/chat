@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "bun gen-openui-prompt.mjs && vite build && vite build -c vite.openui.config.js && bun ../scripts/embed-web.mjs"
+    "build": "bun ../scripts/gen-ui-tools.mjs && bun gen-openui-prompt.mjs && vite build && vite build -c vite.openui.config.js && bun ../scripts/embed-web.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

@@ -1,14 +1,18 @@
 // The two official libraries, with every renderer wrapped (docs/adr/0004). Made once, at module scope.
 import './zod-jitless.js';
-import {useMemo} from 'react';
+import {createContext, useContext, useMemo} from 'react';
 import {openuiChatLibrary, openuiLibrary} from '@openuidev/react-ui/genui-lib';
 import {cleanProps} from './rules.js';
+
+// The gate of the block being drawn when its program reads private data, else null.
+export const Locked = createContext(null);
 
 function guard(definition) {
   const Component = definition.component;
   const isInput = definition.name === 'Input';
   function Guarded(given) {
-    const props = useMemo(() => cleanProps(given.props), [given.props]);
+    const locked = useContext(Locked);
+    const props = useMemo(() => cleanProps(given.props, locked), [given.props, locked]);
     if (isInput && String(props.type).toLowerCase() === 'password') {
       return <p className="openui-host-refusal" role="note">This chat does not take passwords. Do not type one here.</p>;
     }

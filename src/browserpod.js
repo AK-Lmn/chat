@@ -81,7 +81,7 @@ export function browserComputer(send, { callMs = CALL_MS, wait = (ms) => new Pro
 // pod_reply messages. gate(body) -> { refuse: { status, ... } } or { model, free, maxSteps, modelName, vision }.
 // genui: true asks for interfaces in the answer. fromUi needs nothing here: a task over the socket never gets a GitHub token.
 // socket: { send(text), close(), addEventListener('message' | 'close' | 'error', fn) }.
-export function runOverSocket(socket, { gate, origin, publish, publishShop = null, photo, saveImage = null, saveVideo, fetchImpl = fetch, callMs, wait, run = runTask, lookupFacts = null, search = null, webRead = null }) {
+export function runOverSocket(socket, { gate, origin, publish, publishShop = null, photo, saveImage = null, saveVideo, fetchImpl = fetch, callMs, wait, run = runTask, lookupFacts = null, search = null, webRead = null, uiTools = null }) {
   const send = (e) => {
     try {
       socket.send(JSON.stringify(e));
@@ -127,7 +127,9 @@ export function runOverSocket(socket, { gate, origin, publish, publishShop = nul
       }
       // A closed tab cannot run anything: stop asking the model too.
       const model = async (messages) => (pod.closed ? { error: 'the browser tab closed', kind: 'other' } : ok.model(messages));
-      const r = await run({ mode: cleanMode(msg.mode), search: search ?? ((q) => searchWeb(q, { fetch: fetchImpl })), lookupFacts, webRead, task, genui: msg.genui === true ? { free: !!ok.free } : null, history: msg.history, origin, model, maxSteps: ok.maxSteps, computer: pod.computer, fetchImpl, files: cleanFiles(msg.files), vision: ok.vision, modelName: ok.modelName, note: noteFor(msg.pod), publish, publishShop, photo, saveImage, saveVideo, emit: send, ...(wait ? { wait } : {}) });
+      const tools = msg.genui === true && uiTools ? await uiTools(task, msg.history, !!ok.free) : [];
+      const genui = msg.genui === true ? { free: !!ok.free, ...(tools.length ? { tools } : {}) } : null;
+      const r = await run({ mode: cleanMode(msg.mode), search: search ?? ((q) => searchWeb(q, { fetch: fetchImpl })), lookupFacts, webRead, task, genui, history: msg.history, origin, model, maxSteps: ok.maxSteps, computer: pod.computer, fetchImpl, files: cleanFiles(msg.files), vision: ok.vision, modelName: ok.modelName, note: noteFor(msg.pod), publish, publishShop, photo, saveImage, saveVideo, emit: send, ...(wait ? { wait } : {}) });
       send({ type: 'done', ms: r.ms, error: r.error });
     } catch (e) {
       send({ type: 'error', error: String(e?.message || e).slice(0, 200) });
