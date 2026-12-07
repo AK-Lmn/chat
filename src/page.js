@@ -1367,6 +1367,7 @@ async function run(task){
   const podNow=podNext;podNext=false;
   go.disabled=true;chatting(true);closePop();
   const sendFiles=attached;attached=[];drawFiles();
+  const asked=history[history.length-1];if(asked&&asked.role==='user'&&(sendFiles.length||history.some(m=>m.hadFiles))){asked.hadFiles=true;saveChat();}
   {const lu=history[history.length-1];if(sendFiles.length&&lu&&lu.role==='user')lu.files=sendFiles.map(f=>f.name);}
   if(sendFiles.length){const us=talk.querySelectorAll('.u'),u=us[us.length-1];if(u){const fl=node('div','ufiles');sendFiles.forEach(f=>{const c=node('span','fchip');if(f.b64&&/^image[/]/.test(f.type)){const im=document.createElement('img');im.src='data:'+f.type+';base64,'+f.content;im.alt='';c.appendChild(im);}c.appendChild(node('span','',f.name));fl.appendChild(c);});u.appendChild(fl);}}
   const blind=sendFiles.some(f=>f.b64&&/^image[/]/.test(f.type))&&!canSee();

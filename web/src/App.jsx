@@ -542,7 +542,8 @@ export function createChatRunner(deps) {
       // that gave nothing keeps what was there.
       const kept = opts.reuse && before !== hist.current;
       if (kept && reply) hist.current = before.slice();
-      if (!kept || reply) hist.current.push({role: 'user', content: task, ...(ctx ? {ctx} : {}), ...own});
+      const hadFiles = sendFiles.length > 0 || before.some((x) => x.hadFiles);
+      if (!kept || reply) hist.current.push({role: 'user', content: task, ...(ctx ? {ctx} : {}), ...(hadFiles ? {hadFiles} : {}), ...own});
       if (reply) hist.current.push({role: 'assistant', content: capAnswer(reply), ...(hasUi(reply) ? {uid} : {}), ...own});
     }
     persist(runChatId); roll();

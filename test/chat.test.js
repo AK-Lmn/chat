@@ -982,6 +982,11 @@ describe('step budget', () => {
       return { ...r, published, events };
     };
 
+    test('a chat with a file attached earlier is not published on its own (#930)', async () => {
+      const r = await run([...writes, '{"run":"ls"}'], { history: [{ role: 'user', content: 'read my notes', hadFiles: true }, { role: 'assistant', content: 'Done.' }] });
+      expect(r.published).toHaveLength(0);
+    });
+
     for (const [name, lastReply] of [['another action', '{"run":"ls"}'], ['a web search', '{"search":"click counter"}'], ['text that is not JSON', 'almost'], ['words', '{"say":"Almost done."}']]) {
       test(`out of steps with ${name} as the last reply publishes the written page`, async () => {
         const r = await run([...writes, lastReply]);

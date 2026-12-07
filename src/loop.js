@@ -730,8 +730,10 @@ export async function runTask({ grade = null, stream = false, decision = null, c
   // files are lost. No model call. `pending` is the last step's action: its write is done first, as the page may link it.
   // The link is public and nobody asked for it, so never when the computer could hold private data (a GitHub token, an
   // attached file, a git or gh command), and never for an app with an API.
+  // A file from an earlier turn can be quoted in the history, so it can end up in the page too (#930).
+  const earlierFiles = Array.isArray(history) && history.some((m) => m?.hadFiles || m?.files?.length);
   const salvagePage = async (pending = null) => {
-    if (!podId || links.length || !building || ranApp || token || files.length || steps.some((s) => s.action.type === 'run' && /\b(git|gh)\b/.test(s.action.command))) return null;
+    if (!podId || links.length || !building || ranApp || token || files.length || earlierFiles || steps.some((s) => s.action.type === 'run' && /\b(git|gh)\b/.test(s.action.command))) return null;
     const write = pending?.type === 'write' && !fliskGenerated(pending.path) ? pending : null;
     const pages = [...steps.map((s) => s.written), write?.path].filter((p) => p && /\.html?$/i.test(p));
     const path = pages.findLast((p) => /(^|\/)index\.html$/i.test(p)) || pages.at(-1);

@@ -64,6 +64,7 @@ describe('helpers', () => {
   });
   test('the server gets form values and never saved state', () => {
     expect(serverMsgs([{role: 'user', content: 'a', ctx: 'b', ui: {0: 1}, uid: 'u'}])).toEqual([{role: 'user', content: 'a\nb'}]);
+    expect(serverMsgs([{role: 'user', content: 'a', hadFiles: true}])).toEqual([{role: 'user', content: 'a', hadFiles: true}]);
   });
 });
 
