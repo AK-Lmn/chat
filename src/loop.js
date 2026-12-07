@@ -79,6 +79,32 @@ async function formScriptError(html) {
     ? `The form script calls .${method}(), a jQuery method. Use element.classList.add(), .remove(), or .toggle() on native elements, then publish again.`
     : '';
 }
+// Free models sometimes escape a file twice, so a script or stylesheet arrives as one line with the text "\n" between
+// statements: a SyntaxError, and CSS rules that never match (#671). Such a file is decoded once before it is written.
+// Strings and regex literals are kept as they are, so a "\n" a program really means is never turned into a line break.
+// A "/" starts a regex only where a value can start; elsewhere it is a division.
+const CODE_TOKEN = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/(?:(?!\\n)[^\n])*|\/(?<=(?:^|[(,=:[!&|?{};+\-*%>~^]|\\n|return|typeof|case)[ \t\r\n]*\/)(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/|\\([nrt])/g;
+const ESCAPED = { n: '\n', r: '', t: '\t' };
+const decodeCode = (code) => code.replace(CODE_TOKEN, (token, c) => (c ? ESCAPED[c] : token));
+const mostlyLiteral = (text) => (text.match(/\\n/g)?.length ?? 0) > (text.match(/\n/g)?.length ?? 0);
+// A "\n" outside strings, comments and regexes is not valid JavaScript, with or without semicolons.
+const escapedCode = (code) => mostlyLiteral(code) && [...code.matchAll(CODE_TOKEN)].filter((m) => m[1] === 'n').length > 1;
+export function unescapeFile(path, content) {
+  const kind = String(path).toLowerCase().match(/\.(html?|css|js|mjs)$/)?.[1];
+  if (!kind) return content;
+  if (!kind.startsWith('htm')) return escapedCode(content) ? decodeCode(content) : content;
+  // Markup can show a "\n" as text, so only one where a line of markup or code ends counts.
+  const page = mostlyLiteral(content) && (content.match(/(?:[;{}>]|\*\/)[ \t]*\\n/g)?.length ?? 0) > 1;
+  // In a page, quotes in the text are not strings: only scripts and styles are read as code, each judged on its own too.
+  return content
+    .split(/(<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)\b[^>]*>)/i)
+    .map((part, i) => {
+      if (i % 2) return page || escapedCode(part) ? decodeCode(part) : part;
+      return page ? part.replace(/\\([nrt])/g, (_, c) => ESCAPED[c]) : part;
+    })
+    .join('');
+}
+
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))?.slice(1).find((v) => v != null);
 export async function inlineLocal(html, pagePath, read) {
   const dir = String(pagePath).includes('/') ? String(pagePath).replace(/\/[^/]*$/, '/') : '';
@@ -1052,8 +1078,10 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           messages.push({ role: 'user', content: `${fence(JSON.stringify(shown), 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
-        const r = await computer.write(podId, action.path, action.content);
-        shown = r.error ? { error: r.error } : { written: action.path };
+        const content = unescapeFile(action.path, action.content);
+        const r = await computer.write(podId, action.path, content);
+        const note = content === action.content ? {} : { note: 'The file was escaped twice; the text \\n was saved as line breaks.' };
+        shown = r.error ? { error: r.error } : { written: action.path, ...note };
       } else if (action.type === 'video') {
         emit({ type: 'video_start', title: action.spec.title, scenes: action.spec.scenes.length });
         const made = await makeVideo({ computer, podId, spec: action.spec, save: saveVideo, emit });

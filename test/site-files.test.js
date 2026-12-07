@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { appPage } from '../src/page.js';
-import { inlineLocal, localImages, MAX_LAYOUT_BYTES, runTask } from '../src/loop.js';
+import { inlineLocal, localImages, MAX_LAYOUT_BYTES, runTask, unescapeFile } from '../src/loop.js';
 import { SYSTEM } from '../src/prompt.js';
 
 const scripted = (...texts) => { let i = 0; return async () => ({ text: texts[Math.min(i++, texts.length - 1)] }); };
@@ -154,4 +154,67 @@ describe('the "What" guess from the request', () => {
     expect(guess('Build a tip calculator web page with a dark theme.')).toBe('A small app');
     expect(guess('a booking app for my salon')).toBe('A small app');
   });
+});
+
+describe('a file escaped twice is written with real line breaks (#671)', () => {
+  const real = "const countEl = document.getElementById('count');\nlet count = 0;\n// don't reset\nbtn.addEventListener('click', () => {\n  countEl.textContent = ++count;\n});\n";
+  const twice = real.replaceAll('\n', '\\n');
+
+  test('a script is decoded and parses', () => {
+    expect(() => new Function(twice)).toThrow(SyntaxError);
+    expect(unescapeFile('~/c/app.js', twice)).toBe(real);
+  });
+
+  test('a stylesheet and a page are decoded, and a "\\n" inside a string stays', () => {
+    expect(unescapeFile('s.css', '.a {\\n  color: red;\\n}\\n')).toBe('.a {\n  color: red;\n}\n');
+    expect(unescapeFile('i.html', '<p>it\'s</p>\\n<script>\\nconst a = x.join("\\n");\\n</script>\\n<p>\'</p>'))
+      .toBe('<p>it\'s</p>\n<script>\nconst a = x.join("\\n");\n</script>\n<p>\'</p>');
+  });
+
+  test('correct files and other kinds of file are left alone', () => {
+    for (const [path, content] of [
+      ['a.js', 'const t = s.split("\\n").join(\'{\\n};\\n\');'],
+      ['a.js', 'x.split(/\\r\\n|\\n/);'],
+      ['a.js', `${real}out("a;\\n");`],
+      ['notes.md', twice],
+    ]) expect(unescapeFile(path, content)).toBe(content);
+  });
+
+  test('the write action stores the decoded file', async () => {
+    const files = {};
+    const computer = {
+      start: async () => ({ status: 201, data: { id: 'p1', provider: 'upstash' } }),
+      stop: async () => ({ status: 200, data: {} }),
+      write: async (id, path, content) => ((files[path] = content), { status: 200, data: {} }),
+    };
+    await runTask({
+      task: 'make a click counter page', computer, origin: 'https://chat.test',
+      model: scripted(JSON.stringify({ write: { path: '~/c/app.js', content: twice } }), '{"say": "Done."}'),
+    });
+    expect(files['~/c/app.js']).toBe(real);
+  });
+});
+
+test('a script end tag with a space still ends the code part', () => {
+  const page = String.raw`<body>\n<script>let a = 'x\ny';\nrun(a);\n</script >\n<p>it's done</p>\n</body>`;
+  const out = unescapeFile('index.html', page);
+  expect(out).toContain(String.raw`'x\ny'`);
+  expect(out).toContain("<p>it's done</p>\n</body>");
+});
+
+test('a "\n" inside a regex literal stays, and a quote in one does not hide the code after it', () => {
+  const minified = String.raw`a.replace(/;\n/g,"");b.split(/}\n/);`;
+  expect(unescapeFile('a.js', minified)).toBe(minified);
+  const quote = 's.replace(/"/g,\'q\');\nlet a = 1;\nlet b = "x";\n';
+  expect(unescapeFile('a.js', quote.replaceAll('\n', '\\n'))).toBe(quote);
+  const page = String.raw`<body>\n<p>a</p>\n<script>const re=/\n/;</script>\n</body>`;
+  expect(unescapeFile('i.html', page)).toContain(String.raw`const re=/\n/;`);
+});
+
+test('a script without semicolons, alone or inside a correct page, is decoded', () => {
+  const js = 'const a = 1\nconst b = 2\nrender()\n';
+  const twice = js.replaceAll('\n', '\\n');
+  expect(unescapeFile('a.js', twice)).toBe(js);
+  const markup = (script) => `<body>\n<pre>a\\nb</pre>\n<script>${script}</script>\n</body>\n`;
+  expect(unescapeFile('i.html', markup(twice))).toBe(markup(js));
 });
