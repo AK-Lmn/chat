@@ -712,6 +712,61 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     emit({ type: 'answer', text });
     return await finish(text);
   }
+  const publishPage = async (path) => {
+    const r = await computer.read(podId, path);
+    if (r.error) return { error: r.error };
+    if (r.data.encoding !== 'utf8') return { error: 'that file is not text' };
+    const page = await inlineLocal(r.data.content, path, (p) => computer.read(podId, p));
+    if (page.missing.length) return { error: `the page links ${page.missing.join(', ')}, which could not be read next to it: write ${page.missing.length === 1 ? 'that file' : 'those files'} first, then publish again` };
+    const formError = await formScriptError(page.html);
+    if (formError) return { error: formError };
+    // A page that carries its pictures is bigger than a plain one: it gets the room a layout page with a photo has.
+    const made = await publish(withPageLang(page.html, lang), page.pictures ? { limit: MAX_LAYOUT_BYTES } : undefined);
+    if (made.error) return { error: made.error };
+    links.push(made.url);
+    return { published: made.url };
+  };
+  // About to end with a page written but no link: the computer stops with the answer, so publish the page first or the
+  // files are lost. No model call. `pending` is the last step's action: its write is done first, as the page may link it.
+  // The link is public and nobody asked for it, so never when the computer could hold private data (a GitHub token, an
+  // attached file, a git or gh command), and never for an app with an API.
+  const salvagePage = async (pending = null) => {
+    if (!podId || links.length || !building || ranApp || token || files.length || steps.some((s) => s.action.type === 'run' && /\b(git|gh)\b/.test(s.action.command))) return null;
+    const write = pending?.type === 'write' && !fliskGenerated(pending.path) ? pending : null;
+    const pages = [...steps.map((s) => s.written), write?.path].filter((p) => p && /\.html?$/i.test(p));
+    const path = pages.findLast((p) => /(^|\/)index\.html$/i.test(p)) || pages.at(-1);
+    if (!path) return null;
+    // Never throws: it also runs on the way out of a failed task, which still has to stop the computer.
+    try {
+      if (write) {
+        emit({ type: 'write', path: write.path, bytes: write.content.length });
+        const r = await computer.write(podId, write.path, write.content);
+        const done = r.error ? { error: r.error } : { written: write.path };
+        emit({ type: 'output', ...done });
+        steps.push({ action: write, ...done });
+        if (r.error) return null; // the old copy of that file would be published
+      }
+      emit({ type: 'publish', path });
+      const shown = await publishPage(path).catch((e) => ({ error: String(e?.message || e) }));
+      emit({ type: 'output', ...shown });
+      steps.push({ action: { type: 'publish', path }, ...shown });
+      if (!shown.published) return null;
+      stats.copy = true;
+      return shown.published;
+    } catch (e) {
+      console.warn('keeping the written page failed:', String(e?.message || e).slice(0, 200));
+      return null;
+    }
+  };
+  const keptNote = (url) => `I published what I had, it may be incomplete: ${url}`;
+  // Every way out on an error: the link goes out as the answer, next to the error.
+  const fail = async (error, kind) => {
+    const saved = await salvagePage();
+    const answer = saved ? keptNote(saved) : null;
+    if (answer) emit({ type: 'answer', text: answer });
+    emit({ type: 'error', error, ...(kind ? { kind } : {}) });
+    return await finish(answer, error);
+  };
   try {
     for (let step = 1; step <= maxSteps; step++) {
       emit({ type: 'thinking', step });
@@ -776,8 +831,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         }
       }
       if (reply.error) {
-        emit({ type: 'error', error: reply.error, kind: reply.kind });
-        return await finish(null, reply.error);
+        return await fail(reply.error, reply.kind);
       }
       messages.push({ role: 'assistant', content: reply.text });
       // Several independent lookups in one reply run side by side, so the task waits for the slowest, not for the sum, and the model
@@ -842,8 +896,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         const done = await Promise.all(jobs);
         const failed = done.find((d) => d && typeof d === 'object' && SUBREQUESTS_RE.test(d.error || ''));
         if (failed) {
-          emit({ type: 'error', error: SUBREQUESTS_USED, kind: 'subrequests' });
-          return await finish(null, SUBREQUESTS_USED);
+          return await fail(SUBREQUESTS_USED, 'subrequests');
         }
         const body = [...done.map((d) => (typeof d === 'object' ? d.text : d)), ...notes].map((t, i, all) => fence(`Result ${i + 1} of ${all.length}:\n${t}`, 'tool_output')).join('\n\n');
         messages.push({ role: 'user', content: `${body}\n\nNext action as JSON only (usually "say").` });
@@ -897,7 +950,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         continue;
       }
       // Search mode: a web search runs in the Worker (no computer), and the numbered sources go back to the model.
-      if (action.type === 'search') {
+      if (action.type === 'search' && !last) {
         if (mode !== 'search') {
           messages.push({ role: 'user', content: 'Web search is off in this mode. Use the computer or answer with "say".\n\nNext action as JSON only.' });
           continue;
@@ -949,6 +1002,8 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           step--;
           continue;
         }
+        const saved = last ? await salvagePage(action) : null;
+        if (saved) text = action.type === 'say' ? `${text}\n\n${keptNote(saved)}` : `I ran out of steps (${maxSteps}) before finishing. ${keptNote(saved)}`;
         emit({ type: 'answer', text });
         return await finish(text);
       }
@@ -976,8 +1031,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           }
           const r = await w.widget.run(w.input, { fetch: fetchImpl, citable, maps, gateway, webRead });
           if (r.error && SUBREQUESTS_RE.test(r.error)) {
-            emit({ type: 'error', error: SUBREQUESTS_USED, kind: 'subrequests' });
-            return await finish(null, SUBREQUESTS_USED);
+            return await fail(SUBREQUESTS_USED, 'subrequests');
           }
           if (r.error) {
             emit({ type: 'output', error: r.error });
@@ -1170,22 +1224,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       } else if (action.type === 'publish') {
         stats.copy = true;
         emit({ type: 'publish', path: action.path });
-        const r = await computer.read(podId, action.path);
-        const page = r.error || r.data.encoding !== 'utf8' ? null : await inlineLocal(r.data.content, action.path, (p) => computer.read(podId, p));
-        const formError = page && !page.missing.length ? await formScriptError(page.html) : '';
-        if (r.error) shown = { error: r.error };
-        else if (!page) shown = { error: 'that file is not text' };
-        else if (page.missing.length) shown = { error: `the page links ${page.missing.join(', ')}, which could not be read next to it: write ${page.missing.length === 1 ? 'that file' : 'those files'} first, then publish again` };
-        else if (formError) shown = { error: formError };
-        else {
-          // A page that carries its pictures is bigger than a plain one: it gets the room a layout page with a photo has.
-          const made = await publish(withPageLang(page.html, lang), page.pictures ? { limit: MAX_LAYOUT_BYTES } : undefined);
-          if (made.error) shown = { error: made.error };
-          else {
-            links.push(made.url);
-            shown = { published: made.url };
-          }
-        }
+        shown = await publishPage(action.path);
       } else {
         emit({ type: 'read', path: action.path });
         const r = await computer.read(podId, action.path);
@@ -1217,8 +1256,6 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     }
     return await finish(null, 'ran out of steps');
   } catch (e) {
-    const why = String(e?.message || e).slice(0, 200);
-    emit({ type: 'error', error: why });
-    return await finish(null, why);
+    return await fail(String(e?.message || e).slice(0, 200));
   }
 }
