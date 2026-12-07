@@ -18,6 +18,7 @@ export function applySchema({ sql, wrangler, log = console.log }) {
 if (import.meta.main) {
   applySchema({
     sql: readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'),
-    wrangler: (args) => execFileSync('bunx', ['wrangler@4', 'd1', 'execute', 'flisk-chat', '--remote', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }),
+    // Run the package runner through this runtime's own path instead of looking up "bunx" on PATH (S4036).
+    wrangler: (args) => execFileSync(process.execPath, ['x', 'wrangler@4', 'd1', 'execute', 'flisk-chat', '--remote', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }),
   });
 }
