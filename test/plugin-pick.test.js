@@ -1,9 +1,10 @@
-// A tap on a plugin row: every ready row does something (#908), the PDF and batch rows open their own Studio view (#914),
+// A tap on a plugin row: every ready row does something (#908), the PDF, batch and editor tool rows open their own Studio view (#914),
 // and a Flisk plugin that chat cannot run is not offered as ready (#909).
 import { expect, test } from 'bun:test';
 import catalog from '../plugins/catalog.json';
 import { pickPlugin, studioView } from '../web/src/Plugins.jsx';
 import { studioSrc } from '../web/src/Studio.jsx';
+import { parsePluginPhrase } from '../web/src/plugin-phrases.js';
 
 const row = (id) => catalog.plugins.find((p) => p.id === id);
 const taps = (p) => {
@@ -31,12 +32,20 @@ test('a coming-soon row does nothing', () => {
 });
 
 test('each Studio row opens the view it names', () => {
-  const views = { 'studio.merge-pdf': 'merge', 'studio.shrink-pdf': 'shrink', 'studio.watermark-pdf': 'mark', 'studio.photo-batch': 'photo', 'studio.crop': 'editor', 'studio.resize': 'editor' };
+  const views = { 'studio.merge-pdf': 'merge', 'studio.shrink-pdf': 'shrink', 'studio.watermark-pdf': 'mark', 'studio.photo-batch': 'photo', 
+    'studio.crop': 'editor/crop', 'studio.rotate-flip': 'editor/turn', 'studio.adjust': 'editor/adjust', 'studio.resize': 'editor/size', 'studio.text': 'editor/text',
+    'studio.remove-background': 'editor' };
   for (const [id, view] of Object.entries(views)) {
     expect(taps(row(id))[1]).toEqual(['onStudio', view]);
     expect(studioView(id)).toBe(view);
     expect(studioSrc('dark', view)).toBe('https://studio.flisk.si/?embed=1&mode=dark#' + view);
   }
+});
+
+test('the editor opened on a named tool still counts as the editor', () => {
+  for (const studio of ['editor', 'editor/crop', 'editor/turn'])
+    expect([studio, parsePluginPhrase('rotate right', { studio })?.answer]).toEqual([studio, expect.stringContaining('nothing changed')]);
+  expect(parsePluginPhrase('rotate right', { studio: 'merge' })).toBeNull();
 });
 
 test('Flisk plugins that chat cannot run are coming soon', () => {

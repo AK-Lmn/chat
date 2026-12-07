@@ -42,7 +42,7 @@ import {shopLinkOf, createShop, shopStateOf} from './shop-store.js';
 import {parseHeicCommand, isConvertibleFile} from './heic.js';
 import {SignPdfDialog} from './SignPdf.jsx';
 import {parseSignPdfCommand} from './sign-pdf.js';
-import {parsePluginPhrase} from './plugin-phrases.js';
+import {isEditor, parsePluginPhrase} from './plugin-phrases.js';
 import {parseStudioCommand} from './studio-commands.js';
 import {parseChatCommand} from './chat-commands.js';
 import {parseHistorySearchCommand, searchChatHistory, matchesChat, formatHistorySummary} from './history-search.js';
@@ -859,7 +859,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     return true;
   };
   const toStudio = (text) => {
-    const c = studio === 'editor' && parseStudioCommand(text);
+    const c = isEditor(studio) && parseStudioCommand(text);
     if (!c || c.cmd === 'makeIcons' || c.cmd === 'ocr') return false;
     return sendToStudio(studioFrame.current, c);
   };

@@ -51,8 +51,9 @@ function Tile({p}) {
   );
 }
 
-// Studio's own views (its address ends #<view>). Every other Studio row is a tool of the one-photo editor.
-const STUDIO_VIEWS = {'studio.merge-pdf': 'merge', 'studio.shrink-pdf': 'shrink', 'studio.watermark-pdf': 'mark', 'studio.photo-batch': 'photo'};
+// Studio's own views and editor tools (its address ends #<view>). Every other Studio row opens the one-photo editor.
+const STUDIO_VIEWS = {'studio.merge-pdf': 'merge', 'studio.shrink-pdf': 'shrink', 'studio.watermark-pdf': 'mark', 'studio.photo-batch': 'photo',
+  'studio.crop': 'editor/crop', 'studio.rotate-flip': 'editor/turn', 'studio.adjust': 'editor/adjust', 'studio.resize': 'editor/size', 'studio.text': 'editor/text'};
 export const studioView = (id) => STUDIO_VIEWS[id] || 'editor';
 
 // What a tap on a row does. A ready row without a tool of its own puts its phrase in the message box.
