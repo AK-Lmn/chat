@@ -175,6 +175,74 @@ export function localImages(html) {
   return [...String(html ?? '').matchAll(/<img\b[^>]*>/gi)].map((m) => attr(m[0], 'src')).filter((src) => src == null || src === '' || LOCAL(src));
 }
 
+// External resources (http(s):// or //) in src, srcset, stylesheet href, or CSS url()/@import are blocked by the published page's CSP
+// (default-src 'unsafe-inline' data: blob:; connect-src 'none') and would leak visitor IPs to third parties.
+const EXTERNAL_URL = /^(?:https?:)?\/\//i;
+function stripCssComments(css) {
+  let out = '';
+  let quote = '';
+  let escaped = false;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (quote) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+    } else if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      if (end === -1) break;
+      out += ' ';
+      i = end + 1;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+// The browser loads nothing from inside a comment. One pass by position, so cutting a comment never joins text into a new one.
+function stripHtmlComments(html) {
+  const [first, ...rest] = html.split('<!--');
+  return first + rest.map((part) => (part.includes('-->') ? part.slice(part.indexOf('-->') + 3) : part)).join(' ');
+}
+export function externalAssets(html) {
+  const s = stripHtmlComments(String(html ?? ''));
+  const found = [];
+  for (const m of s.matchAll(/<(?:img|script|source|video|audio|iframe|embed)\b[^>]*>/gi)) {
+    const src = attr(m[0], 'src');
+    if (src && EXTERNAL_URL.test(src.trim())) found.push(src.trim());
+    if (/^<(?:img|source)\b/i.test(m[0])) {
+      const srcset = attr(m[0], 'srcset');
+      if (srcset) {
+        for (const entry of srcset.split(',')) {
+          const u = entry.trim().split(/\s+/)[0];
+          if (u && EXTERNAL_URL.test(u)) found.push(u);
+        }
+      }
+    }
+  }
+  for (const m of s.matchAll(/<link\b[^>]*>/gi)) {
+    if (!/\bstylesheet\b/i.test(attr(m[0], 'rel') || '')) continue;
+    const href = attr(m[0], 'href');
+    if (href && EXTERNAL_URL.test(href.trim())) found.push(href.trim());
+  }
+  const cssBlocks = [
+    ...[...s.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]),
+    ...[...s.matchAll(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map((m) => m[1] ?? m[2] ?? ''),
+  ];
+  for (const rawCss of cssBlocks) {
+    const css = stripCssComments(rawCss);
+    for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
+      const u = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? '').trim();
+      if (u && EXTERNAL_URL.test(u)) found.push(u);
+    }
+  }
+  return [...new Set(found)];
+}
+
 // Files Flisk writes itself (the same list as flisk's cli/src/utils/generated-paths.ts). Flisk rewrites them on the
 // next `flisk up`, so an edit there is lost or blocks the start: refuse it and say which input to change instead.
 export function fliskGenerated(path) {
@@ -712,7 +780,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     emit({ type: 'answer', text });
     return await finish(text);
   }
-  const publishPage = async (path) => {
+  const publishPage = async (path, { canRetry = true } = {}) => {
     const r = await computer.read(podId, path);
     if (r.error) return { error: r.error };
     if (r.data.encoding !== 'utf8') return { error: 'that file is not text' };
@@ -720,6 +788,9 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     if (page.missing.length) return { error: `the page links ${page.missing.join(', ')}, which could not be read next to it: write ${page.missing.length === 1 ? 'that file' : 'those files'} first, then publish again` };
     const formError = await formScriptError(page.html);
     if (formError) return { error: formError };
+    // Only while the model can still fix it: a salvaged page with a missing picture beats no page at all.
+    const external = canRetry ? externalAssets(page.html) : [];
+    if (external.length) return { error: `the page loads external resources blocked by its CSP (${external.slice(0, 3).join(', ')}): replace external images, fonts, stylesheets and scripts with inline SVG, CSS gradients, data: URIs or inline <style>/<script>, then publish again` };
     // A page that carries its pictures is bigger than a plain one: it gets the room a layout page with a photo has.
     const made = await publish(withPageLang(page.html, lang), page.pictures ? { limit: MAX_LAYOUT_BYTES } : undefined);
     if (made.error) return { error: made.error };
@@ -749,7 +820,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         if (r.error) return null; // the old copy of that file would be published
       }
       emit({ type: 'publish', path });
-      const shown = await publishPage(path).catch((e) => ({ error: String(e?.message || e) }));
+      const shown = await publishPage(path, { canRetry: false }).catch((e) => ({ error: String(e?.message || e) }));
       emit({ type: 'output', ...shown });
       steps.push({ action: { type: 'publish', path }, ...shown });
       if (!shown.published) return null;

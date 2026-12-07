@@ -1,10 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { appPage } from '../src/page.js';
-import { inlineLocal, localImages, MAX_LAYOUT_BYTES, runTask, unescapeFile } from '../src/loop.js';
+import { externalAssets, inlineLocal, localImages, MAX_LAYOUT_BYTES, runTask, unescapeFile } from '../src/loop.js';
 import { SYSTEM } from '../src/prompt.js';
 
 const scripted = (...texts) => { let i = 0; return async () => ({ text: texts[Math.min(i++, texts.length - 1)] }); };
 const disk = (files) => async (path) => (path in files ? { status: 200, data: { encoding: 'utf8', content: files[path] } } : { error: `No such file: ${path}` });
+const mockComputer = (files = {}) => ({
+  start: async () => ({ status: 201, data: { id: 'p1', provider: 'upstash' } }),
+  stop: async () => ({ status: 200, data: {} }),
+  run: async () => ({ status: 200, data: { exitCode: 0, stdout: '', stderr: '' } }),
+  write: async (id, path, content) => ((files[path] = content), { status: 200, data: {} }),
+  read: async (id, path) => disk(files)(path),
+});
 
 describe('a site written as separate files is published as one page', () => {
   test('stylesheets and scripts next to the page are put into it; other links stay', async () => {
@@ -74,14 +81,7 @@ describe('a site written as separate files is published as one page', () => {
   });
 
   test('bakery replay (2026-11-14): index.html, styles.css and app.js published as one page, no Flisk', async () => {
-    const files = {};
-    const computer = {
-      start: async () => ({ status: 201, data: { id: 'p1', provider: 'upstash' } }),
-      stop: async () => ({ status: 200, data: {} }),
-      run: async () => ({ status: 200, data: { exitCode: 0, stdout: '', stderr: '' } }),
-      write: async (id, path, content) => ((files[path] = content), { status: 200, data: {} }),
-      read: async (id, path) => disk(files)(path),
-    };
+    const computer = mockComputer();
     const page = '<html><head><link rel="stylesheet" href="styles.css"></head><body><h1>Hearth &amp; Crumb</h1>' + '<section>Fresh bread every morning.</section>'.repeat(40) + '<script src="app.js"></script></body></html>';
     const model = scripted(
       JSON.stringify({ write: { path: '~/site/index.html', content: page } }),
@@ -138,6 +138,66 @@ describe('the recipe names where the files go', () => {
 
   test('"What: A website" is a show-only page, never a Flisk app', () => {
     expect(SYSTEM).toContain('When the answers say "What: A website", it is a show-only website');
+  });
+
+  test('self-contained HTML instructions forbid external images, fonts, stylesheets and scripts', () => {
+    expect(SYSTEM).toContain('no external images, fonts, stylesheets or scripts');
+    expect(SYSTEM).toContain('inline SVG, CSS gradients or data: URIs');
+  });
+});
+
+describe('externalAssets blocks CSP-blocked external resources on publish', () => {
+  test('flags http(s):// and // URLs in src, srcset, stylesheet href, and CSS url()/@import, while ignoring comments, data:, #id, and <a> links', () => {
+    const html = [
+      '<html><head>',
+      '<!-- old hero: <img src="https://example.com/old.jpg"> -->',
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">',
+      '<link rel="icon" href="https://example.com/favicon.ico">',
+      '<style>/* @import "https://example.test/unused.css"; */ @import "https://fonts.example/import.css"; .hero{background:url("https://cdn.example.com/bg.jpg")} .ok{background:url(data:image/svg+xml;base64,AAAA)} .clip{clip-path:url(#c)}</style>',
+      '</head><body>',
+      '<img src="https://via.placeholder.com/300x200/ddd/666" srcset="https://cdn.example.com/hero.jpg 1x, https://cdn.example.com/hero2x.jpg 2x" alt="Candle">',
+      '<picture><source srcset="https://cdn.example.com/source.webp 1x"></picture>',
+      '<img src="data:image/png;base64,AAAA" alt="Inline">',
+      '<div style="background-image:url(\'//cdn.example.com/p.png\')"></div>',
+      '<script src="http://cdn.example.com/app.js"></script>',
+      '<a href="https://example.com">Outbound link</a>',
+      '</body></html>',
+    ].join('');
+    expect(externalAssets(html)).toEqual([
+      'https://via.placeholder.com/300x200/ddd/666',
+      'https://cdn.example.com/hero.jpg',
+      'https://cdn.example.com/hero2x.jpg',
+      'https://cdn.example.com/source.webp',
+      'http://cdn.example.com/app.js',
+      'https://fonts.googleapis.com/css2?family=Inter',
+      'https://fonts.example/import.css',
+      'https://cdn.example.com/bg.jpg',
+      '//cdn.example.com/p.png',
+    ]);
+    expect(externalAssets('<style>/* @import "https://example.test/unused.css"; */ body{color:navy}</style>')).toEqual([]);
+  });
+
+  test('publish rejects external placeholder/srcset/@import resources and succeeds once replaced with inline SVG', async () => {
+    const computer = mockComputer();
+    const bad = '<html><body><h1>Candle Shop</h1><img srcset="https://cdn.example.com/hero.jpg 1x" src="https://via.placeholder.com/300x200/ddd/666" alt="Soy Candle"></body></html>';
+    const good = '<html><body><!-- <img src="https://example.com/old.jpg"> --><h1>Candle Shop</h1><img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22/%3E" alt="Soy Candle"></body></html>';
+    const published = [];
+    const out = await runTask({
+      task: 'make a candle shop page',
+      computer,
+      model: scripted(
+        JSON.stringify({ write: { path: '~/site/index.html', content: bad } }),
+        '{"publish": "~/site/index.html"}',
+        JSON.stringify({ write: { path: '~/site/index.html', content: good } }),
+        '{"publish": "~/site/index.html"}',
+        '{"say": "https://chat.flisk.si/s/abc"}',
+      ),
+      publish: async (html) => (published.push(html), { url: 'https://chat.flisk.si/s/abc' }),
+    });
+    expect(out.stats.errors).toBe(1);
+    expect(published).toHaveLength(1);
+    expect(published[0]).toContain('data:image/svg+xml');
+    expect(externalAssets(published[0])).toEqual([]);
   });
 });
 
