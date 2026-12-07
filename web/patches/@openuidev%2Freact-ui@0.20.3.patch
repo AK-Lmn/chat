@@ -1,0 +1,32 @@
+diff --git a/dist/genui-lib/index.mjs b/dist/genui-lib/index.mjs
+index 370be5265c403a036db5c7904a0a3b9aa8501c77..37b08559662b9123682922e7f31d418976ec60a5 100644
+--- a/dist/genui-lib/index.mjs
++++ b/dist/genui-lib/index.mjs
+@@ -577,7 +577,7 @@ const CardSourceContext = createContext(void 0);
+ const getFaviconUrl = (url) => {
+ 	try {
+ 		if (!url) return "";
+-		return `https://www.google.com/s2/favicons?sz=128&domain=${new URL(url).hostname}`;
++		return "";
+ 	} catch {
+ 		return "";
+ 	}
+@@ -13823,7 +13823,8 @@ const Slider = defineComponent({
+ 		const field = useStateField(props.name, props.value);
+ 		const rules = React.useMemo(() => parseStructuredRules(props.rules), [props.rules]);
+ 		const hasRules = rules.length > 0;
+-		const value = field.value ?? props.defaultValue;
++		const held = field.value ?? props.defaultValue;
++		const value = typeof held === "number" ? [held] : held;
+ 		React.useEffect(() => {
+ 			if (!isStreaming && hasRules && formValidation) {
+ 				formValidation.registerField(field.name, rules, () => field.value);
+@@ -13846,7 +13847,7 @@ const Slider = defineComponent({
+ 			step: props.step,
+ 			defaultValue: value != null ? value : void 0,
+ 			onValueCommit: (vals) => {
+-				field.setValue(vals);
++				field.setValue(typeof field.value === "number" ? vals[0] : vals);
+ 				if (hasRules) formValidation?.validateField(field.name, vals[0], rules);
+ 			},
+ 			disabled: isStreaming,

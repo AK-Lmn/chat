@@ -21,6 +21,7 @@ export const ANSWER_MODES = [
 
 import {ASK_QUESTIONS, frame, readSlash} from './modes-logic.js';
 import {shownText, resetText} from './events.js';
+import {plainAnswer} from '../../src/openui-text.js';
 export {ASK_QUESTIONS, frame, readSlash};
 
 // True while ⌘ (or Ctrl) is held for a moment, or a ⌘ shortcut is pressed. Release, or leaving the window, hides it.
@@ -198,6 +199,12 @@ export function AskFirst({task, onDone, onSkip}) {
   );
 }
 
+// The start of the long answer, in words: never an interface program.
+export const longPreview = (t) => {
+  const text = plainAnswer(shownText(t) || '');
+  return text.length > 400 ? text.slice(0, 400) + '\u2026' : text;
+};
+
 // "Take your time": under the quick answer, a pill shows the long run. Hover or focus opens a card; when it is ready the card
 // opens by itself and Switch (or Option+Enter on the latest one) replaces the quick answer with it.
 export function LongPill({long, onSwitch, isLast}) {
@@ -212,7 +219,7 @@ export function LongPill({long, onSwitch, isLast}) {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [done, isLast, onSwitch]);
-  const text = shownText(long.t) || '';
+  const text = longPreview(long.t);
   const limitMsg = limit ? [limit.error, limit.resetsIn ? 'Resets in ' + resetText(limit.resetsIn) + '.' : ''].filter(Boolean).join(' ') : '';
   const label = switched ? 'Showing the long answer' : state === 'done' ? 'Long answer is ready' : state === 'error' ? (limitMsg || 'The long answer did not finish') : 'Long answer is cooking\u2026';
   const busy = state !== 'done' && state !== 'error' && !switched;
@@ -223,7 +230,7 @@ export function LongPill({long, onSwitch, isLast}) {
           <Card padding={3}>
             <VStack gap={2}>
               <Text weight="semibold">{state === 'done' ? 'Long answer' : state === 'error' ? (limit ? 'Daily limit reached' : 'It did not finish') : long.t.status || 'Working'}</Text>
-              {(limitMsg || text) && <Text size="xsm" color="secondary">{limitMsg || (text.length > 400 ? text.slice(0, 400) + '\u2026' : text)}</Text>}
+              {(limitMsg || text) && <Text size="xsm" color="secondary">{limitMsg || text}</Text>}
               {done && <HStack gap={2}><Button label={'Switch to this answer  \u2325\u21b5'} size="sm" variant="primary" onClick={onSwitch} /></HStack>}
             </VStack>
           </Card>

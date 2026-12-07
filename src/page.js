@@ -10,6 +10,34 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // JSON inside a <script>: no "</script>" or "<!--" can close it early.
 const inlineJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 
+// /classic cannot draw an interface (docs/adr/0004): each saved openui block is shown as one line instead. The page gets this
+// function's own source, so it uses nothing from outside itself. The fence rules are those of splitUi in openui-text.js.
+export function classicUi(text) {
+  const lines = String(text).split('\n'), out = [];
+  let ui = false, quote = false, other = '';
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
+    if (ui) {
+      if (!quote && /^[ \t]*```+[ \t]*\r?$/.test(line)) { ui = false; continue; }
+      for (let i = 0, q = quote ? '"' : ''; i < line.length; i++) {
+        const c = line[i];
+        if (q) { if (c === '\\') i++; else if (c === q) q = ''; }
+        else if (c === '"' || c === "'") q = c;
+        else if (c === '#' || (c === '/' && line[i + 1] === '/')) break;
+        quote = q === '"';
+      }
+      continue;
+    }
+    const m = /^[ \t]*(`{3,}|~{3,})([^\n]*?)\r?$/.exec(line);
+    if (other) { if (m && m[1].indexOf(other) === 0 && !m[2].trim()) other = ''; }
+    else if (/^[ \t]*```[ \t]*(?:openui-lang|openui)[ \t]*\r?$/.test(line)) { ui = true; quote = false; out.push('(Interactive view: open this chat in the new chat)'); continue; }
+    else if (n === lines.length - 1 && line.trim().charAt(0) === '`' && '```openui-lang'.indexOf(line.trim()) === 0) continue;
+    else if (m && !(m[1][0] === '`' && m[2].indexOf('`') >= 0)) other = m[1];
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 // Providers a user can paste one key for. `url` is where that provider shows API keys.
 export const PROVIDER_CARDS = [
   { id: 'daytona', label: 'Daytona', url: 'https://app.daytona.io/dashboard/keys', note: 'Sign in with GitHub or Google. Free credit.' },
@@ -683,7 +711,8 @@ const picture=(src,alt)=>{const f=node('figure','gimg'),a=document.createElement
     const u=URL.createObjectURL(b),im2=new Image();im2.onload=()=>{const c=document.createElement('canvas');c.width=c.height=1024;c.getContext('2d').drawImage(im2,0,0,1024,1024);URL.revokeObjectURL(u);c.toBlob((p)=>p?give(p,'png'):give(b,'svg'),'image/png');};im2.onerror=()=>give(b,'svg');im2.src=u;
   }catch(e){window.open(src,'_blank','noopener');}};
   bar.appendChild(sv);f.append(a,bar);return f;};
-const md=(n,text)=>{n.textContent='';const L=String(text).split('\\n');let i=0;
+${classicUi.toString()}
+const md=(n,text)=>{n.textContent='';const L=classicUi(text).split('\\n');let i=0;
   const cells=(l)=>l.trim().replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(c=>c.trim());
   while(i<L.length){const l=L[i];
     if(!l.trim()){i++;continue;}

@@ -1,0 +1,15 @@
+/* The host's own rules for an interface (docs/adr/0004). The library's styles are layered, so these win. */
+.openui-scope{max-width:100%;min-width:0;overflow-x:auto;text-shadow:none;text-align:start;color:var(--openui-text-neutral-primary)}
+/* Wide tables and charts scroll inside the answer on a phone instead of widening the page. */
+.openui-scope .openui-table-container,.openui-scope .openui-scrollable-table-scroll-container,.openui-scope .openui-editable-table-scroll-container{max-width:100%;overflow-x:auto}
+.openui-scope [class*="-chart-container"]{max-width:100%}
+/* Charts are drawn left to right; mirroring them is not supported upstream. */
+.openui-scope [class*="-chart"],[class*="openui-chart"][class*="-tooltip"]{direction:ltr}
+.openui-host-text{white-space:pre-wrap}
+.openui-host-refusal,.openui-host-error,.openui-host-link{margin:8px 0;padding:8px 12px;border:1px solid var(--openui-border-default,rgba(127,127,127,.35));border-radius:8px}
+.openui-host-link{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.openui-host-link span{flex:1 1 100%;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:13px}
+.openui-host-link a{color:inherit;text-decoration:underline}
+.openui-host-link a,.openui-host-link button,.openui-host-error button{min-height:32px;display:inline-flex;align-items:center}
+.openui-host-link button,.openui-host-error button{border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;padding:0 10px;cursor:pointer}
+@media (pointer:coarse){.openui-host-link a,.openui-host-link button,.openui-host-error button{min-height:44px}}

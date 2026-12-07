@@ -9,6 +9,9 @@ import { forgetGithubToken, loadGithubToken, saveGithubToken } from './github.js
 import { loadLogins } from './ai-logins.js';
 import { forgetLinearKey, linearAuthorizeUrl, linearOauthDone, linearOauthOn, loadLinearKey, runConnector, saveLinearKey } from './connectors.js';
 import { THREE_SRC, TEXTURES } from './earth.js';
+import { cleanErrors, cleanPatch, fixMessages } from './openui-fix.js';
+import { MAX_PROGRAM } from './openui-text.js';
+import { UI_TOOLS, runUiTool } from './openui-tools.js';
 import { fleetClient } from './fleet.js';
 import { BYO_STEPS, GITHUB_STEPS, cleanFiles, MAX_STEPS, MAX_TASK, runTask } from './loop.js';
 import { runWithAltText } from './alt-text.js';
@@ -751,6 +754,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     '/api/talk/warm',
     '/api/talk',
     '/api/memo',
+    '/api/ui-tool',
+    '/api/ui-fix',
   ]).has(path) || /^\/api\/connectors\/pending\/[A-Za-z0-9_-]{1,64}\/approve$/.test(path);
 
   if (apiPath && !knownApiPath) return json(404, { error: 'not found' });
@@ -917,7 +922,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (admitted.refuse) return { refuse: { status: 429, ...admitted.refuse } };
       const { m, refund } = admitted;
       overQuota(env, 'computer', { anon, id: await who(login) }).catch(() => {}); // counted for Usage today, never refused
-      return { model: m.ask, settle: () => refund(), maxSteps: chosen.free ? MAX_STEPS : BYO_STEPS, vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen) };
+      return { model: m.ask, free: !!chosen.free, settle: () => refund(), maxSteps: chosen.free ? MAX_STEPS : BYO_STEPS, vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen) };
     };
     const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
     if (waitUntil) waitUntil(job);
@@ -1059,7 +1064,9 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (heard) history.push({ role: 'user', content: fence(heard, 'task') });
       // A typed turn has no Whisper hint, so the words of the last message settle the language, not a stale one from the page.
       else { const last = history[history.length - 1]; if (last?.role === 'user') lang = resolveLang({ text: String(last.content || ''), sticky: lang, ui: body?.ui }); }
-      const messages = talkMessages(history, lang, body?.memo);
+      // A page that can draw an interface says so: a spoken ask for one is then handed to typed chat.
+      const genui = body?.genui === true;
+      const messages = talkMessages(history, lang, body?.memo, { genui });
       const note = await weatherNote(messages[messages.length - 1]?.content, fetchImpl, placeFrom(request.cf), { env, login });
       if (note) messages[0] = { role: 'system', content: `${messages[0].content}\n${note}` };
       if (messages.length < 2 || messages[messages.length - 1].role !== 'user') return json(400, { error: 'say something first' });
@@ -1077,13 +1084,13 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         void emit({ heard, lang });
         const last = heard || String(messages[messages.length - 1]?.content || '');
         // An answer to "build me ..." is read after it is whole: only its first sentence is spoken, and a model may answer in JSON.
-        const split = sentenceSplitter({ hold: asksBuild(last) });
+        const split = sentenceSplitter({ hold: asksBuild(last, { genui }) });
         let deltas = 0, saidCount = 0;
         const job = (async () => {
           const r = await modelFrom(env, fetchImpl, chosen, freeModelOpts(env, await who(login), anon))(messages, { onDelta: (d) => { deltas++; for (const s of split.push(d)) { if (saidCount >= MAX_TALK_SENTENCES) break; const t = spokenReply(s); if (t) { saidCount++; void emit({ say: t }); } } } });
           timed('llm', t1);
           if (r.error) { void emit({ error: r.error, kind: r.kind }); return; }
-          const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages);
+          const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages, { genui });
           if (!text) { void emit({ error: 'the model sent an empty answer' }); return; }
           // A model that streamed has said all but its last words; one that cannot (the free AI) sends the whole answer now.
           const rest = deltas && split.live && !build ? split.flush().map(spokenReply).filter(Boolean).slice(0, Math.max(0, MAX_TALK_SENTENCES - saidCount)) : splitReply(text);
@@ -1101,7 +1108,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       // Server-Timing says which step of a slow turn was slow (Whisper or the model).
       const withTiming = (res) => { res.headers.set('server-timing', timing.join(', ')); return res; };
       if (r.error) return withTiming(json(502, { error: r.error, kind: r.kind }));
-      const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages);
+      const { text, build } = talkReply(r.text, heard || String(messages[messages.length - 1]?.content || ''), messages, { genui });
       return withTiming(text ? json(200, { heard, lang, text, ...(build ? { build } : {}) }) : json(502, { error: 'the model sent an empty answer' }));
     }
 
@@ -1116,6 +1123,29 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (r.error) return json(502, { error: r.error });
       const memo = cleanMemo(r.text);
       return memo ? json(200, { memo }) : json(502, { error: 'empty summary' });
+    }
+
+    // Errors here reuse sentences every language already has.
+    // A Query or Mutation of an interface in an answer (docs/adr/0004): read-only, allowlisted tools, no model.
+    if (path === '/api/ui-tool') {
+      const body = (await readJson(request)) || {};
+      if (!UI_TOOLS.includes(body.name)) return json(400, { error: 'not found' });
+      if (await overQuota(env, 'connector', { anon, id: await who(login) })) return json(429, { error: 'connector limit for today' });
+      return json(200, await runUiTool(body.name, body.args, { fetch: fetchImpl, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, search: webCalls(env, login, fetchImpl).search }));
+    }
+
+    if (path === '/api/ui-fix') {
+      const body = (await readJson(request)) || {};
+      const program = typeof body.program === 'string' ? body.program : '';
+      const errors = cleanErrors(body.errors);
+      if (!program.trim() || program.length > MAX_PROGRAM || !errors.length) return json(400, { error: 'not allowed' });
+      const chosen = resolveModel(body.ai);
+      if (chosen.error) return json(400, { error: chosen.error, kind: chosen.kind });
+      if (chosen.free && (await overQuota(env, 'memo', { anon, id: await who(login) }))) return json(429, { error: 'memo limit for today' });
+      const r = await modelFrom(env, fetchImpl, chosen, freeModelOpts(env, await who(login), anon))(fixMessages({ program, errors, lang: String(body.lang || '').slice(0, 8) }));
+      if (r.error) return json(502, { error: r.error, kind: r.kind });
+      const patch = cleanPatch(r.text);
+      return patch ? json(200, { patch }) : json(502, { error: 'the model sent an empty answer' });
     }
 
     if (path === '/api/run') {
@@ -1166,13 +1196,14 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       // while the model works. Steps stay held: they are dropped if the task turns out to need a computer.
       const emit = (e) => { if (!noPod && e.type === 'pod_starting') who(login).then((id) => overQuota(env, 'computer', { anon, id })).catch(() => {}); if (!noPod || EARLY_EVENTS.has(e.type)) return send(e); if (needPod) return; if (e.type === 'pod_starting') { needPod = true; buffered = []; return; } buffered.push(e); };
       const computer = noPod ? { ...fleet, start: async () => ({ error: ['needs', 'a computer'].join(' ') }) } : fleet;
-      const github = anon ? null : { login, ...((await loadGithubToken(env, login).catch(() => null)) || {}) };
+      // A button's message is model text (docs/adr/0004): that turn gets no GitHub token.
+      const github = body.fromUi === true ? undefined : anon ? null : { login, ...((await loadGithubToken(env, login).catch(() => null)) || {}) };
       const heuristicLang = resolveLang({ text: task, sticky: String(body?.lang || '').slice(0, 8), ui: body?.ui });
       // Jev names the language and the kind of ask; the word lists only win when they are certain (Ukrainian vs Russian words).
       const decision = await (decide(env)?.(task, { needLang: !detectLang(task) }) ?? null);
       const turnLang = decision?.lang && !detectLang(task) ? decision.lang : heuristicLang;
       if (decision?.lang && heuristicLang && decision.lang !== heuristicLang) await sendTrace(env, { route: '/api/run', kind: 'unexpected', why: `Jev says ${decision.lang}, word lists say ${heuristicLang}`, lang: turnLang }, fetchImpl);
-      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), ...webCalls(env, login, fetchImpl), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs, login), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
+      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), ...webCalls(env, login, fetchImpl), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), task, genui: body.genui === true ? { free: !!chosen.free } : null, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs, login), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
         .then(async (r) => {
           if (needPod) return;
           for (const e of buffered) send(e);

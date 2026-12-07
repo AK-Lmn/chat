@@ -48,13 +48,17 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts --cwd web
       - name: Build the web bundle (src/app.generated.js and public/_app are built, not committed)
         run: cd web && bun run build
+      - name: The committed interface prompts match the libraries (run the web build and commit)
+        run: git diff --exit-code --stat src/openui-prompt.generated.js
+      - name: Install Chromium for published page audits and the interface tests
+        run: bun x --no-install --ignore-scripts playwright install --with-deps chromium
       - name: Unit tests (the bigger-app test starts the generated services with node)
         run: bun test test
-      - name: Install Chromium for published page audits
-        run: bun x --no-install --ignore-scripts playwright install --with-deps chromium
       - name: Audit generated pages at mobile width
         run: bun scripts/published-mobile-qa.mjs
       - name: Check generated quiz interactions in Chromium
         run: bun scripts/quiz-qa.mjs
       - name: Check widget card contrast in every look
         run: node scripts/widget-contrast-qa.mjs
+      - name: Check interfaces in answers in Chromium (docs/adr/0004)
+        run: bun scripts/openui-qa.mjs

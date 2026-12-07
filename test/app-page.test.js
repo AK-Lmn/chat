@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { gzipSync } from 'node:zlib';
 import { appAsset, chatPage, appCsp, EARTH_PATH } from '../src/app-page.js';
-import { APP_JS, APP_CSS, APP_JS_PATH, APP_CSS_PATH, APP_FONTS } from '../src/app.generated.js';
+import { APP_JS, APP_CSS, APP_JS_PATH, APP_CSS_PATH, APP_FONTS, OPENUI_JS_PATH, OPENUI_CSS_PATH } from '../src/app.generated.js';
 
 test('the Astryx page links the app files and hands it the visitor facts', () => {
   const html = chatPage({ login: 'ada', connected: ['upstash'], models: [{ id: 'm' }], theme: 'earth' });
@@ -76,11 +76,21 @@ test('size budget: the page, the app and its fonts stay small (#351)', () => {
   // JS limit 585 -> 590 KB on 2026-12-06: the AI login picker row and runner land at 585.0 KB, right on the old limit.
   // JS limit stays 590 KB on 2026-12-06: the vault storage warning (saveSecret, keyPersisted, the session-only notice) adds about 1.5 KB (#851).
   // HTML limit 32 -> 34 KB on 2026-11-24: every page carries the settings dialog's CSS and script inline (33.1 KB now).
+  // JS limit 590 -> 600 KB on 2026-12-07: interfaces in answers (docs/adr/0004: loader, button, merge and correction flow)
+  // bring the app to 594 KB. The renderer itself is the lazy openui.js, budgeted below.
   const gz = (s) => gzipSync(s).length;
   const fonts = Object.values(APP_FONTS).reduce((n, b) => n + Math.floor((b.length * 3) / 4), 0);
   const html = chatPage({ login: 'ada', models: [{ id: 'm' }] });
-  expect({ html: html.length < 34 * 1024, js: gz(APP_JS) < 590 * 1024, css: gz(APP_CSS) < 70 * 1024, fonts: fonts < 100 * 1024 })
+  expect({ html: html.length < 34 * 1024, js: gz(APP_JS) < 600 * 1024, css: gz(APP_CSS) < 70 * 1024, fonts: fonts < 100 * 1024 })
     .toEqual({ html: true, js: true, css: true, fonts: true });
+});
+
+test('size budget: the lazy interface bundle (docs/adr/0004) stays small and loads nothing from a CDN', async () => {
+  const file = (path) => Bun.file(new URL('../public' + path, import.meta.url)).text();
+  const [js, css] = await Promise.all([file(OPENUI_JS_PATH), file(OPENUI_CSS_PATH)]);
+  expect({ js: gzipSync(js).length < 950 * 1024, css: gzipSync(css).length < 60 * 1024 }).toEqual({ js: true, css: true });
+  expect(js).not.toContain('cdn.jsdelivr.net');
+  expect(css).not.toContain('data:font');
 });
 
 test('Earth dims behind the text and sinks once a chat starts', async () => {

@@ -374,7 +374,7 @@ var SKIP=['SCRIPT','STYLE','TEXTAREA','INPUT','CODE','PRE','SVG'],busy=false;
 function tr(s){var k=s.trim();if(!k)return s;var v=D[k];if(v===undefined){for(var i=0;i<P.length;i++){var m=P[i][0].exec(k);if(m){v=P[i][1](m);break;}}}
   return v===undefined?s:s.replace(k,v);}
 function skip(n,at){for(var e=n.nodeType===1?n:n.parentNode;e&&e.nodeType===1;e=e.parentNode){if(!at&&SKIP.indexOf(e.tagName.toUpperCase())>=0)return true;
-  if(e.id==='talk'||e.id==='oyou'||e.id==='osay'||(e.classList&&(e.classList.contains('u')||e.classList.contains('a')||e.classList.contains('turn'))))return true;}return false;}
+  if(e.id==='talk'||e.id==='oyou'||e.id==='osay'||(e.classList&&(e.classList.contains('u')||e.classList.contains('a')||e.classList.contains('turn')))||(' '+(e.getAttribute&&e.getAttribute('class')||'')).indexOf(' openui-')>=0)return true;}return false;}
 var ATTRS=['placeholder','title','aria-label'];
 // For text the page builds itself inside answer areas the walker skips (error cards, buttons): "head: detail" is translated
 // part by part so a provider's own wording after the colon is kept as it came.

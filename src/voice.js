@@ -3,6 +3,7 @@ import { SAFETY } from './safety.js';
 // index.js routes the requests; alexa.js reuses talkMessages and talkReply, so neither imports the other.
 import { LANG_NAMES, PRODUCT_FACTS, replyRule } from './lang.js';
 import { memoNote } from './memo.js';
+import { hasUi, plainAnswer } from './openui-text.js';
 
 export const MAX_AUDIO_B64 = 1_400_000; // about 1 MB of audio, a minute of speech
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
@@ -30,6 +31,9 @@ export function spokenReply(text) {
 // request (or "build it" after one) still starts the build.
 const BUILD_ASK = /\b(build|make|create|generate|develop)\b[\s\S]{0,60}\b(app|application|website|web ?site|site|page|video|dashboard|bot|game|tool|api|shop|store|system|calculator|landing)\b/i;
 const BUILD_IT = /^\W*(ok(ay)?\W+|yes\W+|please\W+)*(build|make|do) it\W*$/i;
+// A page that can draw an interface (genui) also hands these to typed chat. A speaker or /classic does not send genui.
+const UI_ASK = /\b(show|draw|plot|make|give|create|build|display|generate)\b[\s\S]{0,60}\b(charts?|graphs?|tables?|forms?|quiz(zes)?|calculators?)\b|\bquiz me\b|\b(as|in) a (chart|graph|table)\b|(покажи|намалюй|зроби|створи|побудуй|дай|склади|виведи)[\s\S]{0,60}(графік|діаграм|таблиц|форму|вікторин|квіз|калькулятор)/i;
+const UI_RULE = '- This screen can also show charts, tables, forms, quizzes and calculators. When the person asks for one, reply with the same {"say", "build"} JSON as for building, with the full request in "build".';
 export const MAX_TALK_SENTENCES = 2;
 export function capSentences(text, max = MAX_TALK_SENTENCES) {
   const t = String(text || '').trim();
@@ -37,15 +41,15 @@ export function capSentences(text, max = MAX_TALK_SENTENCES) {
   const parts = t.split(/(?<=[.!?…]+["'”’)\]]*)\s+|(?<=[。！？]+["”’）」]*)/).filter(Boolean);
   return parts.slice(0, max).join(' ').trim();
 }
-export function talkReply(raw, heard = '', history = []) {
+export function talkReply(raw, heard = '', history = [], { genui = false } = {}) {
   let t = String(raw || '').trim(), build = '';
   const a = t.indexOf('{'), z = t.lastIndexOf('}');
   if (a >= 0 && z > a && (t.startsWith('{') || t.startsWith('```'))) {
     try { const o = JSON.parse(t.slice(a, z + 1)); build = String(o.build || o.task || '').trim().slice(0, 2000); t = String(o.say || o.answer || o.text || o.reply || '').trim(); } catch {}
   }
   if (!build && heard) {
-    if (BUILD_IT.test(heard)) build = [...history].reverse().find((m) => m.role === 'user' && !BUILD_IT.test(m.content) && BUILD_ASK.test(m.content))?.content || '';
-    else if (BUILD_ASK.test(heard)) build = heard;
+    if (BUILD_IT.test(heard)) build = [...history].reverse().find((m) => m.role === 'user' && !BUILD_IT.test(m.content) && wantsBuild(m.content, genui))?.content || '';
+    else if (wantsBuild(heard, genui)) build = heard;
     build = build.slice(0, 2000);
   }
   // When building, only the first sentence is spoken: the task itself goes to the computer, not to the speaker.
@@ -56,13 +60,14 @@ export function talkReply(raw, heard = '', history = []) {
 }
 // Whisper's language code -> the name the model understands, so the reply comes back in the language spoken.
 export { LANG_NAMES };
-export function talkMessages(history, lang = '', memo = '') {
+export function talkMessages(history, lang = '', memo = '', { genui = false } = {}) {
   const turns = (Array.isArray(history) ? history : [])
     .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .slice(-12)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+    // A saved interface is read as its words, never as its program.
+    .map((m) => ({ role: m.role, content: m.role === 'assistant' && hasUi(m.content) ? plainAnswer(m.content, 1000) : m.content.slice(0, 1000) }));
   const rule = replyRule(lang);
-  const sys = `${TALK_SYSTEM}\n${PRODUCT_FACTS}${rule ? `\n${rule}` : ''}${memoNote(memo)}`;
+  const sys = `${TALK_SYSTEM}${genui ? `\n${UI_RULE}` : ''}\n${PRODUCT_FACTS}${rule ? `\n${rule}` : ''}${memoNote(memo)}`;
   return [{ role: 'system', content: sys }, ...turns];
 }
 
@@ -113,4 +118,7 @@ export async function transcribe(env, body, { hedgeMs = WHISPER_HEDGE_MS } = {})
 
 // True when what was said (or the last thing said) looks like a request to build something, so the reply must be held
 // back until the model's answer shows whether it is a spoken answer or a build task.
-export const asksBuild = (text) => BUILD_IT.test(text) || BUILD_ASK.test(text);
+export const asksBuild = (text, { genui = false } = {}) => BUILD_IT.test(text) || wantsBuild(text, genui);
+function wantsBuild(text, genui) {
+  return BUILD_ASK.test(text) || (genui && UI_ASK.test(text));
+}

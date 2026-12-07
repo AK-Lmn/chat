@@ -1,3 +1,5 @@
+import {hasUi, plainAnswer} from '../../src/openui-text.js';
+
 // Pure helpers for the list of past chats (rename, pin, duplicate, delete with undo). No React and no storage here, so
 // they can be tested directly; App.jsx calls loadChats/saveChats around them. A chat is
 // {id, at, title, msgs, memo, memoN} plus the optional {name, pinned} the person set.
@@ -61,7 +63,7 @@ export function restoreChat(list, chat, index) {
 
 // What "Quote in message" puts in the box: the answer without Markdown marks, cut to one short quoted line.
 export function quoteText(text, max = 200) {
-  const plain = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  const plain = plainAnswer(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
   if (!plain) return '';
   const cut = plain.length > max ? plain.slice(0, max).replace(/\s+\S*$/, '') + '…' : plain;
   return '> ' + cut + '\n\n';
@@ -77,4 +79,47 @@ export function groupChats(list, now = Date.now()) {
     out[g].chats.push(c);
   }
   return out.filter((g) => g.chats.length);
+}
+
+// A saved interface keeps what the person filled in, except fields whose names look secret (docs/adr/0004).
+// Names are read word by word, so `passengers`, `businessName` and `scorecard` are ordinary fields.
+const SECRET_WORD = /^(?:\w*(?:password|passwd|passcode|passphrase)\w*|(?:user|new|old|my)?pass|pwd|\w*secret(?:s|key)?|(?:access|api|auth|refresh|bearer|bot|session)?token|cvv2?|cvc2?|(?:user)?iban|(?:user)?ssn)$/;
+const SECRET_NAME = /^cards?$|(?:credit|debit)card|card(?:number|num|no$|holder|expiry|expiration|pin|cvv|cvc|details)|apikey|passport(?:number|num|no$|id$)/;
+const looksSecret = (key) => {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  return words.some((w) => SECRET_WORD.test(w)) || SECRET_NAME.test(words.join(''));
+};
+export function cleanState(value) {
+  if (Array.isArray(value)) return value.map(cleanState);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).filter(([k]) => !looksSecret(k)).map(([k, v]) => [k, cleanState(v)]));
+}
+
+// Keeps the saved list under the browser's storage limit: first the filled-in state of interfaces goes, then the programs
+// (their words stay), oldest chat first. Words of a conversation are never dropped. The input is not changed.
+export function fitChats(list, maxChars = 3_500_000) {
+  let size = JSON.stringify(list).length;
+  if (size <= maxChars) return list;
+  const out = list.slice();
+  const oldest = out.map((_, i) => i).sort((a, b) => (out[a].at || 0) - (out[b].at || 0) || b - a);
+  const dropState = (m) => {
+    if (m.ui === undefined) return m;
+    const {ui: _drop, ...rest} = m;
+    return rest;
+  };
+  const dropProgram = (m) => (m.role === 'assistant' && hasUi(m.content) ? {...m, content: plainAnswer(m.content) || '(interface)'} : m);
+  for (const shrink of [dropState, dropProgram]) {
+    for (const i of oldest) {
+      const msgs = (out[i].msgs || []).slice();
+      for (let j = 0; j < msgs.length && size > maxChars; j++) {
+        const next = shrink(msgs[j]);
+        if (next === msgs[j]) continue;
+        size -= JSON.stringify(msgs[j]).length - JSON.stringify(next).length;
+        msgs[j] = next;
+        out[i] = {...out[i], msgs};
+      }
+      if (size <= maxChars) return out;
+    }
+  }
+  return out;
 }

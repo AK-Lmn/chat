@@ -1,6 +1,8 @@
 import { asksAnalysis } from './analysis-style.js';
 import { fence } from './safety.js';
 import { sayStreamer } from './say-stream.js';
+import { joinAnswer, lastProgram, plainAnswer, splitUi, takeReplyUi, uiToText } from './openui-text.js';
+import { uiSection } from './openui-prompt.js';
 import { BAD_REPLIES, modelShown, SUBREQUESTS_RE, SUBREQUESTS_USED } from './model.js';
 import { MAX_STEPS, asksToBuild, githubSourceIn, isBigApp, taskPrompt } from './prompt.js';
 import { parseWidget } from './widgets.js';
@@ -206,6 +208,7 @@ export function isProbe(command) {
 }
 export function parseBatch(text) {
   const s = unwrapName(String(text ?? '').trim());
+  if (takeReplyUi(s).programs.length) return null; // an answer with an interface: its braces are not actions
   const start = s.indexOf('{');
   if (start < 0) return null;
   let objs = null;
@@ -227,7 +230,23 @@ export function parseBatch(text) {
   return actions.every((a) => BATCH_TYPES.has(a.type)) ? actions : null;
 }
 
+// A reply is one action; a "say" may carry interface blocks, after the JSON or inside the words. They come back in `ui`
+// and `text` keeps only the prose, so nothing that edits words ever touches a program.
 export function parseAction(text) {
+  const reply = takeReplyUi(String(text ?? '').trim());
+  const after = reply.programs.filter((p) => p.trim());
+  let action = !after.length ? parseOne(text) : reply.head.trim() ? parseOne(reply.head) : { type: 'say', text: '' };
+  if (action.type !== 'say') return action;
+  if (after.length && reply.tail) action = { ...action, text: [action.text, reply.tail].filter(Boolean).join('\n\n') };
+  const parts = splitUi(action.text);
+  const inside = parts.filter((p) => p.type === 'ui');
+  if (!inside.length && !after.length) return action;
+  const prose = inside.length ? parts.filter((p) => p.type === 'md').map((p) => p.text).join('\n\n') : action.text;
+  const ui = [...inside.map((p) => p.code).filter((p) => p.trim()), ...after];
+  return { ...action, text: prose, ...(ui.length ? { ui } : {}) };
+}
+
+function parseOne(text) {
   let s = unwrapName(String(text ?? '').trim()).trim();
 
   // Strip common tool-call / DSML / XML wrappers the free model sometimes emits.
@@ -505,8 +524,13 @@ export function cleanHistory(history) {
       // A file attached on an earlier turn was on that turn's computer only; say so, so the model asks for it again.
       const names = Array.isArray(m.files) ? m.files.filter((n) => typeof n === 'string').slice(0, 3).map((n) => n.slice(0, 80)) : [];
       const note = m.role === 'user' && names.length ? `\n[Attached then: ${names.join(', ')}. Not on this computer any more: ask the user to attach it again if you need it.]` : '';
+      // An earlier interface is only named: its program reaches the model once, through the interface instructions.
+      const parts = m.role === 'assistant' ? splitUi(m.content) : [];
+      const said = parts.some((p) => p.type === 'ui')
+        ? parts.map((p) => (p.type === 'ui' ? `(interface shown here: ${uiToText(p.code, 200).replace(/\s+/g, ' ')})` : p.text)).join('\n\n')
+        : m.content;
       // An earlier answer that still carries model plumbing would teach the model to write it again.
-      const body = m.role === 'assistant' ? guardAnswer(m.content).text || m.content : m.content;
+      const body = m.role === 'assistant' ? guardAnswer(said).text || said : said;
       return { role: m.role, content: body.slice(0, 1500) + note };
     });
 }
@@ -518,7 +542,7 @@ const SCAFFOLD = /\bflisk\s+create\b|flisk\.sh\/install\.sh/;
 
 // Kinds picked in the chat that make something other than a picture: the name is what the model is told.
 export const BUILD_KINDS = { website: 'a website to build', build: 'a website, app or system to build', app: 'a small app to build', system: 'a system to build' };
-export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, publishShop = null, askShop = false, shopState = '', photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, webRead = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, gateway = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, publishShop = null, askShop = false, shopState = '', photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, webRead = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, gateway = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', genui = null, emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const wantsOcr = (plugin === 'studio.ocr' || !!parseOcrCommand(task)) && files.some((f) => f.image || isPdfFile(f));
   const where = files.length ? `\n\nThe user attached ${files.length} file(s), already on the computer in the current folder: ${files.map((f) => f.path).join(', ')}. Use them.` : '';
   // A model that sees images gets the attached pictures themselves, not only the file on the computer.
@@ -534,7 +558,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
   // The kind the person picked in the + menu or the Build / Create mode. What they type is a description of that thing, however vague
   // ("something cool"), so it is never drawn as a picture and the model is told what was picked.
   const picked = BUILD_KINDS[String(kind || '').toLowerCase()] || '';
-  const system = taskPrompt({ task, maxSteps, modelName, github, origin, note: note + modeNote(mode, maxSteps) + (picked ? `\nThe person picked "${picked}" in the chat, so what they type describes ${picked}, even if it is vague. Make it now and publish it; do not draw a picture instead and do not ask what they meant.` : ''), lang, memo });
+  const system = taskPrompt({ task, maxSteps, modelName, github, origin, note: note + modeNote(mode, maxSteps) + (picked ? `\nThe person picked "${picked}" in the chat, so what they type describes ${picked}, even if it is vague. Make it now and publish it; do not draw a picture instead and do not ask what they meant.` : ''), lang, memo, ui: genui ? uiSection({ task, current: lastProgram(past), free: !!genui.free }) : '' });
   const token = github?.token || '';
   const building = asksToBuild(task, history);
   const analysis = asksAnalysis(task);
@@ -669,6 +693,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       if (last) messages.push({ role: 'user', content: 'That was the last action. Reply with {"say": ...} now.' });
       // Words go out as the model writes them (Workers AI streams); the finished answer then replaces them on the page.
       const say = stream ? sayStreamer(emit) : null;
+      if (say) say.proseOnly = !genui;
       const reply = await model(messages, { ...(lang ? { lang } : {}), ...(say ? { onDelta: say } : {}), onReroute: reroute });
       // A backup model answered: the page names it once, so the person knows who wrote the answer.
       const byName = reply.error ? '' : modelShown(reply.by);
@@ -874,19 +899,21 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         if (action.type === 'say') {
           const g0 = guardAnswer(action.text);
           if (g0.changed) stats.guarded++;
-          if (g0.empty && !last) {
+          if (g0.empty && !action.ui && !last) {
             stats.bad++;
             emit({ type: 'retry' });
             messages.push({ role: 'user', content: 'That reply had no words for the person. Answer the ask as {"say": "..."} with plain words.' });
             continue;
           }
-          action.text = g0.empty ? '(no answer)' : g0.text;
+          action.text = !g0.empty ? g0.text : action.ui ? '' : '(no answer)';
         }
         // Out of steps with an action still planned: never show that raw JSON as the answer.
-        const text = action.type === 'say' ? withSources(splitPoints(noteDeadLinks(action.text, !!podId)), sources) : `I ran out of steps (${maxSteps}) before finishing. What I did is in the steps above; the computer is stopped now, so its files are gone. Ask again with a smaller first part${maxSteps < BYO_STEPS ? `, or pick a model with your own key for ${BYO_STEPS} steps` : ''}.`;
+        let text = action.type === 'say' ? withSources(splitPoints(noteDeadLinks(action.text, !!podId)), sources) : `I ran out of steps (${maxSteps}) before finishing. What I did is in the steps above; the computer is stopped now, so its files are gone. Ask again with a smaller first part${maxSteps < BYO_STEPS ? `, or pick a model with your own key for ${BYO_STEPS} steps` : ''}.`;
+        // The programs join after every edit of the words. A page that did not ask for interfaces gets their words.
+        if (action.type === 'say' && action.ui) text = genui ? joinAnswer(text, action.ui) : [text, ...action.ui.map((p) => uiToText(p))].filter(Boolean).join('\n\n') || '(no answer)';
         // Jev reads the reply before it is final. A reply nobody saw yet and judged bad is asked again once, with the reason; words
         // already streamed stay (the page replaces them), so then the verdict is only traced.
-        const g = grade && action.type === 'say' && !last ? await Promise.resolve(grade(task, text)).catch(() => null) : null;
+        const g = grade && action.type === 'say' && !last ? await Promise.resolve(grade(task, plainAnswer(text))).catch(() => null) : null;
         if (g && g.verdict !== 'good') stats.graded = { verdict: g.verdict, confidence: g.confidence, retried: false };
         if (g?.bad && !say?.sent() && !gradeRetried) {
           gradeRetried = true;

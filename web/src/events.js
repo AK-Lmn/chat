@@ -1,4 +1,5 @@
 import {spokenText} from './spoken-text.js';
+import {splitUi} from '../../src/openui-text.js';
 
 // Turns the NDJSON events of POST /api/run (and of the browser computer) into the state of one chat turn.
 // Pure and framework-free, so the tests can run it without a browser. Every event type the current page understands is here.
@@ -125,7 +126,8 @@ export function liveText(turns, busy) {
 }
 
 // Pictures in an answer, as Markdown images (![alt](src)): each gets a Save picture button (#354).
-export const pictures = (text) => [...new Set([...String(text || '').matchAll(/!\[[^\]]*\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g)].map((m) => m[1]))];
+// Only the prose is read: an address inside an interface program is not a picture of the answer.
+export const pictures = (text) => [...new Set([...splitUi(text || '').filter((p) => p.type === 'md').map((p) => p.text).join('\n').matchAll(/!\[[^\]]*\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g)].map((m) => m[1]))];
 
 // A ?voice= link opens voice talk: 1, true or talk; anything else is ignored (#364).
 export const wantsVoice = (search) => /^(1|true|talk)$/.test(new URLSearchParams(search || '').get('voice') || '');

@@ -117,6 +117,13 @@ export async function runTask(payload, onEv, signal) {
   return { status: 200 };
 }
 
+// One model call that corrects an interface program (docs/adr/0004). Gives the patch, or '' when there is none.
+export async function fixUi(body, signal) {
+  const res = await fetch('/api/ui-fix', { signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = res.ok ? await res.json().catch(() => ({})) : {};
+  return String(j.patch || '');
+}
+
 // ---- the computer in this tab ----------------------------------------------------------------------------------------
 // With no cloud computer connected, /api/run answers 409. The task then runs on a small Linux inside this tab (fleet's browser pod,
 // a pinned release of github.com/flisk-sh/linux2wasm) over a WebSocket to chat: chat thinks, the tab is the computer. Same as /classic.

@@ -134,6 +134,13 @@ bun test
 
 Answers can come as cards (weather, charts, running services). See [docs/add-a-widget.md](docs/add-a-widget.md) to add a widget or a tool.
 
+An answer can also carry an interface (charts, tables, forms, buttons) written in OpenUI Lang. See [docs/adr/0004-openui-generative-ui.md](docs/adr/0004-openui-generative-ui.md). Its `Query` and `Mutation` calls go to `POST /api/ui-tool` (read-only: `weather`, `day_out`, `web_search`), and a broken program is corrected once through `POST /api/ui-fix`. Form values are kept in this browser; edits in an editable table are kept after "Save Changes". To try it with a scripted model, after the web build:
+
+```sh
+bun scripts/openui-qa.mjs --serve   # http://localhost:8788/
+bun scripts/openui-qa.mjs           # the same flows checked in Chromium
+```
+
 ### Configuration
 
 | Setting | Where | What it changes |

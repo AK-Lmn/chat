@@ -1,5 +1,9 @@
 // Messages and answers from an AI login are kept in the chat with `own`. This is the rest: what chat's server and other AIs may see.
-export const serverMsgs = (msgs) => msgs.filter((x) => !x.own).map((x) => ({role: x.role, content: x.content}));
+// `ctx` is the form values of a button turn and goes with its words; saved interface state (`ui`) is never sent.
+const sent = (x) => ({role: x.role, content: x.ctx ? x.content + '\n' + x.ctx : x.content});
+export const serverMsgs = (msgs) => msgs.filter((x) => !x.own).map(sent);
+// What a login is asked: the chat so far and the new message, with the interface instructions added here in the page.
+export const loginMessages = (msgs, task, instructions = '') => [...msgs.slice(-20).map(sent), {role: 'user', content: task + instructions}];
 
 // What chat cannot do with a login, because it would send the message to chat's server or another AI (docs/adr/0003).
 export const LOGIN_NO = {

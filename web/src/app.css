@@ -360,3 +360,13 @@ html .astryx-chat-composer.astryx-chat-composer.one-row [contenteditable]{max-he
 .astryx-popover div:has(> div + .astryx-dropdown-menu){overflow-y:auto!important;overscroll-behavior:contain}
 .astryx-popover div:has(> div + .astryx-dropdown-menu) > *{flex-shrink:0!important;max-height:none!important}
 }
+
+/* An answer with an interface (docs/adr/0004) takes the full row; the interface's own look comes from openui.css. */
+.ui-answer{display:flex;flex-direction:column;gap:var(--spacing-3);width:100%;min-width:0}
+.ui-block{min-width:0;max-width:100%}
+.ui-host{min-width:0}
+.ui-words{white-space:pre-wrap;overflow-wrap:anywhere}
+.ui-words + button{margin-top:var(--spacing-2)}
+.astryx-chat-message-bubble:has(.ui-answer),.ans-wrap:has(.ui-answer){width:100%}
+/* The answer column shrinks to its words; an interface needs the whole of it, or its charts and tables are squeezed. */
+div:has(> .ans-wrap .ui-answer){width:100%}

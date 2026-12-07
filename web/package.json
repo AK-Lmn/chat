@@ -4,18 +4,28 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && bun ../scripts/embed-web.mjs"
+    "build": "bun gen-openui-prompt.mjs && vite build && vite build -c vite.openui.config.js && bun ../scripts/embed-web.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
     "@heroicons/react": "^2.2.0",
+    "@openuidev/react-headless": "0.20.3",
+    "@openuidev/react-lang": "1.2.1",
+    "@openuidev/react-ui": "0.20.3",
     "@stylexjs/stylex": "^0.19.2",
+    "katex": "0.19.1",
     "react": "19",
-    "react-dom": "19"
+    "react-dom": "19",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.0",
     "vite": "^8.3.8"
+  },
+  "trustedDependencies": [],
+  "patchedDependencies": {
+    "@openuidev/react-ui@0.20.3": "patches/@openuidev%2Freact-ui@0.20.3.patch"
   }
 }

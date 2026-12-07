@@ -10,3 +10,4 @@ runs/*/*
 # Built by `cd web && bun run build` (scripts/embed-web.mjs). CI and deploy build them; never commit.
 src/app.generated.js
 public/_app/
+web/dist-openui/

@@ -65,7 +65,7 @@ export function Oracle({open, onClose, aiBlock, onKeep, onBuild}) {
       o('thinking', 'Thinking…');
       let j;
       try {
-        const res = await fetch('/api/talk', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({audio: await b64(blob), type: blob.type, lang: L.lang, memo: '', ui: '', history: L.turns, ai: aiBlock()})});
+        const res = await fetch('/api/talk', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({genui: true, audio: await b64(blob), type: blob.type, lang: L.lang, memo: '', ui: '', history: L.turns, ai: aiBlock()})});
         j = await res.json().catch(() => ({}));
         if (res.status === 401) { o('idle', 'Sign in with GitHub to talk.'); return; }
         if (!res.ok) throw new Error(j.error || 'Voice talk answered ' + res.status);

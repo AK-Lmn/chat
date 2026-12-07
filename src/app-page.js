@@ -1,7 +1,7 @@
 // The new Astryx look of the chat, served at / (the previous page stays at /classic).
 // The app itself is built from web/ (see scripts/embed-web.mjs) into app.generated.js; this only wraps it in a page
 // and hands it what the server knows about the visitor (the same facts the current page gets).
-import { APP_CSS, APP_CSS_PATH, APP_FONTS, APP_JS, APP_JS_PATH } from './app.generated.js';
+import { APP_CSS, APP_CSS_PATH, APP_FONTS, APP_JS, APP_JS_PATH, OPENUI_CSS_PATH, OPENUI_JS_PATH } from './app.generated.js';
 import { EARTH_JS } from './earth.js';
 import { COMPUTERS_URL } from './settings-dialog.js';
 import { i18nScript } from './i18n.js';
@@ -58,7 +58,7 @@ function pageLangScript(lang, geo, acceptLanguage) {
 export const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
 
 export function chatPage({ login = null, anon = false, connected = [], models = [], names = {}, theme = 'earth', here = null, pod = '', inf = '', embed = false, autoSubmit = false, lang = 'en', geo = '', acceptLanguage = '' } = {}) {
-  const boot = { embed, autoSubmit, login, anon, connected, models, names, theme, here, pod, inf, cats: CATS, cards: PROVIDER_CARDS, providerNames: PROVIDER_NAMES, keyPages: KEY_PAGES, appUrl: GITHUB_APP_URL, computersUrl: COMPUTERS_URL };
+  const boot = { embed, autoSubmit, login, anon, connected, models, names, theme, here, pod, inf, cats: CATS, cards: PROVIDER_CARDS, providerNames: PROVIDER_NAMES, keyPages: KEY_PAGES, appUrl: GITHUB_APP_URL, computersUrl: COMPUTERS_URL, openui: { js: OPENUI_JS_PATH, css: OPENUI_CSS_PATH } };
   const LANGS = ['ja', 'zh', 'hi', 'de', 'uk', 'nl', 'ar', 'fr', 'es', 'da', 'tr'];
   return `<!doctype html><html lang="${LANGS.includes(lang) ? lang : 'en'}"${RTL_LANGS.has(lang) ? ' dir="rtl"' : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">

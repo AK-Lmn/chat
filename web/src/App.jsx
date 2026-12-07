@@ -14,15 +14,19 @@ import {useHotkeys} from '@astryxdesign/core/hooks';
 import {Kbd} from '@astryxdesign/core/Kbd';
 import {createStaticSource} from '@astryxdesign/core/Typeahead';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {chatLabel, groupChats, quoteText, withSaved, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
+import {chatLabel, groupChats, quoteText, withSaved, fitChats, cleanState, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
 import {useToast} from '@astryxdesign/core/Toast';
 import {Brand} from './Brand.jsx';
 import {Oracle} from './Oracle.jsx';
 import {Demo} from './MenuDemos.jsx';
 import {ModelDialog, ComputerDialog, brandOf} from './Pickers.jsx';
 import {SettingsDialog, settingsSection} from './Settings.jsx';
-import {runWithLogin, serverMsgs, loginGone, LOGIN_NO} from './ai-login.js';
-import {BOOT, runTask, podOk, getPod, runInBrowser, keyFor, modelFor, lsGet, orStartLogin, orFinishLogin, loadChats, saveChats, deleteChat, vaultReady} from './api.js';
+import {runWithLogin, serverMsgs, loginGone, loginMessages, LOGIN_NO} from './ai-login.js';
+import UiAnswer from './UiAnswer.jsx';
+import {loadOpenUI} from './openui-loader.js';
+import {hasUi, stripUi, plainAnswer, capAnswer} from '../../src/openui-text.js';
+import {buttonTurn, buttonSend, previousProgram, mergeAnswer, programAt, replaceBlock, fixable, fixRequest, programFromReply, plainChat, restoreTurns, historyBefore, typedTask} from './openui-chat.js';
+import {BOOT, runTask, podOk, getPod, runInBrowser, keyFor, modelFor, lsGet, orStartLogin, orFinishLogin, loadChats, saveChats, deleteChat, vaultReady, fixUi} from './api.js';
 import {markEngaged} from './engaged.js';
 import {Widget, WorkerCard, BrowserAnswer} from './Cards.jsx';
 import {PagePanel} from './Panel.jsx';
@@ -121,7 +125,7 @@ async function savePicture(src) {
 
 const copy = (u) => navigator.clipboard && navigator.clipboard.writeText(u).catch(() => {});
 
-export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, onShopStore, onShopAsk, shopBusy}) {
+export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, onShopStore, onShopAsk, shopBusy, ui = {}}) {
   const owner = !!BOOT.login && !BOOT.anon;
   const text = shownText(t);
   const links = t.link ? [t.link] : [];
@@ -132,7 +136,9 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
         <ChatToolCalls defaultIsExpanded calls={t.steps.map((s) => ({name: s.name, target: s.target, status: s.status, duration: s.duration, node: s.node, errorMessage: s.errorMessage}))} />
       )}
       <TurnOutputs outputs={t.outs} />
-      {text && <AnswerActions text={text} onAgain={onAgain} onQuote={onQuote}><ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble></AnswerActions>}
+      {text && <AnswerActions text={text} onAgain={onAgain} onQuote={onQuote}><ChatMessageBubble variant="ghost">{hasUi(text)
+        ? <UiAnswer key={ui.id} text={text} streaming={!!ui.streaming} previous={ui.previous || ''} state={ui.state} tools={ui.tools !== false} onSend={ui.onSend} onState={ui.onState} onErrors={ui.onErrors} />
+        : <Markdown density="compact">{ui.streaming ? stripUi(text) : text}</Markdown>}</ChatMessageBubble></AnswerActions>}
       {t.pending && <PendingCard pending={t.pending} />}
       {t.historyResults && t.historyResults.length > 0 && onOpenChat && (
         <HStack gap={2} wrap="wrap">
@@ -338,13 +344,22 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
   );
 }
 
-const RUNNER_DEPS = {loadChats, saveChats, vaultReady, runTask, runWithLogin, podOk, getPod, runInBrowser, markEngaged};
+const RUNNER_DEPS = {loadChats, saveChats, vaultReady, runTask, runWithLogin, podOk, getPod, runInBrowser, markEngaged, loadOpenUI, fixUi};
+
+const newId = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const rnd = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 6);
+  return 'u' + Date.now().toString(36) + rnd;
+};
+// The bundle is a help, never a gate: a load that fails or hangs leaves the answer as it came.
+const soon = (p, ms = 15000) => new Promise((res) => { const t = setTimeout(res, ms, null); p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(null); }); });
 
 export function createChatRunner(deps) {
   const {
     hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef, getState,
     setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats,
     setFiles = () => {},
+    setRunAt = () => {},
     loadChats = RUNNER_DEPS.loadChats,
     saveChats = RUNNER_DEPS.saveChats,
     vaultReady = RUNNER_DEPS.vaultReady,
@@ -354,14 +369,45 @@ export function createChatRunner(deps) {
     getPod = RUNNER_DEPS.getPod,
     runInBrowser = RUNNER_DEPS.runInBrowser,
     markEngaged = RUNNER_DEPS.markEngaged,
+    loadOpenUI = RUNNER_DEPS.loadOpenUI,
+    fixUi = RUNNER_DEPS.fixUi,
   } = deps;
+  const openui = () => soon(Promise.resolve().then(loadOpenUI));
+  // When a stream ends, each block is merged onto the program before it, and that is what the turn and history keep.
+  const settle = async (text, previous) => {
+    if (!previous || !hasUi(text)) return text;
+    const mod = await openui();
+    return mod ? mergeAnswer(text, previous, mod.merge) : text;
+  };
+  let saveTimer = null;
+  let fixCtl = null;
   const persist = (id) => {
     if (!hist.current.length || id !== chatIdRef.current) return false;
-    const all = withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
+    const all = fitChats(withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}));
     saveChats(all); setChats(all.slice(0, 30));
     return true;
   };
+  // Saved state changes with every key press, so it is written a moment later. A chat deleted meanwhile stays deleted.
+  const flush = () => {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer); saveTimer = null;
+    if (loadChats().some((c) => c.id === chatIdRef.current)) persist(chatIdRef.current);
+  };
+  const saveState = (uid, i, state) => {
+    const clean = cleanState(state);
+    const x = getState().turns.find((y) => y.uid === uid);
+    const at = hist.current.findIndex((m) => m.uid === uid);
+    const had = (at >= 0 ? hist.current[at].ui : x?.ui) || {};
+    if (JSON.stringify(had[i]) === JSON.stringify(clean)) return;
+    const ui = {...had, [i]: clean};
+    setTurns((all) => all.map((y) => (y.uid === uid ? {...y, ui} : y)));
+    if (at < 0) return;
+    hist.current[at] = {...hist.current[at], ui};
+    clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400);
+  };
   const newChat = () => { setNavOpen(false);
+    flush();
+    fixCtl?.abort();
     runSeq.current += 1;
     const nextId = 'c' + Date.now();
     chatIdRef.current = nextId;
@@ -399,7 +445,20 @@ export function createChatRunner(deps) {
     const older = opts.reuse && idx < turns.length - 1;
     const dropTurn = (all) => all.filter((_, i) => i !== idx);
     let t = newTurn(task);
+    // A button turn stays one when it is sent again: its words are still model text.
+    const prior = opts.reuse ? turns[idx] : null;
+    const ctx = opts.ctx || prior?.ctx || '';
+    const fromUi = !!(opts.fromUi || prior?.fromUi);
+    const uid = newId();
+    // A retry is asked with the chat as it was before that turn: the rejected answer is not the interface to change.
+    const before = opts.reuse ? historyBefore(hist.current, turns, idx) : hist.current;
+    const seen = serverMsgs(before);
+    const previous = previousProgram(sel.runner ? before.slice(-20) : seen.slice(-6));
+    const meta = {uid, previous, live: true, ...(fromUi ? {ctx, fromUi} : {})};
     const ac = new AbortController();
+    // A stopped or failed answer is half written: it is never sent for correction.
+    const halt = () => setTurns((all) => all.map((x) => (x.uid === uid ? {...x, live: false} : x)));
+    ac.signal.addEventListener('abort', halt);
     const isStale = () => ac.signal.aborted || runId !== runSeq.current || runChatId !== chatIdRef.current;
     const finishCtl = () => { if (ctl.current === ac) { setBusy(false); ctl.current = null; } };
     const put = (nt) => {
@@ -408,32 +467,35 @@ export function createChatRunner(deps) {
       setTurns((all) => { const c = all.slice(); if (!c[idx] || c[idx].task !== task) return all; c[idx] = {...c[idx], task, files: sendFiles.map((f) => f.name), t}; return c; });
     };
     // A new message answers an open shop question by itself (typed 'preview', 'yes'): the old buttons go away.
-    setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t, ...(sel.runner ? {own: true} : {})}]));
-    setLimit(null); setBusy(true);
+    setTurns((all) => (opts.reuse ? all.map((x, i) => (i === idx && x.task === task ? {...x, ...meta, ...(sel.runner ? {own: true} : {}), ui: undefined, fixed: false} : x)) : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t, ...meta, ...(sel.runner ? {own: true} : {})}]));
+    setLimit(null); setRunAt(idx); setBusy(true);
     ctl.current = ac;
-    const seen = serverMsgs(hist.current);
-    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: seen.slice(-6), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
+    const payload = {genui: true, ...(fromUi ? {fromUi: true} : {}), mode: m, pod: !!opts.pod, cat, task: opts.send || (ctx ? buttonSend(task, ctx) : task), history: seen.slice(-6), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
     const rid = opts.long && !opts.reuse && !sel.runner ? crypto.randomUUID() : '';
     if (rid) startLong(idx, payload, rid);
     let res;
     const onEv = (ev) => put(applyEv(t, ev));
     // A model from an AI login answers in this page (docs/adr/0003): the message must never reach chat's server or another AI.
-    const ask = () => {
+    const ask = async () => {
       if (!sel.runner) return runTask(rid ? {...payload, rid} : payload, onEv, ac.signal);
       if (sel.gone) { onEv({type: 'error', error: sel.gone, kind: 'other'}); return {status: 200}; }
       if (sendFiles.length) { onEv({type: 'error', error: sel.name + ' cannot read files here yet. Remove the file, or choose another AI.', kind: 'other'}); return {status: 200}; }
-      return runWithLogin(sel, [...hist.current.slice(-20).map((x) => ({role: x.role, content: x.content})), {role: 'user', content: payload.task}], onEv, ac.signal);
+      const mod = await openui();
+      let how = '';
+      try { how = mod?.loginInstructions({task: payload.task, current: previous}) || ''; } catch (e) { /* the login answers in plain words */ }
+      return runWithLogin(sel, loginMessages(before, payload.task, how), onEv, ac.signal);
     };
     try { res = await ask(); }
     catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; if (res.status === -1 && !isStale()) put({...t, error: {message: 'Could not reach Chat. Check your connection and try again.', kind: 'busy'}}); }
     finishCtl();
     if (isStale()) return;
+    if (res.status === -1 || t.error) halt();
     if (res.status === 401) {
       // Keep the task (and its files) so it runs on its own once the visitor is back from GitHub sign-in, as on /classic.
       // Plain text we read back into the composer: control characters are dropped first, so only text lands in storage.
-      try { sessionStorage.setItem('chat_pending', String(task).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
+      if (!fromUi) try { sessionStorage.setItem('chat_pending', String(task).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
       setTurns(dropTurn); setNotice('Sign in with GitHub to run tasks.'); return; }
-    if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, task)); return; }
+    if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, fromUi ? '' : task)); return; }
     // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
     // the card to connect a computer is shown instead.
     // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
@@ -448,22 +510,84 @@ export function createChatRunner(deps) {
       }
       finishCtl();
       if (isStale()) return;
+      if (res.status === -1 || t.error) halt();
       if (res.status === -1) { put({...t, error: {message: 'The computer in this tab stopped before the task finished. Try again.', kind: 'busy'}}); return; }
-      if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, task)); return; }
+      if (res.status === 429) { setTurns(dropTurn); setLimit(limitInfo(res.body, fromUi ? '' : task)); return; }
     }
     if (res.status === 409) { put({...t, needPod: true}); return; }
     if (res.status && res.status !== 200) { put({...t, error: {message: (res.body && res.body.error) || 'Something went wrong.', kind: 'other'}}); return; }
     if (sel.runner && t.error) return; // refused or failed: not part of the conversation
+    if (previous && hasUi(shownText(t))) {
+      setBusy(true); ctl.current = ac;
+      const merged = await settle(shownText(t), previous);
+      if (merged !== shownText(t)) put({...t, answer: merged});
+      finishCtl();
+      if (isStale()) return;
+    }
     const own = sel.runner ? {own: true} : {};
     // The history is a conversation in order: a retried older turn already has its place in it, so nothing is appended.
     if (!older) {
-      if (!opts.reuse || !hist.current.length || hist.current[hist.current.length - 2]?.content !== task) hist.current.push({role: 'user', content: task, ...own});
       const reply = shownText(t);
-      if (reply) hist.current.push({role: 'assistant', content: reply.slice(0, 4000), ...own});
+      // A retried newest turn replaces its old answer, so a reopened chat does not bring the rejected one back. A retry
+      // that gave nothing keeps what was there.
+      const kept = opts.reuse && before !== hist.current;
+      if (kept && reply) hist.current = before.slice();
+      if (!kept || reply) hist.current.push({role: 'user', content: task, ...(ctx ? {ctx} : {}), ...own});
+      if (reply) hist.current.push({role: 'assistant', content: capAnswer(reply), ...(hasUi(reply) ? {uid} : {}), ...own});
     }
     persist(runChatId); roll();
   };
-  return {persist, newChat, run};
+  // A button inside an answer. The turn of a login keeps its words with a login.
+  const press = (uid, action) => {
+    const {busy, turns, sel} = getState();
+    const x = turns.find((y) => y.uid === uid), b = buttonTurn(action);
+    if (!x || !b || busy) return Promise.resolve();
+    if (x.own && !sel.runner) { setNotice(LOGIN_NO.retry); return Promise.resolve(); }
+    return run(b.task, b.opts);
+  };
+
+  // One automatic correction, for the latest turn made in this page. Errors [] means the interface recovered by itself.
+  const recovered = new Set(), tried = new Set();
+  const correct = async (uid, i, errors) => {
+    const key = uid + ':' + i;
+    if (!errors?.length) { recovered.add(key); return; }
+    recovered.delete(key);
+    const latest = () => {
+      const {busy, turns} = getState();
+      const x = turns[turns.length - 1];
+      return !busy && x?.uid === uid && x.live ? x : null;
+    };
+    const x = latest(), list = fixable(errors);
+    if (!x || x.fixed || tried.has(uid) || !list.length) return;
+    const {sel, aiBlock} = getState();
+    // A login turn is corrected by the login, any other by the server. Neither sees the other's.
+    if (!!x.own !== !!sel.runner || sel.gone) return;
+    const program = programAt(shownText(x.t), i);
+    if (!program) return;
+    tried.add(uid);
+    setTurns((all) => all.map((y) => (y.uid === uid ? {...y, fixed: true} : y)));
+    const chat = chatIdRef.current;
+    const ac = new AbortController();
+    fixCtl = ac;
+    try {
+      const mod = await openui();
+      if (!mod || ac.signal.aborted) return;
+      let patch = '';
+      if (x.own) {
+        let reply = '', failed = false;
+        const how = mod.loginInstructions({task: x.task, current: program});
+        await runWithLogin(sel, [{role: 'user', content: fixRequest(list) + how}], (ev) => { if (ev.type === 'delta') reply += ev.text; else if (ev.type === 'error') failed = true; }, ac.signal);
+        if (!failed) patch = programFromReply(reply);
+      } else patch = programFromReply((await fixUi({program, errors: list, ai: aiBlock(), lang: lang(x.task)}, ac.signal)) || '');
+      const now = latest();
+      if (!patch || !now || chat !== chatIdRef.current || recovered.has(key) || programAt(shownText(now.t), i) !== program) return;
+      const answer = replaceBlock(shownText(now.t), i, mod.merge(program, patch));
+      setTurns((all) => all.map((y) => (y.uid === uid ? {...y, t: {...y.t, answer}} : y)));
+      const at = hist.current.findIndex((m) => m.uid === uid);
+      if (at >= 0) { hist.current[at] = {...hist.current[at], content: capAnswer(answer)}; persist(chat); }
+    } catch (e) { /* the correction is best-effort */ }
+  };
+  return {persist, newChat, run, settle, press, correct, saveState, flush};
 }
 
 export default function App({scheme = 'system', setScheme = () => {}}) {
@@ -510,6 +634,8 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   useEffect(() => () => readerRef.current?.stop(), []);
   useEffect(() => { document.documentElement.classList.toggle('chatting', turns.length > 0); }, [turns.length]);
   const [busy, setBusy] = useState(false);
+  // The turn being written, which a retry can make an older one.
+  const [runAt, setRunAt] = useState(-1);
   const [value, setValue] = useState('');
   const [files, setFiles] = useState([]);
   const filesRef = useRef(files); filesRef.current = files;
@@ -635,19 +761,26 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     const putL = (nt, state, limit) => { if (ac.signal.aborted) return; lt = nt; setTurns((all) => { const c = all.slice(); if (c[idx]) c[idx] = {...c[idx], long: {t: lt, state, ...(limit ? {limit} : {})}}; return c; }); };
     putL(lt, 'cook');
     runTask({...payload, task: frame(payload.task, 'long'), ...(rid ? {longOf: rid} : {})}, (ev) => putL(applyEv(lt, ev), 'cook'), ac.signal)
-      .then((res) => { if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done', res.status === 429 ? limitInfo(res.body, payload.task) : undefined); })
+      .then(async (res) => {
+        const answer = await runnerRef.current.settle(shownText(lt), previousProgram(payload.history));
+        if (answer !== shownText(lt)) lt = {...lt, answer};
+        if (!ac.signal.aborted) putL(lt, res.status && res.status !== 200 ? 'error' : 'done', res.status === 429 ? limitInfo(res.body, payload.task) : undefined);
+      })
       .catch(() => { if (!ac.signal.aborted) putL(lt, 'error'); });
   }, []);
   const switchLong = (i) => {
-    setTurns((all) => { const c = all.slice(); const x = c[i]; if (x && x.long && x.long.state === 'done') c[i] = {...x, t: x.long.t, long: {...x.long, switched: true}}; return c; });
+    setTurns((all) => { const c = all.slice(); const x = c[i]; if (x && x.long && x.long.state === 'done') c[i] = {...x, t: x.long.t, ui: undefined, long: {...x.long, switched: true}}; return c; });
     const x = turns[i], reply = x && x.long ? shownText(x.long.t) : '';
-    if (reply && i === turns.length - 1 && hist.current.length && hist.current[hist.current.length - 1].role === 'assistant') hist.current[hist.current.length - 1].content = reply.slice(0, 4000);
+    if (reply && i === turns.length - 1 && hist.current.length && hist.current[hist.current.length - 1].role === 'assistant') {
+      const {ui: _old, uid: _uid, ...last} = hist.current[hist.current.length - 1];
+      hist.current[hist.current.length - 1] = {...last, content: capAnswer(reply), ...(hasUi(reply) && x.uid ? {uid: x.uid} : {})};
+    }
   };
   stateRef.current = {busy, mode, turns, picked, sel, startLong, roll, aiBlock};
   runnerRef.current ||= createChatRunner({
     hist, memo, ctl, longCtl, runSeq, chatIdRef, readerRef,
     getState: () => stateRef.current,
-    setTurns, setChatId, setLimit, setBusy, setPanel, setNavOpen, setNotice, setChats, setFiles,
+    setTurns, setChatId, setLimit, setBusy, setRunAt, setPanel, setNavOpen, setNotice, setChats, setFiles,
   });
   const run = useCallback((task, opts = {}) => runnerRef.current.run(task, opts), []);
 
@@ -749,7 +882,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     const pool = hist.current.length
       ? [{...current, id: chatId, at: Date.now(), title: current?.title || chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}, ...chats.filter((c) => c.id !== chatId)]
       : chats;
-    const results = searchChatHistory(pool, q);
+    const results = searchChatHistory(pool.map(plainChat), q).map((r) => ({...r, chat: pool.find((c) => c.id === r.id) || r.chat}));
     setFilter(results.length ? q : '');
     setNotice(results.length ? 'Found ' + results.length + (results.length === 1 ? ' matching chat.' : ' matching chats.') : 'No past chats matched "' + q + '".');
     setTurns((all) => [...all, {task: originalText || 'find what I asked about ' + q, files: [], t: {...newTurn(originalText || q), answer: formatHistorySummary(q, results), status: 'Done', historyResults: results}}]);
@@ -887,7 +1020,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (what === 'setup-key' || what === 'choose-model' || what === 'change-provider' || what === 'change-model') setMdlOpen(true);
     else if (what === 'connect-computer') setPcOpen(true);
     else if (what === 'wolf') { setSel((BOOT.models || []).find((m) => m.free) || WOLF); }
-    else if (what === 'openrouter') orStartLogin(turns.length ? turns[turns.length - 1].task : '').catch(() => {});
+    else if (what === 'openrouter') orStartLogin(typedTask(turns[turns.length - 1])).catch(() => {});
     else if (what === 'discord') window.open('https://discord.gg/flisk', '_blank', 'noopener,noreferrer');
     else if (what === 'retry' && turns.length) run(turns[turns.length - 1].task, {reuse: true}).catch(() => {});
   };
@@ -911,9 +1044,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const chatUrl = (c) => location.origin + location.pathname + '#chat=' + encodeURIComponent(c.id);
   const linkOne = (c) => { void copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
   const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
-  const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; chatIdRef.current = c.id; setChatId(c.id);
-    const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, ...(c.msgs[i].own ? {own: true} : {}), task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
-    setTurns(out); };
+  const openChat = (c) => { newChat(); const back = restoreTurns(c.msgs, newTurn, newId); hist.current = back.msgs; memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; chatIdRef.current = c.id; setChatId(c.id);
+    setTurns(back.turns); };
+  // Saved interface state still waiting to be written goes out before the tab does.
+  useEffect(() => { const out = () => runnerRef.current.flush(); addEventListener('pagehide', out); return () => removeEventListener('pagehide', out); }, []);
   // A link made by "Copy link" or "Open in new tab" on a chat row: #chat=<id> opens that chat if it is in this browser.
   useEffect(() => {
     const m = /^#chat=(.+)$/.exec(location.hash);
@@ -956,7 +1090,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const starters = guestHome ? GUEST_STARTERS : (BOOT.cats || []).slice(0, 6);
   const used = connected.length ? connected.join(', ') : '';
   const pcLabel = picked.length ? picked.map((p) => (BOOT.providerNames || {})[p] || p).join(' + ') : 'Fleet auto';
-  const shown = chats.filter((c) => !filter || matchesChat(c, filter));
+  const shown = chats.filter((saved) => { const c = filter ? plainChat(saved) : saved; return !filter || matchesChat(c, filter); });
   const nameQuery = filter.trim().toLowerCase();
   const compact = useCompact();
   const groups = groupChats(shown);
@@ -973,7 +1107,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     const at = flat.findIndex((c) => c.id === chatId);
     openChat(flat[Math.max(0, Math.min(flat.length - 1, (at < 0 ? (d > 0 ? -1 : flat.length) : at) + d))]);
   };
-  const lastText = () => { const x = turns[turns.length - 1]; return x && x.t ? shownText(x.t) : ''; };
+  const lastText = () => { const x = turns[turns.length - 1]; return x && x.t ? plainAnswer(shownText(x.t)) : ''; };
   // One place for every shortcut (keymap.js). ⌘ or Ctrl chords also work while typing in the box; plain Alt+arrows and
   // the delete chord do not, so they never eat text editing.
   useHotkeys([
@@ -1125,8 +1259,12 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
             <div key={i}>
               <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
               <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
-                {busy && i === turns.length - 1 && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
-                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onShopStore={setShopStore} onShopAsk={(how) => { if (x.t.shopAsk) shopAnswer(i, x.t.shopAsk, how).catch(() => {}); }} shopBusy={shopBusy} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})} onPick={pick} />
+                {busy && i === runAt && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
+                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onShopStore={setShopStore} onShopAsk={(how) => { if (x.t.shopAsk) shopAnswer(i, x.t.shopAsk, how).catch(() => {}); }} shopBusy={shopBusy} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true, at: i}).catch(() => {})} onPick={pick}
+                  ui={{id: x.uid || chatId + ':' + i, streaming: busy && i === runAt, previous: x.previous, state: x.ui, tools: !x.own,
+                    onSend: (a) => { runnerRef.current.press(x.uid, a).catch(() => {}); },
+                    onState: (n, state) => runnerRef.current.saveState(x.uid, n, state),
+                    onErrors: (n, errors) => { void runnerRef.current.correct(x.uid, n, errors); }}} />
                 {x.long && <LongPill long={x.long} onSwitch={() => switchLong(i)} isLast={i === turns.length - 1} />}
               </ChatMessage>
             </div>

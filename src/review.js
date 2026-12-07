@@ -1,5 +1,6 @@
 // "@flisk-chat review" in a pull request comment: a GitHub App webhook, the model reads the diff, one review is posted.
 // Compact on purpose (Workers Free: 10 ms CPU, 50 subrequests): about 8 calls per review, the diff is cut to a size cap.
+import { stripUi } from './openui-text.js';
 import { loadSettings } from './keys.js';
 import { fence } from './safety.js';
 import { startRun } from './run.js';
@@ -40,13 +41,15 @@ function prompt(diff, cut) {
 }
 
 export function parseReview(text) {
-  const t = String(text).replace(/^```(?:json)?\s*|\s*```$/g, '');
+  // GitHub comments get words, never an interface program (docs/adr/0004).
+  const t = stripUi(String(text)).replace(/^```(?:json)?\s*|\s*```$/g, '');
   const a = t.indexOf('{');
   const b = t.lastIndexOf('}');
   try {
     const v = JSON.parse(t.slice(a, b + 1));
-    if (typeof v?.summary !== 'string' || !v.summary.trim()) return null;
-    return { summary: v.summary.trim().slice(0, 3000), verdict: ['approve', 'request_changes'].includes(v.verdict) ? v.verdict : 'comment', comments: Array.isArray(v.comments) ? v.comments : [] };
+    const summary = typeof v?.summary === 'string' ? stripUi(v.summary).trim() : '';
+    if (!summary) return null;
+    return { summary: summary.slice(0, 3000), verdict: ['approve', 'request_changes'].includes(v.verdict) ? v.verdict : 'comment', comments: Array.isArray(v.comments) ? v.comments : [] };
   } catch {
     return null;
   }
@@ -61,7 +64,7 @@ export function cleanComments(comments, files) {
   return comments
     .map((c) => {
       const impact = score(c?.impact), confidence = score(c?.confidence), ease = score(c?.ease);
-      return { path: String(c?.path || '').replace(/^b\//, ''), line: Number(c?.line), priority: priorityOf(c?.priority), impact, confidence, ease, ice: impact * confidence * ease, body: String(c?.body || '').trim().slice(0, 1500), suggestion: typeof c?.suggestion === 'string' ? c.suggestion.slice(0, 1500) : '' };
+      return { path: String(c?.path || '').replace(/^b\//, ''), line: Number(c?.line), priority: priorityOf(c?.priority), impact, confidence, ease, ice: impact * confidence * ease, body: stripUi(String(c?.body || '')).trim().slice(0, 1500), suggestion: typeof c?.suggestion === 'string' ? c.suggestion.slice(0, 1500) : '' };
     })
     .filter((c) => c.body && files[c.path]?.has(c.line))
     .sort((x, y) => PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority) || y.ice - x.ice)
