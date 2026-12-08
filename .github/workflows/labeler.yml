@@ -1,5 +1,12 @@
 name: Pull request labeler
 
+# Since 2026-12-02 GitHub blocks pull_request_target in public repositories by
+# default (github.blog changelog 2026-12-02): a blocked run ends in
+# startup_failure with no jobs and no log, although the file is valid. This
+# workflow is allowed by the repository Actions policy
+# "Allow pull_request_target for the PR labeler"
+# (Settings > Actions > Policies, restrict_action_events, targeting this file).
+# If the policy is deleted or stops covering this path, every run fails at start.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
