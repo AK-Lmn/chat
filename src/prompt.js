@@ -1,3 +1,4 @@
+import { appShape } from './app-site.js';
 import { SAFETY } from './safety.js';
 // The prompt a task gives the model: the fixed instructions (SYSTEM), then one note per thing the task is about, each
 // behind its own trigger. loop.js asks for the finished prompt and never builds it.
@@ -26,7 +27,7 @@ Pick exactly one of these shapes:
 {"read": "<file>"}
 {"publish": "<path to an index.html>"}
 {"image": {"prompt": "<what the picture shows, in English, with subject, setting, style and light>", "caption": "<one short sentence for the user>"}}
-{"site": {"layout": "<${LAYOUTS.join('|')}>", "title": "<name>", ...}}
+{"site": {"layout": "<${LAYOUTS.filter((l) => l !== 'app').join('|')}>", "title": "<name>", ...}}
 {"video": {"title": "<short title>", "lang": "<two-letter code of the language the user wrote in: uk, en, ru, pl...>", "scenes": [{"text": "<words on screen, at most 10>", "say": "<one spoken sentence>"}]}}
 {"system": {"title": "<name>", "services": [{"name": "<lowercase-name>", "does": "<one short phrase>", "fields": ["<column>"]}]}}
 {"widget": {"kind": "<widget>", ...}}
@@ -139,12 +140,13 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const todayNote = (now = new Date()) => `\n\nToday is ${WEEKDAYS[now.getUTCDay()]} ${now.getUTCDate()} ${MONTH_NAMES[now.getUTCMonth()]} ${now.getUTCFullYear()} (${now.toISOString().slice(0, 10)}, UTC). Work out "today", "tomorrow", "this weekend" and other dates from this.`;
 
-export function taskPrompt({ task, maxSteps = MAX_STEPS, modelName = '', github, origin, note = '', lang, memo, now = new Date(), ui = '', offline = false, editing = false }) {
+export function taskPrompt({ task, maxSteps = MAX_STEPS, modelName = '', github, origin, note = '', lang, memo, now = new Date(), ui = '', app = null, offline = false, editing = false }) {
   // Asked "which model are you", the model would say it does not know: tell it what the visitor picked.
   const who = modelName ? `\n\nThe AI model behind you is ${String(modelName).slice(0, 120)}. If the user asks which model you are, say that, in "say".` : '';
   const count = serviceCount(task);
   const force = isBigApp(task) && !offline && !editing ? '\n\nThis task is a bigger app with several parts: your FIRST action must be the "system" action described above. Do not run flisk create and do not write the app files yourself.' + (count ? ` The user asked for ${count} services (service.json files): the "system" action must list exactly ${count} services.` : '') : '';
   // No "system" without a network, and hand-written files do not fit in the free steps: the ready layout holds the app.
   const crm = offline && !editing && wantsCrm(task) ? '\n\nThis task is a CRM and this computer has no network: your FIRST action must be ONE "site" action with layout "crm" (teams with contacts and deals), then "say" the link. Do not write files.' : '';
-  return systemFor(maxSteps) + todayNote(now) + who + force + crm + playbooksFor(task) + sourceNote(task) + (asksAnalysis(task) ? ANALYSIS_NOTE : '') + (asksStats(task) ? STATS_NOTE : '') + (github === undefined ? '' : githubNote(github, origin)) + note + `\n\n${PRODUCT_FACTS}` + (replyRule(lang) ? `\n${replyRule(lang)} (This only sets the language of "say" and of the answer text.)` : '') + memoNote(memo) + ui;
+  const appNote = app ? `\n\nChat has a ready app for this ask: your FIRST action must be ONE "site" action, then "say" the link. Do not write files and do not send "system". Fill it with made-up records that fit the ask (3 to 6 per list):\n${appShape(app)}` : '';
+  return systemFor(maxSteps) + todayNote(now) + who + (app ? appNote : force + crm) + playbooksFor(task) + sourceNote(task) + (asksAnalysis(task) ? ANALYSIS_NOTE : '') + (asksStats(task) ? STATS_NOTE : '') + (github === undefined ? '' : githubNote(github, origin)) + note + `\n\n${PRODUCT_FACTS}` + (replyRule(lang) ? `\n${replyRule(lang)} (This only sets the language of "say" and of the answer text.)` : '') + memoNote(memo) + ui;
 }

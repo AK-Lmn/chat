@@ -11,6 +11,7 @@ import { cleanSystem, makeSystem } from './system.js';
 import { cleanShare, KEEP_DAYS, shareApp } from './share.js';
 import { SHOP_ASK, cleanShop, shouldAskShop } from './shop.js';
 import { cleanSite, LAYOUTS, photoPrompt, renderSite } from './sites.js';
+import { appShape, blueprint, matchBlueprint } from './app-site.js';
 import { withLook } from './kit.js';
 import { withPageLang } from './lang.js';
 import { scrub, setupGithub } from './github.js';
@@ -689,9 +690,11 @@ export async function runTask({ grade = null, stream = false, decision = null, c
   const before = siteId ? readSiteSpec(await Promise.resolve(loadSite(siteId)).catch(() => '')) : null;
   // A change to the CRM already on the page stays that page, unless a real system is asked for now.
   const editing = before?.layout === 'crm' && !/\b(?:rebuild|real|system|database|backend)\b/i.test(task);
-  const system = taskPrompt({ offline: !!computer?.offline, editing, task, maxSteps, modelName, github, origin, note: note + modeNote(mode, maxSteps) + (picked ? `\nThe person picked "${picked}" in the chat, so what they type describes ${picked}, even if it is vague. Make it now and publish it; do not draw a picture instead and do not ask what they meant.` : ''), lang, memo, ui: genui ? uiSection({ task, current: lastProgram(past), free: !!genui.free, tools: genui.tools }) : '' });
+  const system = taskPrompt({ app: !before && (computer?.offline || computer?.noServer) && asksToBuild(task, history) && matchBlueprint(task), offline: !!computer?.offline, editing, task, maxSteps, modelName, github, origin, note: note + modeNote(mode, maxSteps) + (picked ? `\nThe person picked "${picked}" in the chat, so what they type describes ${picked}, even if it is vague. Make it now and publish it; do not draw a picture instead and do not ask what they meant.` : ''), lang, memo, ui: genui ? uiSection({ task, current: lastProgram(past), free: !!genui.free, tools: genui.tools }) : '' });
   const token = github?.token || '';
   const building = asksToBuild(task, history);
+  // With no server to run an app on, an ask the registry has a blueprint for is drawn from it (app-site.js).
+  const bp = computer?.offline || computer?.noServer ? (before ? blueprint(before.blueprint) : building ? matchBlueprint(task) : null) : null;
   const analysis = asksAnalysis(task);
   // A plain question about the world: chat looks the subject up first, so the model has facts to take instead of inventing them.
   let direct = files.length || picked ? null : asksImage(task);
@@ -1314,13 +1317,18 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           links.push(made.url);
           shown = { published: made.url, shopNote: action.spec.source === 'thor' ? 'This shop reads its products and prices from the connected store. Say this link first.' : 'This shop is a preview, checkout is off: it shows placeholder tiles and no prices until a store is connected. Say this link first and say plainly: preview, checkout is off.' };
         }
-      } else if (action.type === 'site' && !ranApp && wantsCrm(task) && action.spec.layout !== 'crm' && !(before && before.layout !== 'crm' && before.title.toLowerCase() === action.spec.title.toLowerCase())) {
+      } else if (action.type === 'site' && !ranApp && action.spec.layout === 'app' && !bp) {
+        ours = true;
+        shown = { error: 'there is no app blueprint for this ask: use another layout, or write and publish an index.html' };
+      } else if (action.type === 'site' && !ranApp && !bp && wantsCrm(task) && action.spec.layout !== 'crm' && !(before && before.layout !== 'crm' && before.title.toLowerCase() === action.spec.title.toLowerCase())) {
         ours = true;
         shown = { error: `that layout is a page of words, not a CRM (no pipeline, contacts or scoreboard). ${computer.offline ? `Send "site" again with layout "crm" and "teams": ${CRM_SHAPE}.` : 'Send the "system" action, so the CRM really saves its data.'}` };
       } else if (action.type === 'site' && !ranApp && action.spec.layout === 'crm' && action.spec.teams.length < 2 && /(?<!\p{L})(?:vs|versus|проти|против|two teams)(?!\p{L})/iu.test(task)) {
         ours = true;
         shown = { error: `only one team came through, and the person asked for two. Send "site" again with both in "teams": ${CRM_SHAPE}.` };
       } else if (action.type === 'site' && !ranApp) {
+        // Whatever layout the model picked, a blueprint ask gets the app: no refusal and no wasted step.
+        if (bp) action.spec = cleanSite({ ...action.spec, layout: 'app', blueprint: bp.id, data: action.spec.layout === 'app' ? { ...before?.data, ...action.spec.data } : before?.data });
         const kept = keepSite(before, action.spec, task);
         if (kept.error) shown = { error: kept.error };
         else {
@@ -1329,7 +1337,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         emit({ type: 'site', layout: action.spec.layout, title: action.spec.title });
         // The photo is a nice extra: when it cannot be drawn the page is published with its plain hero.
         let pic = '';
-        if (action.spec.layout !== 'quiz') {
+        if (!['quiz', 'app'].includes(action.spec.layout)) {
           emit({ type: 'photo', title: action.spec.title });
           pic = await photo(photoPrompt(action.spec)).catch(() => '');
         }

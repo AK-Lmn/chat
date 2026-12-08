@@ -6,6 +6,7 @@ export function siteProgress(layout) {
     case 'event': return 'Drawing an event page';
     case 'prices': return 'Drawing a pricing page';
     case 'crm': return 'Building the CRM';
+    case 'app': return 'Building the app';
     default: return 'Drawing a page';
   }
 }

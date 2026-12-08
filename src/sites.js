@@ -10,11 +10,12 @@
 // looks like an email address or a phone number is removed from the words, so a page never shows invented contacts.
 
 import { FRAUNCES, INTER, MONO } from './fonts.js';
+import { blueprint, cleanData, renderApp } from './app-site.js';
 import { cleanTeams, CRM_CSS, crmFacts, crmParts, crmScript } from './crm-site.js';
 import { detectLang, pageLangAttr } from './lang.js';
 import { cleanQuestions, renderQuiz } from './quiz-site.js';
 
-export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices', 'quiz', 'crm'];
+export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices', 'quiz', 'crm', 'app'];
 export const LOOKS = ['cinematic', 'editorial'];
 
 // Accents from flisk-themes: [accent, accent text on dark, accent text on paper, text on the accent, dark page background].
@@ -32,6 +33,7 @@ const DEFAULTS = {
   prices: ['editorial', 'flisk'],
   quiz: ['editorial', 'midnight'],
   crm: ['editorial', 'graphite'],
+  app: ['editorial', 'graphite'],
 };
 
 // What the model is told, added to its instructions.
@@ -132,6 +134,12 @@ export function cleanSite(raw) {
   if (layout === 'quiz') {
     s.questions = cleanQuestions(raw.questions, str);
     if (!s.questions) return null;
+  }
+  if (layout === 'app') {
+    // The blueprint is chosen by chat from the ask (loop.js), so a reply without one keeps its rows until then.
+    const bp = blueprint(raw.blueprint);
+    s.blueprint = bp ? bp.id : '';
+    s.data = bp ? cleanData(bp, raw.data, str) : (raw.data && typeof raw.data === 'object' ? raw.data : {});
   }
   if (layout === 'crm') {
     s.teams = cleanTeams(raw, str);
@@ -395,11 +403,12 @@ export function renderSite(s, photo = '', lang = '') {
   let pageLang = String(lang || '').trim().slice(0, 2).toLowerCase();
   if (!pageLang || pageLang === 'en') pageLang = detectLang([s.title, s.tagline, s.about].filter(Boolean).join(' ')) || pageLang || 'en';
   if (s.layout === 'quiz') return renderQuiz(s, pageLang, esc);
+  if (s.layout === 'app') return renderApp(s, pageLang, esc);
   const desc = s.tagline || s.about.slice(0, 150) || s.title;
   const meta = s.layout === 'event' ? [s.when, s.where].filter(Boolean).join(' · ') : KIND[s.layout];
   const fl = facts(s);
   const crm = s.layout === 'crm';
-  const btns = `<div class="bt"><a class="btn" href="${crm ? '#more' : '#contact'}">${esc(s.button || (crm ? 'Open the scoreboard' : s.layout === 'menu' ? 'Book a table' : s.layout === 'portfolio' ? 'Work with me' : s.layout === 'prices' ? 'Get started' : 'Get in touch'))} <span aria-hidden="true">${s.look === 'editorial' ? '→' : '›'}</span></a>${!crm && parts(s).length ? `<a class="btn ghost" href="#more">${s.layout === 'menu' ? 'See the menu' : s.layout === 'event' ? 'The programme' : 'Learn more'} <span aria-hidden="true">${s.look === 'editorial' ? '↓' : '›'}</span></a>` : ''}</div>`;
+  const btns = crm ? '' : `<div class="bt"><a class="btn" href="#contact">${esc(s.button || (s.layout === 'menu' ? 'Book a table' : s.layout === 'portfolio' ? 'Work with me' : s.layout === 'prices' ? 'Get started' : 'Get in touch'))} <span aria-hidden="true">${s.look === 'editorial' ? '→' : '›'}</span></a>${parts(s).length ? `<a class="btn ghost" href="#more">${s.layout === 'menu' ? 'See the menu' : s.layout === 'event' ? 'The programme' : 'Learn more'} <span aria-hidden="true">${s.look === 'editorial' ? '↓' : '›'}</span></a>` : ''}</div>`;
   const ps = parts(s);
   const contact = (CONTACT[s.layout] || []).map((c, i) => ({ n: pad(i), t: c }));
   const contactRows = `<div class="rows">${contact.map((r) => `<div class="r"><span class="n">${r.n}</span><b>${esc(r.t)}</b></div>`).join('')}</div>`;

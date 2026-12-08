@@ -1214,7 +1214,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       // Status-only events (they set the label and add no step) go out at once even with no computer, so the visitor sees "Thinking"
       // while the model works. Steps stay held: they are dropped if the task turns out to need a computer.
       const emit = (e) => { if (!noPod && e.type === 'pod_starting') who(login).then((id) => overQuota(env, 'computer', { anon, id })).catch(() => {}); if (!noPod || EARLY_EVENTS.has(e.type)) return send(e); if (needPod) return; if (e.type === 'pod_starting') { needPod = true; buffered = []; return; } buffered.push(e); };
-      const computer = noPod ? { ...fleet, start: async () => ({ error: ['needs', 'a computer'].join(' ') }) } : fleet;
+      const computer = noPod ? { ...fleet, noServer: true, start: async () => ({ error: ['needs', 'a computer'].join(' ') }) } : fleet;
       // A button's message is model text (docs/adr/0004): that turn gets no GitHub token.
       const github = body.fromUi === true ? undefined : anon ? null : { login, ...((await loadGithubToken(env, login).catch(() => null)) || {}) };
       const heuristicLang = resolveLang({ text: task, sticky: String(body?.lang || '').slice(0, 8), ui: body?.ui });

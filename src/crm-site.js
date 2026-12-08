@@ -96,11 +96,11 @@ export const crmFacts = (s) => s.teams.map((t) => [t.name, t.deals.length && `${
 // The sections under the hero, in the same [label, heading, inner html] shape as every other layout.
 export function crmParts(s, esc) {
   const money = (n) => esc(format(s.currency || '$', n));
-  const best = Math.max(1, ...s.teams.map((t) => total(t.deals)));
+  const best = Math.max(1, ...s.teams.map(won));
   const tabs = ['All', ...s.teams.map((t) => t.name)].map((name, i) => `<button type="button" aria-pressed="${i === 0}" data-show="${i ? i - 1 : ''}">${esc(name)}</button>`).join('');
   const scores = s.teams.map((t, i) => `<article class="score" style="${colour(s, i)};--len:${format(s.currency || '$', total(t.deals)).length}" data-team="${i}">
 <h3>${esc(t.name)}</h3><p class="big" data-won>${money(won(t))}</p><span class="n">Won</span>
-<div class="meter"><i style="width:${Math.round((total(t.deals) / best) * 100)}%"></i></div>
+<div class="meter"><i style="width:${Math.round((won(t) / best) * 100)}%"></i></div>
 <p class="sum">${money(total(t.deals))} in pipeline · ${[plural(t.deals.length, 'deal'), t.contacts.length && plural(t.contacts.length, 'contact')].filter(Boolean).join(' · ')}</p></article>`).join('');
   const lanes = STAGES.map((stage, at) => `<div class="lane" data-stage="${at}"><span class="n">${stage}</span>${s.teams.flatMap((t, i) => t.deals.filter((d) => d.stage === stage).map((d) => `<div class="deal" style="${colour(s, i)}" data-team="${i}" data-value="${d.value}"><small>${esc(t.name)}</small><b>${esc(d.name)}</b><div><strong>${money(d.value)}</strong><button type="button" aria-label="Move ${esc(d.name)} forward">→</button></div></div>`)).join('')}</div>`).join('');
   const people = s.teams.flatMap((t, i) => t.contacts.map((c) => `<tr style="${colour(s, i)}" data-team="${i}"><td><b>${esc(c.name)}</b></td><td>${esc(c.role)}</td><td>${esc(c.company)}</td><td class="side-team">${esc(t.name)}</td></tr>`)).join('');
@@ -150,7 +150,11 @@ document.addEventListener('click', (e) => {
   next.append(deal);
   for (const card of document.querySelectorAll('.score')) {
     const done = [...lanes.at(-1).querySelectorAll('.deal[data-team="' + card.dataset.team + '"]')];
-    card.querySelector('[data-won]').textContent = money + done.reduce((sum, d) => sum + Number(d.dataset.value), 0).toLocaleString('en-US');
+    card.dataset.won = done.reduce((sum, d) => sum + Number(d.dataset.value), 0);
+    card.querySelector('[data-won]').textContent = money + Number(card.dataset.won).toLocaleString('en-US');
   }
+  const cards = [...document.querySelectorAll('.score')];
+  const best = Math.max(1, ...cards.map((c) => Number(c.dataset.won || 0)));
+  for (const card of cards) if (card.dataset.won !== undefined) card.querySelector('.meter i').style.width = Math.round((Number(card.dataset.won) / best) * 100) + '%';
 });
 </script>`;

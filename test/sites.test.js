@@ -21,7 +21,7 @@ const SAMPLES = {
 
 describe('every layout draws a full page', () => {
   test('every layout is covered by a sample or by the interactive quiz tests', () => {
-    expect(LAYOUTS).toEqual([...Object.keys(SAMPLES), 'quiz', 'crm']);
+    expect(LAYOUTS).toEqual([...Object.keys(SAMPLES), 'quiz', 'crm', 'app']);
   });
 
   for (const [name, raw] of Object.entries(SAMPLES)) {
