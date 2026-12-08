@@ -1084,6 +1084,8 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         }
         // Out of steps with an action still planned: never show that raw JSON as the answer.
         let text = action.type === 'say' ? withSources(splitPoints(noteDeadLinks(action.text, !!podId)), sources) : `I ran out of steps (${maxSteps}) before finishing. What I did is in the steps above; the computer is stopped now, so its files are gone. Ask again with a smaller first part${maxSteps < BYO_STEPS ? `, or pick a model with your own key for ${BYO_STEPS} steps` : ''}.`;
+        // Nothing was published after a failed try: the reply must not read as if it had been (a model claimed exactly that).
+        if (!links.length && !kept && steps.some((s) => s.error && ['publish', 'site', 'system'].includes(s.action.type))) text = `Nothing was published, so there is no link yet.\n\n${text}`;
         // The programs join after every edit of the words. A page that did not ask for interfaces gets their words.
         if (action.type === 'say' && action.ui) text = genui ? joinAnswer(text, action.ui) : [text, ...action.ui.map((p) => uiToText(p))].filter(Boolean).join('\n\n') || '(no answer)';
         // Jev reads the reply before it is final. A reply nobody saw yet and judged bad is asked again once, with the reason; words
@@ -1143,6 +1145,10 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       // A research question never needs a computer: refuse run and write, so no computer starts and the model answers from the page it read.
       if (analysis && (action.type === 'run' || action.type === 'write')) {
         messages.push({ role: 'user', content: 'Refused: this is a research question and needs no computer. Read the site with the web widget, then reply with "say" in the full report format. Next action as JSON only.' });
+        continue;
+      }
+      if (action.type === 'system' && computer.offline) {
+        messages.push({ role: 'user', content: 'Refused: this computer has no network, so a system of services cannot be built on it. Make ONE self-contained index.html (all CSS and JS inline, data kept in the page) and publish it, then say it is a one-page demo, not a system of services. Next action as JSON only.' });
         continue;
       }
       // A layout page is made on the Worker: it needs no computer.

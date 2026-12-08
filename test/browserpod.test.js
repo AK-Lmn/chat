@@ -1,3 +1,4 @@
+import { runTask } from '../src/loop.js';
 // A task on the computer in the visitor's own browser: chat thinks, the page (here a stand-in) answers the computer calls.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -297,4 +298,30 @@ describe('the browser model frame (inference serves the model; chat frames that 
     expect(inferenceOrigin({})).toBe('https://inference.flisk.si');
     expect(inferenceOrigin({ INFERENCE_URL: 'not a url' })).toBe('https://inference.flisk.si');
   });
+});
+
+test('an offline computer never tries a system, and a failed publish is said plainly', async () => {
+  const ran = [];
+  const computer = {
+    offline: true,
+    start: async () => ({ status: 201, data: { id: 'p1', provider: 'browser' } }),
+    stop: async () => ({ status: 200, data: {} }),
+    run: async (id, command) => (ran.push(command), { status: 200, data: { exitCode: 0, stdout: '', stderr: '' } }),
+    write: async () => ({ status: 200, data: {} }),
+    read: async () => ({ error: 'No such file' }),
+  };
+  const replies = [
+    JSON.stringify({ system: { title: 'CRM', services: [{ name: 'contacts', does: 'contacts', fields: ['name'] }] } }),
+    '{"publish": "~/site/index.html"}',
+    '{"say": "Your CRM site is set up."}',
+  ];
+  let i = 0;
+  const r = await runTask({ task: 'build a crm website', computer, model: async () => ({ text: replies[Math.min(i++, 2)] }), publish: async () => ({ url: 'x' }) });
+  expect(ran).toEqual([]);
+  expect(r.answer).toStartWith('Nothing was published');
+});
+
+test('a socket run can load the earlier page', async () => {
+  const src = await Bun.file(new URL('../src/browserpod.js', import.meta.url)).text();
+  expect(src).toMatch(/await run\(\{[^\n]*\bloadSite\b/);
 });
