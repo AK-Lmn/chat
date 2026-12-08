@@ -311,7 +311,7 @@ test('an offline computer never tries a system, and a failed publish is said pla
     read: async () => ({ error: 'No such file' }),
   };
   const replies = [
-    JSON.stringify({ system: { title: 'CRM', services: [{ name: 'contacts', does: 'contacts', fields: ['name'] }] } }),
+    JSON.stringify({ system: { title: 'CRM', services: [{ name: 'contacts', does: 'contacts', fields: ['name'] }, { name: 'deals', does: 'deals', fields: ['title'] }] } }),
     '{"publish": "~/site/index.html"}',
     '{"say": "Your CRM site is set up."}',
   ];
@@ -324,4 +324,14 @@ test('an offline computer never tries a system, and a failed publish is said pla
 test('a socket run can load the earlier page', async () => {
   const src = await Bun.file(new URL('../src/browserpod.js', import.meta.url)).text();
   expect(src).toMatch(/await run\(\{[^\n]*\bloadSite\b/);
+});
+
+test('a computer with no network is never ordered to build a system first', async () => {
+  const system = async (offline) => {
+    let seen = '';
+    await runTask({ task: 'build a crm website', computer: { offline }, model: async (messages) => ((seen ||= messages[0].content), { text: '{"say": "ok"}' }), publish: async () => ({}) });
+    return seen;
+  };
+  expect(await system(false)).toContain('your FIRST action must be the "system" action');
+  expect(await system(true)).not.toContain('your FIRST action must be the "system" action');
 });

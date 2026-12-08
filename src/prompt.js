@@ -127,10 +127,10 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const todayNote = (now = new Date()) => `\n\nToday is ${WEEKDAYS[now.getUTCDay()]} ${now.getUTCDate()} ${MONTH_NAMES[now.getUTCMonth()]} ${now.getUTCFullYear()} (${now.toISOString().slice(0, 10)}, UTC). Work out "today", "tomorrow", "this weekend" and other dates from this.`;
 
-export function taskPrompt({ task, maxSteps = MAX_STEPS, modelName = '', github, origin, note = '', lang, memo, now = new Date(), ui = '' }) {
+export function taskPrompt({ task, maxSteps = MAX_STEPS, modelName = '', github, origin, note = '', lang, memo, now = new Date(), ui = '', offline = false }) {
   // Asked "which model are you", the model would say it does not know: tell it what the visitor picked.
   const who = modelName ? `\n\nThe AI model behind you is ${String(modelName).slice(0, 120)}. If the user asks which model you are, say that, in "say".` : '';
   const count = serviceCount(task);
-  const force = isBigApp(task) ? '\n\nThis task is a bigger app with several parts: your FIRST action must be the "system" action described above. Do not run flisk create and do not write the app files yourself.' + (count ? ` The user asked for ${count} services (service.json files): the "system" action must list exactly ${count} services.` : '') : '';
+  const force = isBigApp(task) && !offline ? '\n\nThis task is a bigger app with several parts: your FIRST action must be the "system" action described above. Do not run flisk create and do not write the app files yourself.' + (count ? ` The user asked for ${count} services (service.json files): the "system" action must list exactly ${count} services.` : '') : '';
   return systemFor(maxSteps) + todayNote(now) + who + force + playbooksFor(task) + sourceNote(task) + (asksAnalysis(task) ? ANALYSIS_NOTE : '') + (asksStats(task) ? STATS_NOTE : '') + (github === undefined ? '' : githubNote(github, origin)) + note + `\n\n${PRODUCT_FACTS}` + (replyRule(lang) ? `\n${replyRule(lang)} (This only sets the language of "say" and of the answer text.)` : '') + memoNote(memo) + ui;
 }
