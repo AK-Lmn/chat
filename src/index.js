@@ -279,6 +279,9 @@ export async function publishSite(env, login, content, origin, limit = MAX_SITE_
   return { url: `${(env.APP_ORIGIN || origin).replace(/\/$/, '')}/s/${id}` };
 }
 
+// The HTML of a page this person made, for a change to it; never another person's.
+export const ownSite = async (env, login, id) => (await env.DB.prepare('SELECT html FROM sites WHERE id = ? AND login = ?').bind(id, login).first())?.html || '';
+
 // A shop (src/shop.js): the cleaned spec as JSON in the sites table under the id "shop-<hex>", so there is no new table. Kept 7 days
 // (an open decision, see docs/shop.md), the oldest dropped over SHOPS_PER_LOGIN. The link is /shop/<hex>.
 export async function publishShop(env, login, spec, origin) {
@@ -937,7 +940,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const connected = await fleetClient(env, login, fetchImpl).connections().catch(() => null);
       return toolsForUi(env, { login, anon, free, task, history, fleetOn: !!Object.keys(connected || {}).length, fetchImpl });
     };
-    const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), uiTools, gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
+    const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), uiTools, gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), loadSite: (id) => ownSite(env, login, id), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
     if (waitUntil) waitUntil(job);
     return socketPair ? json(200, { socket: true }) : new Response(null, { status: 101, webSocket: client });
   }
@@ -1221,7 +1224,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       // An interface may be told about connector reads: only those this person can call, and only when the ask is about them.
       const tools = body.genui === true ? await toolsForUi(env, { login, anon, free: !!chosen.free, task, history: body.history, fleetOn: !noPod, fetchImpl }) : [];
       const genui = body.genui === true ? { free: !!chosen.free, ...(tools.length ? { tools } : {}) } : null;
-      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), ...webCalls(env, login, fetchImpl), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), task, genui, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs, login), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
+      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), ...webCalls(env, login, fetchImpl), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), task, genui, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, gateway: usesGateway(env, login) ? { env, login } : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), loadSite: (id) => ownSite(env, login, id), askShop: body?.askShop === true, shopState: ['made', 'asked'].includes(body?.shopState) ? body.shopState : '', photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs, login), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
         .then(async (r) => {
           if (needPod) return;
           for (const e of buffered) send(e);

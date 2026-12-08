@@ -278,3 +278,46 @@ test('a script without semicolons, alone or inside a correct page, is decoded', 
   const markup = (script) => `<body>\n<pre>a\\nb</pre>\n<script>${script}</script>\n</body>\n`;
   expect(unescapeFile('i.html', markup(twice))).toBe(markup(js));
 });
+
+describe('/styles.css and /app.js are read next to the page, or the page is not published (#936)', () => {
+  const html = '<html><head><link rel="stylesheet" href="/styles.css"></head><body><div></div><script src="/app.js"></script></body></html>';
+  test('written files are inlined', async () => {
+    const r = await inlineLocal(html, '~/site/index.html', disk({ '~/site/styles.css': 'h1{color:red}', '~/site/app.js': 'quiz()' }));
+    expect(r.missing).toEqual([]);
+    expect(r.html).toContain('h1{color:red}');
+    expect(r.html).toContain('quiz()');
+  });
+  test('files that are not there are reported', async () => {
+    const r = await inlineLocal(html, '~/site/index.html', disk({}));
+    expect(r.missing).toEqual(['/styles.css', '/app.js']);
+  });
+});
+
+describe('a change to a layout page starts from that page (#937)', () => {
+  const menu = { layout: 'menu', title: 'Crumb and Kettle', sections: [{ name: 'Bakery', items: [{ name: 'Sourdough loaf', price: '£4.50' }] }], hours: ['Tue-Fri 7am-3pm'] };
+  test('the model gets the page, another layout is refused and left-out lists are kept', async () => {
+    const published = [];
+    const make = (reply) => runTask({
+      task: 'make it lighter and add birthday cakes to order', computer: mockComputer(), model: reply.model,
+      history: reply.history || [], loadSite: reply.loadSite, publish: async (page) => (published.push(page), { url: 'https://chat.flisk.si/s/0123456789abcdef' }),
+    });
+    await make({ model: scripted(JSON.stringify({ site: menu }), '{"say": "Done"}') });
+    const seen = [];
+    const replies = scripted(
+      JSON.stringify({ site: { layout: 'landing', title: 'Crumb and Kettle', about: 'all in one paragraph' } }),
+      JSON.stringify({ site: { layout: 'menu', title: 'Crumb and Kettle', about: 'Birthday cakes to order.' } }),
+      '{"say": "Done"}',
+    );
+    await make({
+      model: async (messages) => (seen.push(messages[0].content), replies()),
+      history: [{ role: 'assistant', content: 'Here it is: https://chat.flisk.si/s/0123456789abcdef' }],
+      loadSite: async (id) => (id === '0123456789abcdef' ? published[0] : ''),
+    });
+    expect(seen[0]).toContain('Sourdough loaf');
+    expect(published).toHaveLength(2);
+    expect(published[1]).toContain('Sourdough loaf');
+    expect(published[1]).toContain('Tue-Fri 7am-3pm');
+    expect(published[1]).toContain('Birthday cakes to order.');
+    expect(published[1]).not.toContain('all in one paragraph');
+  });
+});
