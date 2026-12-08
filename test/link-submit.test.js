@@ -7,6 +7,8 @@ const h = (o) => new Headers(o);
 
 test('submit=1 is honoured for a same-site link and for the Flisk browser, nobody else', () => {
   expect(trustedSubmit(h({ 'sec-fetch-site': 'same-site', referer: 'https://search.flisk.si/?q=x' }), sp('?q=hi&submit=1'))).toBe(true);
+  // build.flisk.si's prompt box: pressing Enter on that page starts the build here instead of only filling this box.
+  expect(trustedSubmit(h({ 'sec-fetch-site': 'same-site', referer: 'https://build.flisk.si/' }), sp('?q=make%20a%20site&submit=1'))).toBe(true);
   expect(trustedSubmit(h({ 'sec-fetch-site': 'same-origin' }), sp('?q=hi&submit=1'))).toBe(true);
   expect(trustedSubmit(h({ 'x-flisk-browser': '1' }), sp('?q=hi&submit=1'))).toBe(true);
   expect(trustedSubmit(h({ 'sec-fetch-site': 'cross-site' }), sp('?q=hi&submit=1'))).toBe(false);   // a link on another site
