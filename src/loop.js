@@ -713,7 +713,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
   const steps = [];
   const links = [];
   // What went wrong or right, counted for the build analytics (src/index.js recordRun): why a build came out weak.
-  const stats = { big: isBigApp(task), bad: 0, empty: 0, provider: 0, errors: 0, refused: 0, refusedWhy: null, salvaged: 0, guarded: 0, podMs: 0, system: false, shared: false, copy: false, firstAction: null, failed: null };
+  const stats = { build: building || !!picked, buildNow: asksToBuild(task) || !!picked, step: 0, maxSteps, big: isBigApp(task), bad: 0, empty: 0, provider: 0, errors: 0, refused: 0, refusedWhy: null, salvaged: 0, guarded: 0, podMs: 0, system: false, shared: false, copy: false, firstAction: null, failed: null };
   let refusedImage = 0;
   let gradeRetried = false;
   const t0 = Date.now();
@@ -808,6 +808,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     if (r.error) return { error: r.error };
     if (r.data.encoding !== 'utf8') return { error: 'that file is not text' };
     const page = await inlineLocal(r.data.content, path, (p) => computer.read(podId, p));
+    if (page.missing.length) stats.missingFile = true;
     if (page.missing.length) return { error: `the page links ${page.missing.join(', ')}, which could not be read next to it: write ${page.missing.length === 1 ? 'that file' : 'those files'} first, then publish again` };
     const formError = await formScriptError(page.html);
     if (formError) return { error: formError };
@@ -866,6 +867,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
   try {
     for (let step = 1; step <= maxSteps; step++) {
       emit({ type: 'thinking', step });
+      stats.step = step;
       const last = step === maxSteps;
       if (last) messages.push({ role: 'user', content: 'That was the last action. Reply with {"say": ...} now.' });
       // Words go out as the model writes them (Workers AI streams); the finished answer then replaces them on the page.
@@ -1070,6 +1072,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         continue;
       }
       if (action.type === 'say' || last) {
+        if (last) stats.outOfSteps = true;
         // The last step before a visitor: whatever the parser let through, model plumbing ({"say": ...}, tool tags) never reaches the page.
         if (action.type === 'say') {
           const g0 = guardAnswer(action.text);
@@ -1148,6 +1151,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         continue;
       }
       if (action.type === 'system' && computer.offline) {
+        stats.offlineSystem = true;
         messages.push({ role: 'user', content: 'Refused: this computer has no network, so a system of services cannot be built on it. Make ONE self-contained index.html (all CSS and JS inline, data kept in the page) and publish it, then say it is a one-page demo, not a system of services. Next action as JSON only.' });
         continue;
       }
@@ -1361,6 +1365,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
               : `Content:\n${shown.content}`;
       messages.push({ role: 'user', content: `${fence(note, 'tool_output')}\n\nNext action as JSON only.` });
     }
+    stats.outOfSteps = true;
     return await finish(null, 'ran out of steps');
   } catch (e) {
     return await fail(String(e?.message || e).slice(0, 200));

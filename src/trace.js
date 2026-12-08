@@ -57,3 +57,36 @@ export function runEvents(result, problem, route = '/api/run', lang = '') {
   if (slow) out.push({ route, kind: 'slow', why: steps ? `a step took ${Math.round(ms / steps / 1000)} s on average` : `answered in ${Math.round(ms / 1000)} s`, detail, ms });
   return out;
 }
+
+// A run that asked to build something and did not deliver: at most one more row, for the worst thing that happened, named by a
+// code traces groups on. Fixed words and counts only. A run that delivered sends nothing (free plan).
+// computer: 'browser' (no network), 'fleet' or 'none'. Pure: reads what runTask returned.
+const CHAT_NOTE = /^Nothing was published, so there is no link yet\.\s*/;
+const MADE = /\b(?:(?:site|website|web ?page|page|app|crm|shop|store|dashboard|system|project) (?:is|are) (?:now )?(?:set ?up|ready|live|online|done|complete|created|built|published|deployed|running)|(?:has|have) been (?:set ?up|created|built|made|published|deployed)|(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?) (?:just |now |successfully )?(?:set up|created|built|made|published|deployed)|successfully (?:set up|created|built|published|deployed)|(?:site|website|web ?page|page|app|crm|shop|store|dashboard|system|project) is (?:now )?up and running|it(?:['’]s| is) (?:now )?(?:live|online|published|deployed|up and running))\b|\bhere(?:['’]s| is) your (?:new )?(?:site|website|web ?page|page|app|crm|shop|store|dashboard)\s*(?:[!.]|$)/i;
+// \b knows only Latin letters, so the Ukrainian words are matched on their own.
+const MADE_UK = /(?:сайт|сторінка|застосунок|додаток|магазин|дашборд|система|проєкт|crm)\s+(?:вже |тепер )?(?:готов(?:ий|а|о)|створен(?:ий|а|о)|опублікован(?:ий|а|о)|працює|онлайн)|(?<!\p{L})я (?:вже )?(?:створи(?:в|ла)|зроби(?:в|ла)|опублікува(?:в|ла))(?!\p{L})/iu;
+const NOT_MADE_UK = /(?<!\p{L})(?:не|ні|якщо|коли|щойно|буде)(?!\p{L})/iu;
+// "no sign-in needed" praises what was made; it does not deny it.
+const NO_NEED = /\bno [\w-]+(?: [\w-]+)? (?:needed|required|necessary)\b/gi;
+const NOT_MADE = /\b(?:not|no|never|cannot|unable|failed|once|if|when|will|would)\b|n['’]t\b/i;
+const BUILD_STEPS = ['publish', 'site', 'system'];
+export function buildOutcome(result, computer, route = '/api/run') {
+  const st = result.stats || {};
+  if (!st.build || st.shopAsk) return null; // a question, or a shop that asked the person first
+  const steps = result.steps || [];
+  const links = result.links?.length || 0;
+  // A Worker runs in the visitor's own tab: made, with no link.
+  const none = !links && !steps.some((s) => s.action.type === 'worker' && !s.error);
+  const repo = steps.some((s) => s.action.type === 'run' && /\b(git|gh)\b/.test(s.action.command));
+  const tried = st.offlineSystem || steps.some((s) => [...BUILD_STEPS, 'shop', 'share'].includes(s.action.type) || (!repo && /\.html?$/i.test(s.written || '')));
+  const claims = String(result.answer || '').replace(CHAT_NOTE, '').split(/(?<=[.!?])\s+|\n+/).some((x) => (MADE.test(x) && !NOT_MADE.test(x.replace(NO_NEED, ''))) || (MADE_UK.test(x) && !NOT_MADE_UK.test(x)));
+  // Worst first: the person was told it worked, then the causes from the most exact to the least.
+  const worst = [
+    [none && tried && claims, 'claimed_success: the reply reads as made, but no link came out'],
+    [computer === 'browser' && (st.offlineSystem || (st.big && none && tried)), 'offline_system: a system of services was asked of a computer with no network'],
+    [none && st.missingFile, 'missing_file: publish refused, a linked file was never written'],
+    [none && st.outOfSteps && (tried || (st.buildNow !== false && !repo)), 'out_of_steps: the step budget ended with no link'],
+    [none && steps.some((s) => s.error && BUILD_STEPS.includes(s.action.type)), 'no_link: a publish, site or system step failed and no link came out'],
+  ].find(([hit]) => hit);
+  return worst ? { route, kind: 'unexpected', why: `build.${worst[1]}`, actual: `computer=${computer} steps=${st.step || 0}/${st.maxSteps || 0} published=${links}`, ms: result.ms || 0 } : null;
+}

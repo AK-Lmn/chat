@@ -47,7 +47,7 @@ import { askedShop, attachPublicStore, handleShop } from './shop-route.js';
 import { MAX_SHOP_BYTES } from './shop.js';
 import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, transcribe } from './voice.js';
 export * from './voice.js';
-import { runEvents, sendTrace } from './trace.js';
+import { buildOutcome, runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 import { thorDone, thorGatewayStart, thorGatewayStores, thorStart, thorStores } from './connect-thor.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
@@ -940,7 +940,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const connected = await fleetClient(env, login, fetchImpl).connections().catch(() => null);
       return toolsForUi(env, { login, anon, free, task, history, fleetOn: !!Object.keys(connected || {}).length, fetchImpl });
     };
-    const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), uiTools, gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), loadSite: (id) => ownSite(env, login, id), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
+    const job = runOverSocket(server, { ...webCalls(env, login, fetchImpl), uiTools, gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), publishShop: (spec) => publishShop(env, login, spec, origin), loadSite: (id) => ownSite(env, login, id), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }), onResult: (r) => { const t = buildOutcome(r, 'browser'); return t && sendTrace(env, t, fetchImpl); } });
     if (waitUntil) waitUntil(job);
     return socketPair ? json(200, { socket: true }) : new Response(null, { status: 101, webSocket: client });
   }
@@ -1230,7 +1230,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
           for (const e of buffered) send(e);
           await recordRun(env, { task, ai: modelLabel(chosen), free: !!chosen.free, anon, result: r, login }).catch(() => {});
           await alertRun(env, { task, ai: modelLabel(chosen), anon, result: r }, fetchImpl).catch(() => {});
-          for (const t of runEvents(r, runProblem(r), '/api/run', turnLang)) await sendTrace(env, t, fetchImpl);
+          for (const t of [...runEvents(r, runProblem(r), '/api/run', turnLang), buildOutcome(r, noPod ? 'none' : 'fleet')]) if (t) await sendTrace(env, t, fetchImpl);
           if (!needPod) send({ type: 'done', ms: r.ms, error: r.error });
         })
         .catch(async (e) => { await sendTrace(env, { route: '/api/run', kind: 'error', why: `task crashed: ${String(e?.message || e).slice(0, 150)}` }, fetchImpl); for (const x of buffered) send(x); send({ type: 'error', error: String(e?.message || e).slice(0, 200) }); })
