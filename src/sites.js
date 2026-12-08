@@ -10,10 +10,11 @@
 // looks like an email address or a phone number is removed from the words, so a page never shows invented contacts.
 
 import { FRAUNCES, INTER, MONO } from './fonts.js';
+import { cleanTeams, CRM_CSS, crmFacts, crmParts, crmScript } from './crm-site.js';
 import { detectLang, pageLangAttr } from './lang.js';
 import { cleanQuestions, renderQuiz } from './quiz-site.js';
 
-export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices', 'quiz'];
+export const LAYOUTS = ['landing', 'portfolio', 'menu', 'event', 'prices', 'quiz', 'crm'];
 export const LOOKS = ['cinematic', 'editorial'];
 
 // Accents from flisk-themes: [accent, accent text on dark, accent text on paper, text on the accent, dark page background].
@@ -30,6 +31,7 @@ const DEFAULTS = {
   event: ['cinematic', 'graphite'],
   prices: ['editorial', 'flisk'],
   quiz: ['editorial', 'midnight'],
+  crm: ['editorial', 'graphite'],
 };
 
 // What the model is told, added to its instructions.
@@ -42,7 +44,8 @@ Extra fields per layout (all optional, short words, only what the user gave or p
 - event: "when": "", "where": "<venue or city>", "button": "", "schedule": [{"time": "", "title": "", "text": ""}], "speakers": [{"name": "", "text": ""}]
 - prices: "currency": "<the symbol the user gave, e.g. £, €, $>", "plans": [{"name": "", "price": "€29", "per": "month", "features": [""], "best": true}], "faq": [{"q": "", "a": ""}]
 Every price carries its currency symbol ("€29", "£4.50"); a bare number ("29") is shown with the page's "currency" symbol instead.
-- quiz: "questions": [{"prompt": "", "choices": ["...", "..."], "correctIndex": 0}] (required, 1 to 20 questions with 2 to 6 distinct choices and a zero-based correct index; no photo needed)`;
+- quiz: "questions": [{"prompt": "", "choices": ["...", "..."], "correctIndex": 0}] (required, 1 to 20 questions with 2 to 6 distinct choices and a zero-based correct index; no photo needed)
+- crm: a CRM demo with sample data (scoreboard, pipeline, contacts; changes are not saved): "currency": "$", "teams": [{"name": "", "contacts": [{"name": "", "role": "", "company": ""}], "deals": [{"name": "", "value": 12000, "stage": "Lead|Qualified|Proposal|Won"}]}] (1 to 4 teams, 3 contacts and 4 deals each is plenty, made-up data is fine, no emails or phone numbers)`;
 
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi;
 const PHONEISH = /\+?\(?\d[\d\s().-]{7,}\d/g;
@@ -130,6 +133,10 @@ export function cleanSite(raw) {
     s.questions = cleanQuestions(raw.questions, str);
     if (!s.questions) return null;
   }
+  if (layout === 'crm') {
+    s.teams = cleanTeams(raw, str);
+    if (!s.teams) return null;
+  }
   if (layout === 'portfolio') {
     s.skills = list(raw.skills, 12, (x) => str(x, 40));
     s.projects = list(raw.projects, 8, (o) => {
@@ -177,6 +184,7 @@ const SCENE = {
   menu: 'a signature dish on a table in the restaurant',
   event: 'the venue prepared for the event at golden hour',
   prices: 'the service being done well, calm and tidy',
+  crm: 'the two sides of this contest facing each other, in their world',
 };
 export function photoPrompt(s) {
   const scene = s.photo || `${s.title}${s.tagline ? `, ${s.tagline}` : ''}: ${SCENE[s.layout]}`;
@@ -221,10 +229,11 @@ const CONTACT = {
   event: ['Add the venue address here', 'Add your email here'],
   prices: ['Add your email here'],
 };
-const KIND = { landing: 'Introducing', portfolio: 'Portfolio', menu: 'Menu', event: 'Event', prices: 'Plans and prices' };
+const KIND = { landing: 'Introducing', portfolio: 'Portfolio', menu: 'Menu', event: 'Event', prices: 'Plans and prices', crm: 'CRM' };
 
 // The sections under the hero, as [label, heading, inner html]. Both looks draw the same parts in their own way.
 function parts(s) {
+  if (s.layout === 'crm') return crmParts(s, esc);
   const out = [];
   const lead = s.about ? `<div class="lead">${renderAbout(s.about)}</div>` : '';
   const rows = (items) =>
@@ -269,6 +278,7 @@ function parts(s) {
 
 // Short facts under the hero title: when and where, skills, hours, or the first plans.
 function facts(s) {
+  if (s.layout === 'crm') return crmFacts(s);
   if (s.layout === 'event') return [s.when, s.where].filter(Boolean);
   if (s.layout === 'portfolio') return s.skills.slice(0, 3);
   if (s.layout === 'menu') return s.hours.slice(0, 3);
@@ -388,13 +398,14 @@ export function renderSite(s, photo = '', lang = '') {
   const desc = s.tagline || s.about.slice(0, 150) || s.title;
   const meta = s.layout === 'event' ? [s.when, s.where].filter(Boolean).join(' · ') : KIND[s.layout];
   const fl = facts(s);
-  const btns = `<div class="bt"><a class="btn" href="#contact">${esc(s.button || (s.layout === 'menu' ? 'Book a table' : s.layout === 'portfolio' ? 'Work with me' : s.layout === 'prices' ? 'Get started' : 'Get in touch'))} <span aria-hidden="true">${s.look === 'editorial' ? '→' : '›'}</span></a>${parts(s).length ? `<a class="btn ghost" href="#more">${s.layout === 'menu' ? 'See the menu' : s.layout === 'event' ? 'The programme' : 'Learn more'} <span aria-hidden="true">${s.look === 'editorial' ? '↓' : '›'}</span></a>` : ''}</div>`;
+  const crm = s.layout === 'crm';
+  const btns = `<div class="bt"><a class="btn" href="${crm ? '#more' : '#contact'}">${esc(s.button || (crm ? 'Open the scoreboard' : s.layout === 'menu' ? 'Book a table' : s.layout === 'portfolio' ? 'Work with me' : s.layout === 'prices' ? 'Get started' : 'Get in touch'))} <span aria-hidden="true">${s.look === 'editorial' ? '→' : '›'}</span></a>${!crm && parts(s).length ? `<a class="btn ghost" href="#more">${s.layout === 'menu' ? 'See the menu' : s.layout === 'event' ? 'The programme' : 'Learn more'} <span aria-hidden="true">${s.look === 'editorial' ? '↓' : '›'}</span></a>` : ''}</div>`;
   const ps = parts(s);
-  const contact = CONTACT[s.layout].map((c, i) => ({ n: pad(i), t: c }));
+  const contact = (CONTACT[s.layout] || []).map((c, i) => ({ n: pad(i), t: c }));
   const contactRows = `<div class="rows">${contact.map((r) => `<div class="r"><span class="n">${r.n}</span><b>${esc(r.t)}</b></div>`).join('')}</div>`;
   const vars = hasPhoto ? `:root{--photo:url(${photo})}` : '';
   const head = (css) =>
-    `<!doctype html><html ${pageLangAttr(pageLang)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${s.look === 'editorial' ? '#EEECE5' : ACCENTS[s.accent][4]}"><title>${esc(s.title)}</title><meta name="description" content="${esc(desc)}"><style>${vars}${css}</style></head><body>`;
+    `<!doctype html><html ${pageLangAttr(pageLang)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${s.look === 'editorial' ? '#EEECE5' : ACCENTS[s.accent][4]}"><title>${esc(s.title)}</title><meta name="description" content="${esc(desc)}"><style>${vars}${css}${crm ? CRM_CSS : ''}</style></head><body>`;
   const foot = `<footer>${s.look === 'editorial' ? '' : '<div class="w">'}<span>© ${esc(s.title)}</span><span>Made with <a href="https://chat.flisk.si">Flisk Chat</a></span>${s.look === 'editorial' ? '' : '</div>'}</footer>`;
 
   if (s.look === 'editorial') {
@@ -403,18 +414,18 @@ export function renderSite(s, photo = '', lang = '') {
     const sec = (lb, h, inner, i, extra = '') =>
       `<section class="sec ${extra}"${i === 0 ? ' id="more"' : ''}${extra === 'contact' ? ' id="contact"' : ''}><div class="side"><p class="lb"><b>${pad(i)} /</b> ${esc(lb)}</p></div><div class="main"><h2>${esc(h)}</h2>${inner}</div></section>`;
     return `${head(css)}<div class="fr">
-<nav><a class="mark" href="#">${esc(s.title)}</a><a class="nl" href="#contact">Contact →</a></nav>
+<nav><a class="mark" href="#">${esc(s.title)}</a>${crm ? '' : '<a class="nl" href="#contact">Contact →</a>'}</nav>
 <header class="hero"><div class="hc"><p class="eb">${esc(meta)}</p><h1>${esc(s.title)}</h1>${s.tagline ? `<p class="tl">${esc(s.tagline)}</p>` : ''}${btns}</div><div class="pic" role="img" aria-label="${esc(s.photo || s.title)}"></div></header>
 ${fl.length ? `<ul class="facts">${fl.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<div class="hatch"></div>
-<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${sec('Contact', 'Get in touch', contactRows, ps.length, 'contact')}</main>
-${foot}</div></body></html>`;
+<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${crm ? '' : sec('Contact', 'Get in touch', contactRows, ps.length, 'contact')}</main>
+${foot}</div>${crm ? crmScript(s) : ''}</body></html>`;
   }
 
   const sec = (lb, h, inner, i, extra = '') =>
     `<section class="sec ${extra}"${i === 0 ? ' id="more"' : ''}${extra === 'contact' ? ' id="contact"' : ''}><div class="w"><p class="lb">${esc(lb)}</p><h2>${esc(h)}</h2>${inner}${i === 0 && hasPhoto ? '<div class="band" role="img" aria-hidden="true"></div>' : ''}</div></section>`;
   return `${head(cinematicCss(s, hasPhoto))}
-<nav><div class="w"><a class="mark" href="#">${esc(s.title)}</a><a class="nl" href="#contact">Contact</a></div></nav>
+<nav><div class="w"><a class="mark" href="#">${esc(s.title)}</a>${crm ? '' : '<a class="nl" href="#contact">Contact</a>'}</div></nav>
 <header class="hero"><div class="ph" role="img" aria-label="${esc(s.photo || s.title)}"></div><div class="hc"><div class="w"><p class="eb">${esc(meta)}</p><h1>${esc(s.title)}</h1>${s.tagline ? `<p class="tl">${esc(s.tagline)}</p>` : ''}${btns}${fl.length ? `<ul class="facts">${fl.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div></div></header>
-<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${sec('Contact', 'Get in touch', contactRows, ps.length, 'contact')}</main>
-${foot}</body></html>`;
+<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${crm ? '' : sec('Contact', 'Get in touch', contactRows, ps.length, 'contact')}</main>
+${foot}${crm ? crmScript(s) : ''}</body></html>`;
 }

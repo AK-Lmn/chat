@@ -35,9 +35,9 @@ small,.sub{color:var(--text2);font-size:13px}
 .btn:hover{background:var(--muted)}.btn:active{transform:translateY(1px)}
 .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}.btn.primary:hover{opacity:.9}
 .btn.ghost{border-color:transparent;background:none}.btn.danger{color:var(--err)}.btn.sm{padding:4px 10px;font-size:13px}
-input,select,textarea{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line2);border-radius:0;padding:9px 12px;min-width:0;width:100%}
+input:not(:where([type=checkbox],[type=radio],[type=range],[type=color])),select,textarea{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line2);border-radius:0;padding:9px 12px;min-width:0;width:100%}
 input:focus,select:focus,textarea:focus,.btn:focus-visible,.nav:focus-visible{outline:2px solid var(--info);outline-offset:1px}
-label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--text2)}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--text2)}label:has(>input:where([type=checkbox],[type=radio])){flex-direction:row;align-items:center;gap:8px}
 .search{max-width:280px}
 .table{width:100%;border-collapse:collapse}.table th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);font-weight:600;padding:8px 12px;border-bottom:1px solid var(--line)}
 .table td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}.table tr:last-child td{border-bottom:0}.table tbody tr:hover{background:var(--muted)}
@@ -59,14 +59,47 @@ dialog{border:1px solid var(--line);border-radius:0;background:var(--raised);col
 .hud{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.hud .badge{font-size:14px;padding:4px 14px}
 @media(max-width:760px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:10px}.brand{padding:4px 8px}.spacer{display:none}.nav{width:auto}.top{padding:12px 16px;flex-wrap:wrap}.page{padding:16px 16px 48px}}`;
 
+// For a page that uses none of the kit's classes: plain readable defaults. Everything is :where(), so any rule of the page
+// wins, and light only, because black drawn on a canvas or SVG vanishes on a dark page.
+const BASE_CSS = `${KIT_TOKENS}:root{color-scheme:light}
+:where(*){box-sizing:border-box}:where(body){margin:0 auto;max-width:960px;padding:24px 16px;background:#fff;color:#111;font:16px/1.5 Figtree,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:where(h1,h2,h3){line-height:1.25}:where(table){border-collapse:collapse;max-width:100%}:where(th,td){border:1px solid #d4d4d4;padding:8px 12px;text-align:start}
+:where(button,input,select,textarea){font:inherit}:where(button){padding:6px 14px;border:1px solid #bbb;background:#f6f6f6;cursor:pointer}
+:where(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea){padding:8px;border:1px solid #bbb}:where(img,video){max-width:100%}`;
+
+const KIT_NAMES = '(?:app|side|main|top|page|nav|brand|stats?|card|btn|badge|table|wrap|avatar|tabs?|grid|row|col|lane|empty|toast|game|hud)';
+const USES_KIT = new RegExp(`(?:class(?:Name)?\\s*=\\s*["'\`](?:[^"'\`]*\\s)?|classList\\.add\\(\\s*["'])${KIT_NAMES}(?=[\\s"'\`])`);
+
 // The page with the kit in: <!--astryx--> (or a <link> to /_kit/astryx.css) becomes the <style>; a page that has neither is left as it is.
 export function withKit(html) {
   const s = String(html);
   const style = `<style id="astryx">${KIT_CSS}</style>`;
+  const marked = USES_KIT.test(s) ? style : `<style id="astryx">${BASE_CSS}</style>`;
   const link = /<link\b[^>]*astryx\.css[^>]*>/i;
-  if (s.includes(KIT_MARK)) return s.replace(KIT_MARK, () => style);
+  if (s.includes(KIT_MARK)) return s.replace(KIT_MARK, () => marked);
   if (link.test(s)) return s.replace(link, () => style);
   return s;
+}
+
+// A hand-written page with no styling is served as bare browser HTML: give it the kit's marker, so everyone's page has a
+// look even when the model forgot to ask for one. An app (tables, forms, lists) with only a scrap of CSS gets it too,
+// placed first so its own rules win. A page that styles itself is never touched.
+export function withLook(html) {
+  const s = String(html);
+  if (s.includes(KIT_MARK)) return s;
+  // Words inside scripts, comments and drawings are not the page's styling. Same length, so positions still fit.
+  const seen = s.replace(/<!--[\s\S]*?-->|<script\b[\s\S]*?(?:<\/script\s*>|$)|<svg\b[\s\S]*?<\/svg\s*>/gi, (m) => ' '.repeat(m.length));
+  // An outside stylesheet cannot load under the page's CSP, so it styles nothing.
+  const links = seen.match(/<link\b[^>]*>/gi) || [];
+  if (links.some((l) => /astryx\.css/i.test(l) || (/stylesheet/i.test(l) && !/href\s*=\s*["']?(?:https?:)?\/\//i.test(l)))) return s;
+  if (/<style[\s>]|<[a-z][^<>]*\sstyle\s*=/i.test(seen)) {
+    const css = [...seen.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style/gi)].map((m) => m[1].trim()).join('');
+    const app = /<(?:table|input|button|select|textarea|ul|ol)\b/i.test(seen) || USES_KIT.test(s);
+    if (!app || css.length > 200 || /<canvas\b|<body\b[^<>]*\sstyle\s*=/i.test(seen)) return s;
+  }
+  const head = /<head\b[^>]*>/i.exec(seen) || /<html\b[^>]*>/i.exec(seen) || /<!doctype[^>]*>/i.exec(seen);
+  const at = head ? head.index + head[0].length : 0;
+  return s.slice(0, at) + KIT_MARK + s.slice(at);
 }
 
 // What the model is told about the kit. Short on purpose: the free model writes about 8 KB.

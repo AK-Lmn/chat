@@ -22,7 +22,7 @@ import { lookup } from './lookup.js';
 import { cleanMode, formatResults, searchWeb } from './search.js';
 import { altTextForFiles, ocrForFiles, seeImages } from './see.js';
 import { answer as answerApi, BUILD_SYSTEM, GAME_SYSTEM, extractHtml } from './answer.js';
-import { KIT_CSS, withKit } from './kit.js';
+import { KIT_CSS, withKit, withLook } from './kit.js';
 import { previewHost } from './share.js';
 import { appAsset, chatPage, appCsp, embedCsp } from './app-page.js';
 import { trustedSubmit } from './link-submit.js';
@@ -605,9 +605,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         const r = await modelFrom(env, fetchImpl, resolveModel({ ai: 'wolf' }), freeModelOpts(env, 'x-bot', false))([{ role: 'system', content: game ? GAME_SYSTEM : BUILD_SYSTEM }, { role: 'user', content: fence(q, 'task') }]);
         const html = r.error ? '' : extractHtml(r.text);
         if (!html) return { error: r.error || 'the model sent no page' };
-        const made = await publishSite(env, 'x-bot', html, origin);
+        const page = withLook(html);
+        const made = await publishSite(env, 'x-bot', page, origin);
         // A picture of the page, so the post can show it and the link can go by DM. '' when screenshots are not set up or failed.
-        return made.url ? { ...made, image: await pageShot(env, html, { fetchImpl }).catch(() => '') } : made;
+        return made.url ? { ...made, image: await pageShot(env, withKit(page), { fetchImpl }).catch(() => '') } : made;
       },
       over: (scope, id, limit) => overDailyLimit(id, { cache: env.LIMIT_CACHE, limit, scope }),
       ask: (messages) => modelFrom(env, fetchImpl, resolveModel({ ai: 'wolf' }), freeModelOpts(env, 'x-bot', false))(messages),

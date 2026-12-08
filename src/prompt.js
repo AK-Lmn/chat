@@ -118,7 +118,19 @@ export function serviceCount(task) {
   const n = m ? (WORDS[m[1].toLowerCase()] || Number(m[1])) : 0;
   return n >= 2 && n <= MAX_SERVICES ? n : 0;
 }
-export const isBigApp = (task) => BIG_APP.test(String(task));
+export const isBigApp = (task) => BIG_APP.test(String(task)) || CRM_WORD.test(String(task));
+// \b knows only Latin letters, so the Cyrillic spellings need their own edges.
+const CRM_WORD = /(?<![\p{L}\p{N}])(?:crm|црм|срм)s?(?![\p{L}\p{N}])/iu;
+// The thing being made is something else that only talks about a CRM: said before the word ("a quiz about CRM") or right after it ("CRM summit").
+const ABOUT_BEFORE = /(?<!\p{L})(?:quiz|event|menu|blog|article|course|video|presentation|poster|landing|pricing|waitlist|portfolio|home ?page|about|вікторин|викторин|квіз|квиз|поді[юя]|событи|меню|статт|стать|блог|лендінг|лендинг|цін|портфоліо|портфолио|цен(?=(?:а|ы|ами)?(?!\p{L}))|про(?!\p{L}))\p{L}*(?!\p{L})/iu;
+const ABOUT_AFTER = /^[ -](?:basics|summit|meetup|conference|webinar|course|training|quiz|consult\p{L}*|agency|code|repo\p{L}*)(?!\p{L})/iu;
+const QUESTION = /^\s*(?:what|how|why|which|is|are|should|що|як|чому|что|как|почему)(?!\p{L})/iu;
+// A CRM has its own ready layout: a landing or pricing page is never it. Asking for a page about one is a page.
+export const wantsCrm = (task) => {
+  const t = String(task);
+  const m = CRM_WORD.exec(t);
+  return !!m && !QUESTION.test(t) && !githubSourceIn(t) && !ABOUT_BEFORE.test(t.slice(0, m.index)) && !ABOUT_AFTER.test(t.slice(m.index + m[0].length));
+};
 const BIG_APP = /\b(crm|erp|back office|platform|services|service[ .-]?jsons?|microservices?|suite|bigger app|system of services)\b/i;
 
 // The whole system prompt for one task. `note` is extra instructions about the task's computer.
@@ -127,10 +139,12 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const todayNote = (now = new Date()) => `\n\nToday is ${WEEKDAYS[now.getUTCDay()]} ${now.getUTCDate()} ${MONTH_NAMES[now.getUTCMonth()]} ${now.getUTCFullYear()} (${now.toISOString().slice(0, 10)}, UTC). Work out "today", "tomorrow", "this weekend" and other dates from this.`;
 
-export function taskPrompt({ task, maxSteps = MAX_STEPS, modelName = '', github, origin, note = '', lang, memo, now = new Date(), ui = '', offline = false }) {
+export function taskPrompt({ task, maxSteps = MAX_STEPS, modelName = '', github, origin, note = '', lang, memo, now = new Date(), ui = '', offline = false, editing = false }) {
   // Asked "which model are you", the model would say it does not know: tell it what the visitor picked.
   const who = modelName ? `\n\nThe AI model behind you is ${String(modelName).slice(0, 120)}. If the user asks which model you are, say that, in "say".` : '';
   const count = serviceCount(task);
-  const force = isBigApp(task) && !offline ? '\n\nThis task is a bigger app with several parts: your FIRST action must be the "system" action described above. Do not run flisk create and do not write the app files yourself.' + (count ? ` The user asked for ${count} services (service.json files): the "system" action must list exactly ${count} services.` : '') : '';
-  return systemFor(maxSteps) + todayNote(now) + who + force + playbooksFor(task) + sourceNote(task) + (asksAnalysis(task) ? ANALYSIS_NOTE : '') + (asksStats(task) ? STATS_NOTE : '') + (github === undefined ? '' : githubNote(github, origin)) + note + `\n\n${PRODUCT_FACTS}` + (replyRule(lang) ? `\n${replyRule(lang)} (This only sets the language of "say" and of the answer text.)` : '') + memoNote(memo) + ui;
+  const force = isBigApp(task) && !offline && !editing ? '\n\nThis task is a bigger app with several parts: your FIRST action must be the "system" action described above. Do not run flisk create and do not write the app files yourself.' + (count ? ` The user asked for ${count} services (service.json files): the "system" action must list exactly ${count} services.` : '') : '';
+  // No "system" without a network, and hand-written files do not fit in the free steps: the ready layout holds the app.
+  const crm = offline && !editing && wantsCrm(task) ? '\n\nThis task is a CRM and this computer has no network: your FIRST action must be ONE "site" action with layout "crm" (teams with contacts and deals), then "say" the link. Do not write files.' : '';
+  return systemFor(maxSteps) + todayNote(now) + who + force + crm + playbooksFor(task) + sourceNote(task) + (asksAnalysis(task) ? ANALYSIS_NOTE : '') + (asksStats(task) ? STATS_NOTE : '') + (github === undefined ? '' : githubNote(github, origin)) + note + `\n\n${PRODUCT_FACTS}` + (replyRule(lang) ? `\n${replyRule(lang)} (This only sets the language of "say" and of the answer text.)` : '') + memoNote(memo) + ui;
 }

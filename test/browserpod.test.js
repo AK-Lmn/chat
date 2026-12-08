@@ -109,7 +109,7 @@ describe('a task over the socket', () => {
     await job;
     expect(t.calls).toEqual(['start', 'write', 'read', 'stop']);
     expect(t.files['site/index.html']).toBe('<h1>Moon Roast</h1>');
-    expect(published).toEqual(['<h1>Moon Roast</h1>']);
+    expect(published).toEqual(['<!--astryx--><h1>Moon Roast</h1>']); // bare HTML gets the app look
     const types = s.sent.map((e) => e.type);
     expect(types).toContain('pod_started');
     expect(s.sent.find((e) => e.type === 'pod_started').provider).toBe('your browser');

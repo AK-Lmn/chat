@@ -80,6 +80,9 @@ export function buildOutcome(result, computer, route = '/api/run') {
   const repo = steps.some((s) => s.action.type === 'run' && /\b(git|gh)\b/.test(s.action.command));
   const tried = st.offlineSystem || steps.some((s) => [...BUILD_STEPS, 'shop', 'share'].includes(s.action.type) || (!repo && /\.html?$/i.test(s.written || '')));
   const claims = String(result.answer || '').replace(CHAT_NOTE, '').split(/(?<=[.!?])\s+|\n+/).some((x) => (MADE.test(x) && !NOT_MADE.test(x.replace(NO_NEED, ''))) || (MADE_UK.test(x) && !NOT_MADE_UK.test(x)));
+  // A link is out, but it is not the thing: files written after the last delivery, or a half-done page published at the end.
+  const delivered = steps.findLastIndex((s) => !s.error && [...BUILD_STEPS, 'shop', 'share', 'worker'].includes(s.action.type));
+  const unfinished = !!links && !repo && (st.partial || steps.slice(delivered + 1).some((s) => /\.(?:html?|css|m?js)$/i.test(s.written || '')));
   // Worst first: the person was told it worked, then the causes from the most exact to the least.
   const worst = [
     [none && tried && claims, 'claimed_success: the reply reads as made, but no link came out'],
@@ -87,6 +90,7 @@ export function buildOutcome(result, computer, route = '/api/run') {
     [none && st.missingFile, 'missing_file: publish refused, a linked file was never written'],
     [none && st.outOfSteps && (tried || (st.buildNow !== false && !repo)), 'out_of_steps: the step budget ended with no link'],
     [none && steps.some((s) => s.error && BUILD_STEPS.includes(s.action.type)), 'no_link: a publish, site or system step failed and no link came out'],
+    [unfinished, 'unfinished: a link came out, but the build was not finished'],
   ].find(([hit]) => hit);
   return worst ? { route, kind: 'unexpected', why: `build.${worst[1]}`, actual: `computer=${computer} steps=${st.step || 0}/${st.maxSteps || 0} published=${links}`, ms: result.ms || 0 } : null;
 }
