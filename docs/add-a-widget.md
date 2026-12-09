@@ -17,9 +17,12 @@ Built in today:
 
 | Widget | What it draws | Needs a computer |
 | --- | --- | --- |
+| `web` | A web page, RSS feed or JSON API without a key (news, prices, lookups) | no |
 | `weather` | Now, the next 24 hours and 7 days, from Open-Meteo (free, no key) | no |
-| `chart` | A line or bar chart, up to 60 points and 4 series | no |
+| `chart` | A line, bar or area chart, up to 60 points and 6 series | no |
 | `services` | Each service of the Flisk project running on the computer, with its state, from `flisk status --json` | yes |
+| `dayout` | Day-out and family trip ideas from maps.flisk.si checked against forecast and opening days | no |
+| `grow` | Target places, outreach emails and AI-search readability check for a live site | no |
 
 ## Add a widget: three edits
 
