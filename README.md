@@ -130,7 +130,7 @@ Run the tests:
 bun test
 ```
 
-`bun run test` runs both suites: `bun test test` and then `node --test scripts/*.test.mjs evals/answers/*.test.mjs`. Run them separately if you prefer. The tests import the built web bundle, so build it first with `cd web && bun install && bun run build`.
+`bun run test` runs both suites: `bun test test` and then `node --test scripts/*.test.mjs evals/answers/*.test.mjs`. Run them separately if you prefer. The tests import the built web bundle, so build it first with `bun install && (cd web && bun install && bun run build)`.
 
 Answers can come as cards (weather, charts, running services). See [docs/add-a-widget.md](docs/add-a-widget.md) to add a widget or a tool.
 
