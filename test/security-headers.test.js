@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import worker from '../src/index.js';
+import { APP_JS_PATH } from '../src/app.generated.js';
 import { withSecurityHeaders } from '../src/security-headers.js';
 
 const ORIGIN = 'https://chat.test';
@@ -21,9 +22,10 @@ const baseline = (res) => {
 
 describe('security headers', () => {
   test('the home page carries them and keeps the microphone for voice', async () => {
-    const res = await get('/classic');
+    const res = await get('/');
     expect(res.status).toBe(200);
     baseline(res);
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin-allow-popups');
   });
   test('a 404 carries them', async () => {
     const res = await get('/nope');
@@ -49,5 +51,34 @@ describe('security headers', () => {
     const res = withSecurityHeaders(Response.redirect(`${ORIGIN}/`, 302), { permissionsPolicy: 'camera=(), microphone=(self), geolocation=()' });
     expect(res.status).toBe(302);
     baseline(res);
+  });
+  test('app assets get a same-origin resource policy', async () => {
+    const res = await get(APP_JS_PATH);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(res.headers.get('cross-origin-opener-policy')).toBeNull();
+  });
+  test('the touch icon gets a same-origin resource policy', async () => {
+    const res = await get('/apple-touch-icon.png');
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+  });
+  test('published pages keep analytics framing and receive COOP', async () => {
+    const id = '0123456789abcdef';
+    const testEnv = env();
+    testEnv.DB = { prepare: () => ({ bind: () => ({ first: async () => ({
+      id, login: 'anon-test', created: new Date().toISOString(), html: '<html><body>Published</body></html>',
+    }) }) }) };
+    const res = await worker.fetch(new Request(`${ORIGIN}/s/${id}`), testEnv);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin-allow-popups');
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'self' https://analytics.flisk.si");
+    expect(res.headers.get('x-frame-options')).toBeNull();
+  });
+  test('a page that forbids framing gets the legacy deny header', () => {
+    const res = withSecurityHeaders(
+      new Response('<html></html>', { headers: { 'content-type': 'text/html', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } }),
+      { path: '/shop/private' },
+    );
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 });
