@@ -76,7 +76,7 @@ Ask for a task or a website. A free model plans it, a real computer from [fleet]
 - Computers come from your own sandbox account (Daytona, Upstash Box, E2B, Isorun). Paste one key the first time a task needs a computer. It is stored encrypted in fleet.
 - With no sandbox account connected, a task runs on the **browser computer**: a small Linux inside the visitor's own tab ([linux2wasm](https://github.com/flisk-sh/linux2wasm), served by fleet at `/browserpod/`). No key, no cost. It has busybox `sh` only: no internet, Python, Node or Flisk, and no public link for a port, so it fits "make a website" and file tasks. The page opens a WebSocket to `/api/run`; chat thinks, the tab runs each step (`src/browserpod.js`). `BROWSER_POD_URL` moves it, and an empty value turns it off.
 - "Make a website": the model writes one `index.html`, chat stores it and serves it at `/s/<id>` in a sandbox (no cookies, noindex, 7 days, 5 per person, 200 KB).
-- 20 tasks a day per person.
+- 20 tasks a day signed in (10 for guests).
 
 ### Prerequisites
 
@@ -186,7 +186,7 @@ Chat plans it, a computer does it, and the result comes back with a live link.
     </td>
     <td width="50%" valign="top">
       <b>🧠 A free model</b><br/>
-      <a href="https://inference.flisk.si">Flisk Inference</a> serves <code>flisk-wolf-chat</code>, free. 20 tasks a day per person.
+      <a href="https://inference.flisk.si">Flisk Inference</a> serves <code>flisk-wolf-chat</code>, free. 20 tasks a day signed in (10 for guests).
     </td>
   </tr>
   <tr>
