@@ -23,7 +23,7 @@ requests. Sign-in, request bodies and chat's other fleet calls (connections, pub
 ## Live connectors (GitHub, Linear, web search, maps)
 
 A request that starts with one of these commands is answered by chat itself, without the model. `web/src/connector-commands.js`
-reads the text with the connector's parser (`src/plugin-github.js`, `plugin-linear.js`, `plugin-search.js`, `plugin-maps.js`),
+reads the text with the connector's parser in `flisk-connectors/client/` (`github.js`, `linear.js`, `web-search.js`, `maps.js`; `google-drive` stays in `src/plugin-gdrive.js`),
 and a ready one (status `ready` in `plugins/catalog.json`) is sent to `POST /api/connector`, which runs `src/connectors.js` and
 answers `{ ok, text }` (markdown). A coming-soon one (Slack, Drive, Notion, Thor commerce) gets a "not connected yet" reply on the page.
 
@@ -50,9 +50,9 @@ the command must name one (`in ENG`).
 `capabilities/commerce.json` is a copy of flisk-sh/connectors `connectors/commerce.json`: one grant per store, server to server, through
 login.flisk.si (`connect=commerce-storefront`, not built yet). It lists categories, products, one product, a re-price, a cart, a cart line
 and the cart's Thor `checkoutUrl`. It has no pay or order action and no price in any input; `test/commerce-connector.test.js` pins that.
-The in-chat commands (`src/plugin-commerce.js`) only read, and `runCommerce` in `src/connectors.js` answers "not connected" until a grant is
+The in-chat commands (`flisk-connectors/client/commerce.js`) only read, and `runCommerce` in `src/connectors.js` answers "not connected" until a grant is
 injected (`ctx.commerce`). The shop that uses the same source is described in `docs/shop.md`. Edit both copies of the file together, then run
 `bun scripts/sync-capabilities.mjs`.
 
-To add a connector: a parser in `src/plugin-<name>.js`, a branch in `src/connectors.js`, an entry in `plugins/catalog.json`
+To add a connector: a parser in `flisk-connectors/client/<name>.js` (or `src/plugin-<name>.js` if chat-only), a branch in `src/connectors.js`, an entry in `plugins/catalog.json`
 and the parser in `PARSERS` in `web/src/connector-commands.js`.
