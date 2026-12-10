@@ -124,6 +124,8 @@ async function savePicture(src) {
   } catch (e) { window.open(src, '_blank', 'noopener'); }
 }
 
+const INTERRUPTED_CHAT = 'chat_interrupted_v1';
+
 const copy = (u) => navigator.clipboard && navigator.clipboard.writeText(u).catch(() => {});
 
 export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, onShopStore, onShopAsk, shopBusy, ui = {}}) {
@@ -190,6 +192,10 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
         </HStack>
       </VStack>}
       {t.sources.length > 0 && <HStack gap={2} wrap="wrap">{t.sources.slice(0, 8).map((s, i) => <Button key={s.url} label={'[' + (i + 1) + '] ' + s.title} size="sm" variant="secondary" href={s.url} target="_blank" />)}</HStack>}
+      {t.interrupted && <Card role="status"><VStack gap={2}>
+        <Text>The answer was interrupted.</Text>
+        <Button label="Try again" variant="secondary" size="sm" onClick={() => onAgain()} />
+      </VStack></Card>}
       {t.error && <ErrorCard t={t} onPick={onPick} />}
       {t.needPod && <Card><VStack gap={2}><Text>This task needs a computer, and this browser cannot start one. Connect your own.</Text>
         <HStack gap={2}><Button label="Connect my own" variant="primary" onClick={() => onPick('connect-computer')} /></HStack></VStack></Card>}
@@ -383,9 +389,10 @@ export function createChatRunner(deps) {
   };
   let saveTimer = null;
   let fixCtl = null;
-  const persist = (id) => {
-    if (!hist.current.length || id !== chatIdRef.current) return false;
-    const all = fitChats(withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n}));
+  let pendingTurn = null;
+  const persist = (id, msgs = hist.current) => {
+    if (!msgs.length || id !== chatIdRef.current) return false;
+    const all = fitChats(withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(msgs), msgs: msgs.slice(-40), memo: memo.current.text, memoN: memo.current.n}));
     saveChats(all); setChats(all.slice(0, 30));
     return true;
   };
@@ -394,6 +401,12 @@ export function createChatRunner(deps) {
     if (!saveTimer) return;
     clearTimeout(saveTimer); saveTimer = null;
     if (loadChats().some((c) => c.id === chatIdRef.current)) persist(chatIdRef.current);
+  };
+  const saveOnLeave = () => {
+    flush();
+    const id = chatIdRef.current;
+    if (pendingTurn?.id !== id || pendingTurn.controller !== ctl.current || pendingTurn.controller.signal.aborted) return null;
+    return persist(id, [...hist.current, pendingTurn.message]) ? id : null;
   };
   const saveState = (uid, i, state) => {
     const clean = cleanState(state);
@@ -480,6 +493,11 @@ export function createChatRunner(deps) {
     setTurns((all) => (opts.reuse ? all.map((x, i) => (i === idx && x.task === task ? {...x, ...meta, ...(sel.runner ? {own: true} : {}), ui: undefined, fixed: false} : x)) : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t, ...meta, ...(sel.runner ? {own: true} : {})}]));
     setLimit(null); setRunAt(idx); setBusy(true);
     ctl.current = ac;
+    pendingTurn = opts.reuse ? null : {
+      id: runChatId, controller: ac,
+      message: {role: 'user', content: task, interrupted: true, ...(ctx ? {ctx} : {}),
+        ...(sendFiles.length > 0 || before.some((x) => x.hadFiles) ? {hadFiles: true} : {}), ...(sel.runner ? {own: true} : {})},
+    };
     const payload = {genui: true, ...(fromUi ? {fromUi: true} : {}), mode: m, pod: !!opts.pod, cat, task: opts.send || (ctx ? buttonSend(task, ctx) : task), history: seen.slice(-6), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
     const rid = opts.long && !opts.reuse && !sel.runner ? crypto.randomUUID() : '';
     if (rid) startLong(idx, payload, rid);
@@ -598,7 +616,7 @@ export function createChatRunner(deps) {
       if (at >= 0) { hist.current[at] = {...hist.current[at], content: capAnswer(answer)}; persist(chat); }
     } catch (e) { /* the correction is best-effort */ }
   };
-  return {persist, newChat, run, settle, press, correct, saveState, flush};
+  return {persist, newChat, run, settle, press, correct, saveState, flush, saveOnLeave};
 }
 
 export default function App({scheme = 'system', setScheme = () => {}}) {
@@ -1067,13 +1085,24 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
   const openChat = (c) => { newChat(); const back = restoreTurns(c.msgs, newTurn, newId); hist.current = back.msgs; memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; chatIdRef.current = c.id; setChatId(c.id);
     setTurns(back.turns); };
-  // Saved interface state still waiting to be written goes out before the tab does.
-  useEffect(() => { const out = () => runnerRef.current.flush(); addEventListener('pagehide', out); return () => removeEventListener('pagehide', out); }, []);
-  // A link made by "Copy link" or "Open in new tab" on a chat row: #chat=<id> opens that chat if it is in this browser.
   useEffect(() => {
+    const out = () => {
+      const id = runnerRef.current.saveOnLeave();
+      if (id) try { sessionStorage.setItem(INTERRUPTED_CHAT, id); } catch { /* storage blocked */ }
+    };
+    addEventListener('pagehide', out);
+    return () => removeEventListener('pagehide', out);
+  }, []);
+  useEffect(() => {
+    let interrupted = null;
+    try {
+      interrupted = sessionStorage.getItem(INTERRUPTED_CHAT);
+      sessionStorage.removeItem(INTERRUPTED_CHAT);
+    } catch { /* storage blocked */ }
     const m = /^#chat=(.+)$/.exec(location.hash);
-    if (!m) return;
-    const c = loadChats().find((x) => x.id === decodeURIComponent(m[1]));
+    const id = m ? decodeURIComponent(m[1]) : interrupted;
+    if (!id) return;
+    const c = loadChats().find((x) => x.id === id);
     if (c) openChat(c);
   }, []);
 

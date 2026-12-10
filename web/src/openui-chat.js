@@ -90,7 +90,7 @@ export function restoreTurns(msgs, newTurn, newId) {
     let a = linked[i + 1]?.role === 'assistant' ? linked[i + 1] : null;
     if (a && !a.uid && hasUi(a.content)) a = linked[i + 1] = {...a, uid: newId()};
     turns.push({old: true, ...(m.own || a?.own ? {own: true} : {}), ...(m.ctx ? {ctx: m.ctx, fromUi: true} : {}), ...(a?.uid ? {uid: a.uid, ...(a.ui ? {ui: a.ui} : {})} : {}),
-      task: m.content, files: [], t: {...newTurn(m.content), answer: a ? a.content : '', status: 'Done'}});
+      task: m.content, files: [], t: {...newTurn(m.content), answer: a ? a.content : '', ...(m.interrupted && !a ? {interrupted: true} : {}), status: 'Done'}});
   }
   return {msgs: linked, turns};
 }
