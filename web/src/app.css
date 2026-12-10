@@ -151,11 +151,11 @@ html[data-scheme=earth] .dsky { color: inherit; opacity: .75; }
 .caption.voice-note{top:auto;bottom:calc(100vh - var(--vv-top,0px) - var(--vv-h,100vh) + 132px);left:50%;right:auto;transform:translateX(-50%);white-space:nowrap;pointer-events:none;font-weight:600;background:#111}
 
 /* The composer is one row: + , the text, send. Astryx stacks header, input and footer; here they share a grid row. */
-.one-row > div{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:end;column-gap:var(--spacing-1,4px);row-gap:0;padding:var(--spacing-1,4px) var(--spacing-2,8px)!important}
+.one-row > div{display:grid!important;grid-template-columns:auto minmax(0,1fr) minmax(0,max-content) auto;align-items:end;column-gap:var(--spacing-1,4px);row-gap:0;padding:var(--spacing-1,4px) var(--spacing-2,8px)!important}
 .one-row > div > div:first-child{grid-column:1;grid-row:2;align-self:end}
 .one-row > div > div:nth-child(2){grid-column:1/-1;grid-row:1;padding-inline:8px}
 .one-row > div > div:last-child{display:contents!important}
-.one-row > div > div:last-child > div:first-child{grid-column:3;grid-row:2;align-self:end;justify-self:end;margin-right:4px}
+.one-row > div > div:last-child > div:first-child{grid-column:3;grid-row:2;align-self:end;justify-self:end;min-width:0;max-width:100%;margin-inline-end:4px}
 .one-row > div > div:last-child > div:last-child{grid-column:4;grid-row:2;align-self:end}
 
 /* + menu scenes: a tiny working UI per row, one 5 s timeline, spring easing. Rests at 100 x 30, zooms on hover.
@@ -336,7 +336,7 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 
 .ans-user .ans-tools{justify-content:flex-end}
 /* The message box is always two rows: the text across the whole box, then one quiet row with +, the modes and send. */
-html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control{background:transparent!important;padding:0!important;gap:0!important}
+html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control{background:transparent!important;padding:0!important;gap:0!important;max-width:100%;flex-wrap:wrap;justify-content:flex-end}
 html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item{min-width:0!important;padding-inline:8px!important;font-size:12px!important}
 @media (max-width:600px){
 html .astryx-chat-composer.astryx-chat-composer.one-row .astryx-segmented-control-item svg,
