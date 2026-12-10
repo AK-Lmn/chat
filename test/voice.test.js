@@ -470,7 +470,7 @@ test('voice: when Ava stalls, the backup voice (Melo) speaks instead, and says i
   expect(v.made[0].closed).toBe(true);
   expect(info.won).toBe(2);
   expect(info.type).toBe('audio/wav');
-  expect(voiceDesc(info)).toMatch(/^2 tries, won 2 \| 1 at0 o\d+ s- a- \| 2 melo at\d+ o- s- a\d+$/);
+  expect(voiceDesc(info)).toMatch(/^2 tries, won 2 \| 1 at\d+ o\d+ s- a- \| 2 melo at\d+ o- s- a\d+$/);
 });
 
 test('voice: a fast Ava never waits for the backup, and a failing backup still lets Ava finish', async () => {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { answerFor, evaluate, improve, validStyle, writeStyle } from './lib.mjs';
 
 const questions = Array.from({ length: 6 }, (_, i) => ({ id: `q${i}`, q: `question ${i}` }));
@@ -73,7 +74,7 @@ test('writeStyle replaces only the block and the file still imports', async () =
   writeFileSync(file, '// keep this comment\nexport const ANSWER_STYLE = `- old`;\n');
   writeStyle(style('new'), file);
   assert.ok(readFileSync(file, 'utf8').startsWith('// keep this comment\n'));
-  assert.equal((await import(file)).ANSWER_STYLE, style('new'));
+  assert.equal((await import(pathToFileURL(file).href)).ANSWER_STYLE, style('new'));
 });
 
 test('with a lookup the model is handed the sources and the answer ends with them', async () => {

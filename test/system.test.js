@@ -6,6 +6,7 @@ import { cleanSystem, FIRST_PORT, indexHtml, makeSystem, MAX_SERVICES, overviewJ
 import { parseAction, runTask } from '../src/loop.js';
 import { SYSTEM } from '../src/prompt.js';
 import { appPage } from '../src/page.js';
+import { shellPath } from './shell.js';
 
 const spec2 = () => cleanSystem({ title: 'Sales CRM', services: [{ name: 'contacts', does: 'people', fields: ['Name', 'Email'] }, { name: 'deals', fields: ['Title', 'Value'] }] });
 
@@ -70,7 +71,7 @@ describe('a bigger app is one Flisk project in ~/app', () => {
     expect(START_COMMAND).toContain('npm install');
     expect(START_COMMAND).toContain('exec flisk up');
     for (const c of [cmd, START_COMMAND, waitCommand(s, 3002), smokeCommand(s, 3002)]) {
-      expect(Bun.spawnSync(['sh', '-n', '-c', c]).exitCode).toBe(0);
+      expect(Bun.spawnSync([shellPath('sh'), '-n', '-c', c]).exitCode).toBe(0);
     }
   });
 
@@ -161,7 +162,9 @@ describe('a bigger app is one Flisk project in ~/app', () => {
       expect((await (await at('/api/contacts')).json())[0]).toMatchObject({ id: 1, name: 'Ada L.' });
       // The same shell check chat runs on the computer, against these servers.
       // Async: the front above runs in this process, so a blocking spawn would starve it.
-      const sh = Bun.spawn(['sh', '-c', smokeCommand(s, webPort)], { stdout: 'pipe' });
+      const smoke = smokeCommand(s, webPort);
+      const command = process.platform === 'win32' ? 'PATH=/usr/bin:/mingw64/bin:$PATH\n' + smoke : smoke;
+      const sh = Bun.spawn([shellPath('sh'), '-c', command], { stdout: 'pipe' });
       const out = await new Response(sh.stdout).text();
       const lines = out.trim().split('\n');
       expect(lines.filter((l) => / add=/.test(l)).every(partPassed)).toBe(true);

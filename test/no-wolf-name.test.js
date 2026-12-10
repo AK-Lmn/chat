@@ -1,8 +1,9 @@
 // Nobody outside the team knows what "Flisk Wolf" is: a person reads "the free AI". Ids and brand keys keep the word.
 import {test, expect} from 'bun:test';
 import {readFileSync, readdirSync, statSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 
-const root = new URL('../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../', import.meta.url));
 const files = (dir) => readdirSync(root + dir).flatMap((f) => {
   const p = `${dir}/${f}`;
   return statSync(root + p).isDirectory() ? files(p) : /\.(jsx?|css|html)$/.test(f) ? [p] : [];
@@ -20,7 +21,7 @@ const ALLOWED = [
 test('no person-facing string says Wolf in web/src or src', () => {
   const bad = [];
   for (const p of [...files('web/src'), ...files('src')]) {
-    readFileSync(root + p, 'utf8').split('\n').forEach((line, i) => {
+    readFileSync(root + p, 'utf8').split(/\r?\n/).forEach((line, i) => {
       if (/^\s*\/\//.test(line)) return;
       if (WORD.test(code(line)) && !ALLOWED.some(([f, t]) => f === p && line.includes(t))) bad.push(`${p}:${i + 1}`);
     });

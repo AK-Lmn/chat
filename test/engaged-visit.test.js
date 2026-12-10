@@ -23,7 +23,7 @@ test('no beacon on other hosts or without sendBeacon, and a throwing beacon neve
 });
 
 test('run() reports the engaged visit before anything slow, and the payload holds no task text', () => {
-  expect(app).toMatch(/if \(busy\) return;\n\s+markEngaged\(\);\n\s+await vaultReady;/);
-  const fn = readFileSync(new URL('../web/src/engaged.js', import.meta.url), 'utf8').match(/export function markEngaged[\s\S]*?\n}\n/)[0];
+  expect(app).toMatch(/if \(busy\) return;\r?\n\s+markEngaged\(\);\r?\n\s+await vaultReady;/);
+  const fn = readFileSync(new URL('../web/src/engaged.js', import.meta.url), 'utf8').match(/export function markEngaged[\s\S]*?\r?\n}\r?\n/)[0];
   expect(fn).not.toMatch(/task|prompt|text/i);
 });

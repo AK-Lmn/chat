@@ -1,7 +1,7 @@
 // Chat's client for connectors.flisk.si: the fa1 app token, the gateway calls, the flag, sign-out and GET /api/connections.
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { call, connections, gatewayOn, mintAppToken, revokeAll } from '../src/connectors-gateway.js';
 import { makeSession } from '../src/session.js';
@@ -86,9 +86,16 @@ test('a connectors answer that never comes is cut off and reads as a 502', async
   const stalled = (_url, init) => new Promise((_, reject) => {
     init.signal?.addEventListener('abort', () => reject(init.signal.reason));
   });
-  const r = await connections(on(), 'ann', stalled, NOW);
-  expect(r).toEqual({ status: 502, body: { error: 'connectors are unavailable' } });
-}, 20000);
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const shortTimeout = spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(5));
+  try {
+    const r = await connections(on(), 'ann', stalled, NOW);
+    expect(shortTimeout).toHaveBeenCalledWith(12000);
+    expect(r).toEqual({ status: 502, body: { error: 'connectors are unavailable' } });
+  } finally {
+    shortTimeout.mockRestore();
+  }
+});
 
 test('revoke-all uses a manage-scope token', async () => {
   const { seen, fetchImpl } = recorder({ revoked: 2 });

@@ -3,6 +3,7 @@ import { WIDGETS, parseWidget, widgetPrompt } from '../src/widgets.js';
 import { parseAction, runTask } from '../src/loop.js';
 import { SYSTEM } from '../src/prompt.js';
 import { appPage } from '../src/page.js';
+import { shellPath } from './shell.js';
 
 const hours = Array.from({ length: 48 }, (_, i) => `2026-11-13T${String(i % 24).padStart(2, '0')}:00`);
 const forecast = {
@@ -129,30 +130,35 @@ describe('services widget finds the project folder', () => {
   const { mkdtempSync, mkdirSync, writeFileSync, realpathSync } = require('node:fs');
   const { tmpdir } = require('node:os');
   const { join } = require('node:path');
-  const run = (home, bin) => {
-    const sh = Bun.spawnSync(['sh', '-c', SERVICES_CMD], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home }, cwd: home });
-    return sh.stdout.toString().trim();
+  const windows = process.platform === 'win32';
+  const run = (home) => {
+    const command = 'PATH=/usr/bin:/bin\n' + SERVICES_CMD;
+    const sh = Bun.spawnSync([shellPath('sh'), '-c', command], {
+      env: { ...process.env, HOME: home.replaceAll('\\', '/') }, cwd: home,
+    });
+    expect(sh.exitCode).toBe(0);
+    return realpathSync(sh.stdout.toString().trim());
   };
   // A fake flisk that answers with the folder it was started in, as the real one only sees the project from inside it.
   const fakeFlisk = (bin) => {
     mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, 'flisk'), '#!/bin/sh\npwd\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'flisk'), `#!/bin/sh\npwd${windows ? ' -W' : ''}\n`, { mode: 0o755 });
   };
   test('runs flisk status in ~/app, not in the home folder', () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'home-')));
     mkdirSync(join(home, 'app', 'api'), { recursive: true });
     writeFileSync(join(home, 'app', 'api', 'service.json'), '{}');
     fakeFlisk(join(home, '.local', 'bin'));
-    expect(run(home, '/nonexistent').endsWith('/app')).toBe(true);
+    expect(run(home)).toBe(join(home, 'app'));
   });
   test('finds another project folder under home, and falls back to home when there is none', () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'home-')));
     fakeFlisk(join(home, '.local', 'bin'));
     mkdirSync(join(home, 'shop', '.flisk'), { recursive: true });
-    expect(run(home, '/nonexistent').endsWith('/shop')).toBe(true);
+    expect(run(home)).toBe(join(home, 'shop'));
     const empty = realpathSync(mkdtempSync(join(tmpdir(), 'home-')));
     fakeFlisk(join(empty, '.local', 'bin'));
-    expect(run(empty, '/nonexistent')).toBe(empty);
+    expect(run(empty)).toBe(empty);
   });
   test('the widget runs that command', async () => {
     const seen = [];

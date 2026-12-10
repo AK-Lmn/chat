@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { shellPath } from "./shell.js";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -42,6 +43,6 @@ describe("phone agent testers", () => {
     expect(read("scripts/android/run_agent.sh")).toContain("no report");
   });
   it("setup.sh is valid bash", () => {
-    expect(spawnSync("bash", ["-n", "setup.sh"], { cwd: fileURLToPath(new URL("..", import.meta.url)) }).status).toBe(0);
+    expect(spawnSync(shellPath("bash"), ["-n", "setup.sh"], { cwd: fileURLToPath(new URL("..", import.meta.url)) }).status).toBe(0);
   });
 });
