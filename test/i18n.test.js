@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 import { appPage } from '../src/page.js';
 import { UK, UK_PATTERNS, i18nScript } from '../src/i18n.js';
 
@@ -56,14 +57,35 @@ test('the four modes have four different Ukrainian labels', () => {
 });
 
 // Run the real script against a stub browser and return window.__t.
-function loadT(lang) {
+function loadT(lang, script = i18nScript()) {
   const win = { __GEO: lang === 'uk' ? 'UA' : '' };
   const doc = { readyState: 'complete', documentElement: {}, body: {}, querySelector: () => null, createTreeWalker: () => ({ currentNode: null, nextNode: () => null }), addEventListener() {} };
   const nav = { languages: [lang === 'uk' ? 'uk-UA' : 'en-US'], language: lang === 'uk' ? 'uk-UA' : 'en-US' };
   const store = {};
-  new Function('window', 'document', 'navigator', 'localStorage', 'MutationObserver', i18nScript())(win, doc, nav, { getItem: (k) => store[k] || null, setItem() {} }, class { observe() {} });
+  new Function('window', 'document', 'navigator', 'localStorage', 'MutationObserver', script)(win, doc, nav, { getItem: (k) => store[k] || null, setItem() {} }, class { observe() {} });
   return win.__t;
 }
+
+test('the bundled Ukrainian script translates the limit reset and buttons', async () => {
+  const bundle = await Bun.build({
+    entrypoints: [fileURLToPath(new URL('../src/i18n.js', import.meta.url))],
+    target: 'browser',
+    format: 'esm',
+    minify: { identifiers: true, keepNames: true },
+  });
+  expect(bundle.success).toBe(true);
+  const code = Buffer.from(await bundle.outputs[0].text()).toString('base64');
+  const bundled = await import(`data:text/javascript;base64,${code}`);
+  const t = loadT('uk', bundled.i18nScript());
+
+  expect(t('It resets at midnight UTC, in about 1 hour 4 minutes.')).toBe('Скидається опівночі за UTC, приблизно через 1 годину 4 хвилини.');
+  expect(t('It resets in about 12 minutes')).toBe('Скидається приблизно через 12 хвилин');
+  expect(t('Start free with GitHub')).toBe('Почати безкоштовно через GitHub');
+  expect(t('Log in with OpenRouter, free')).toBe('Увійти через OpenRouter, безкоштовно');
+  expect(t('Use my own key')).toBe('Використати мій ключ');
+  expect(t('Copy my task')).toBe('Скопіювати моє завдання');
+  expect(t('Ask on Discord')).toBe('Запитати в Discord');
+});
 
 test('errors the chat shows come out in Ukrainian for a Ukrainian visitor', () => {
   const t = loadT('uk');

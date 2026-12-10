@@ -356,22 +356,17 @@ export const UK_PATTERNS = [
   [/^Good (morning|afternoon|evening), (.+)$/, (m) => `${{ morning: 'Доброго ранку', afternoon: 'Добрий день', evening: 'Добрий вечір' }[m[1]]}, ${m[2]}`],
 ];
 
-function plural(n, one, few, many) {
-  const a = n % 10, b = n % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-}
-
 // Plain JS for the browser. No template placeholders inside: the dictionary is JSON, the patterns are rebuilt from their source.
 export const i18nScript = () => {
   const pats = UK_PATTERNS.map(([re, fn]) => `[${re.toString()},${fn.toString()}]`).join(',');
-  return `(function(){var D=${JSON.stringify(UK).replace(/</g, '\\u003c')},P=[${pats}],plural=${plural.toString()},ukDuration=${ukDuration.toString()};
+  return `(function(){var D=${JSON.stringify(UK).replace(/</g, '\\u003c')},P=[${pats}],ukDuration=${ukDuration.toString()};
 var geo=window.__GEO||'',ls='';try{ls=localStorage.getItem('chat_lang')||'';}catch(e){}
 var nav=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'']);
 var auto=geo==='UA'||nav.some(function(l){return /^uk\\b/i.test(l);});
 var on=ls?ls==='uk':auto;
 window.__LANG=on?'uk':'en';
 var SKIP=['SCRIPT','STYLE','TEXTAREA','INPUT','CODE','PRE','SVG'],busy=false;
-function tr(s){var k=s.trim();if(!k)return s;var v=D[k];if(v===undefined){for(var i=0;i<P.length;i++){var m=P[i][0].exec(k);if(m){v=P[i][1](m);break;}}}
+function tr(s){var k=s.trim();if(!k)return s;var v=D[k];if(v===undefined){for(var i=0;i<P.length;i++){var m=P[i][0].exec(k);if(m){v=P[i][1](m,ukDuration);break;}}}
   return v===undefined?s:s.replace(k,v);}
 function skip(n,at){for(var e=n.nodeType===1?n:n.parentNode;e&&e.nodeType===1;e=e.parentNode){if(!at&&SKIP.indexOf(e.tagName.toUpperCase())>=0)return true;
   if(e.id==='talk'||e.id==='oyou'||e.id==='osay'||(e.classList&&(e.classList.contains('u')||e.classList.contains('a')||e.classList.contains('turn')))||(' '+(e.getAttribute&&e.getAttribute('class')||'')).indexOf(' openui-')>=0)return true;}return false;}
@@ -833,21 +828,31 @@ Object.assign(UK, {
   'Type a task and a computer does it.': 'Опишіть завдання, і комп’ютер його виконає.',
 });
 
-// Durations the limit card gives: "less than a minute", "about 2 hours", "about 55 minutes", "about 1 hour 5 minutes".
-const ukDuration = (d) => {
+// Keep this formatter self-contained: i18nScript copies its source into the browser.
+function ukDuration(d) {
   const t = String(d).trim();
   if (t === 'less than a minute') return 'менш ніж за хвилину';
-  const hm = /^about (\d+) hours? (\d+) minutes?$/.exec(t), h = /^about (\d+) hours?$/.exec(t), m = /^about (\d+) minutes?$/.exec(t);
-  const H = (n) => `${n} ${plural(+n, 'годину', 'години', 'годин')}`, M = (n) => `${n} ${plural(+n, 'хвилину', 'хвилини', 'хвилин')}`;
-  return hm ? `близько ${H(hm[1])} ${M(hm[2])}` : h ? `близько ${H(h[1])}` : m ? `близько ${M(m[1])}` : t;
-};
+  const match = /^about (?:(\d+) hours?(?: (\d+) minutes?)?|(\d+) minutes?)$/.exec(t);
+  if (!match) return t;
+  const amounts = [match[1], match[2] ?? match[3]];
+  const forms = [['годину', 'години', 'годин'], ['хвилину', 'хвилини', 'хвилин']];
+  const parts = [];
+  for (let i = 0; i < amounts.length; i++) {
+    const amount = amounts[i];
+    if (amount === undefined) continue;
+    const n = Number(amount), last = n % 10, lastTwo = n % 100;
+    const form = last === 1 && lastTwo !== 11 ? 0 : last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? 1 : 2;
+    parts.push(`${amount} ${forms[i][form]}`);
+  }
+  return `близько ${parts.join(' ')}`;
+}
 UK_PATTERNS.push(
   [/^(\d+) of (\d+) (pictures|tasks|chats) left$/, (m) => `${m[1]} з ${m[2]} ${m[3] === 'pictures' ? 'зображень' : m[3] === 'tasks' ? 'завдань' : 'розмов'} залишилось`],
   [/^(\d+) left$/, (m) => `залишилось ${m[1]}`],
   [/^That's your (\d+) free tasks for today\.?$/, (m) => `Це ваші ${m[1]} безкоштовних завдань на сьогодні.`],
   [/^You used all (\d+) free tasks? for today\.?$/, (m) => `Ви використали всі ${m[1]} безкоштовних завдань на сьогодні.`],
-  [/^It resets at midnight UTC, in (.+)\.$/, (m) => `Скидається опівночі за UTC, приблизно через ${ukDuration(m[1]).replace(/^близько /, '')}.`],
-  [/^It resets in (.+)$/, (m) => `Скидається приблизно через ${ukDuration(m[1]).replace(/^близько /, '')}`],
+  [/^It resets at midnight UTC, in (.+)\.$/, (m, duration = ukDuration) => `Скидається опівночі за UTC, приблизно через ${duration(m[1]).replace(/^близько /, '')}.`],
+  [/^It resets in (.+)$/, (m, duration = ukDuration) => `Скидається приблизно через ${duration(m[1]).replace(/^близько /, '')}`],
   [/^Tap to try: (.+)$/, (m) => `Натисніть, щоб спробувати: ${m[1]}`],
   [/^Delete chat: (.+)$/, (m) => `Видалити чат: ${m[1]}`],
   [/^Delete the chat "(.+)"\?$/, (m) => `Видалити чат «${m[1]}»?`],
