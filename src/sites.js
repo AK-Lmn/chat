@@ -21,8 +21,8 @@ export const LOOKS = ['cinematic', 'editorial'];
 // Accents from flisk-themes: [accent, accent text on dark, accent text on paper, text on the accent, dark page background].
 export const ACCENTS = {
   flisk: ['#22C55E', '#6EE7A0', '#16A34A', '#04120A', '#0A0A0E'],
-  graphite: ['#4e7bbc', '#97b2d8', '#3b5f94', '#ffffff', '#090a0b'],
-  midnight: ['#1d96ed', '#7bc2f4', '#0b6fb8', '#ffffff', '#06090e'],
+  graphite: ['#4e7bbc', '#97b2d8', '#3b5f94', '#090a0b', '#090a0b'],
+  midnight: ['#1d96ed', '#7bc2f4', '#0b6fb8', '#06090e', '#06090e'],
   forest: ['#e0a929', '#edcd82', '#8a6100', '#1a1203', '#070d0a'],
 };
 const DEFAULTS = {
