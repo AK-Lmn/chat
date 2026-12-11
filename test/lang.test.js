@@ -1,5 +1,6 @@
+import { cleanSite, renderSite } from '../src/sites.js';
 import { expect, test } from 'bun:test';
-import { detectLang, resolveLang, replyRule, PRODUCT_FACTS } from '../src/lang.js';
+import { detectLang, resolveLang, replyRule, PRODUCT_FACTS, withPageLang } from '../src/lang.js';
 import { talkMessages } from '../src/index.js';
 import { appPage } from '../src/page.js';
 
@@ -97,4 +98,22 @@ test('/api/memo folds old turns into a summary and the page rolls it', async () 
   const pg = appPage({ login: 'ann', connected: [] });
   expect(pg).toContain('/api/memo');
   expect(pg).toContain('memo,memoN');
+});
+
+test.each([
+  ['de', 'Eine Speisekarte für ein kleines Wiener Café mit Frühstück, Kuchen und Getränken'],
+  ['fr', 'Une carte pour un petit café avec des gâteaux et les boissons'],
+  ['es', 'Una carta para un pequeño café con los postres y las bebidas'],
+  ['nl', 'Een menukaart voor een klein café met het ontbijt en de dranken'],
+])('detects %s in page requests and sets the published language', (lang, text) => {
+  expect(detectLang(text)).toBe(lang);
+  expect(resolveLang({ text })).toBe(lang);
+  expect(withPageLang(`<html lang="en"><p>${text}</p></html>`)).toContain(`<html lang="${lang}">`);
+  expect(renderSite(cleanSite({ layout: 'menu', title: 'Café', tagline: text }))).toContain(`<html lang="${lang}">`);
+});
+
+test('isolated foreign words and product names do not override English', () => {
+  const text = 'Show the menu for Café de la Paix with a die-cut logo.';
+  expect(detectLang(text)).toBe('');
+  expect(resolveLang({ text })).toBe('en');
 });
