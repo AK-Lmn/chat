@@ -238,17 +238,25 @@ const CONTACT = {
   prices: ['Add your email here'],
 };
 const KIND = { landing: 'Introducing', portfolio: 'Portfolio', menu: 'Menu', event: 'Event', prices: 'Plans and prices', crm: 'CRM' };
+const JAPANESE_SITE_LABELS = {
+  Introducing: 'ご紹介', About: '概要', Overview: '概要', 'What you get': 'サービス',
+  'Made with care': 'こだわり', Menu: 'メニュー', Visit: 'ご来店案内', 'Opening hours': '営業時間',
+  Contact: 'お問い合わせ', 'Get in touch': 'お問い合わせ', 'Learn more': '詳しく見る',
+  'Book a table': '席を予約する', 'See the menu': 'メニューを見る',
+  'Add your email here': 'メールアドレスを追加', 'Add your address here': '住所を追加',
+  'Add your phone number here': '電話番号を追加', 'Made with': '制作ツール',
+};
 
 // The sections under the hero, as [label, heading, inner html]. Both looks draw the same parts in their own way.
-function parts(s) {
+function parts(s, label) {
   if (s.layout === 'crm') return crmParts(s, esc);
   const out = [];
   const lead = s.about ? `<div class="lead">${renderAbout(s.about)}</div>` : '';
   const rows = (items) =>
     `<div class="rows">${items.map((r, i) => `<div class="r"><span class="n">${esc(r.n ?? pad(i))}</span><b>${esc(r.t)}</b><p>${esc(r.x || '')}</p></div>`).join('')}</div>`;
   if (s.layout === 'landing') {
-    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
-    if (s.features.length) out.push(['What you get', 'Made with care', rows(s.features.map((c) => ({ t: c.title, x: c.text })))]);
+    if (s.about) out.push([label('About'), s.tagline && s.tagline !== s.title ? s.tagline : label(s.title === 'About' ? 'Overview' : 'About'), lead]);
+    if (s.features.length) out.push([label('What you get'), label('Made with care'), rows(s.features.map((c) => ({ t: c.title, x: c.text })))]);
   }
   if (s.layout === 'portfolio') {
     const tags = s.skills.length ? `<ul class="tags">${s.skills.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
@@ -261,10 +269,10 @@ function parts(s) {
       out.push(['Selected work', 'Work', `<div class="grid">${s.projects.map((c, i) => `<div class="cell"><span class="n">${esc(c.tag || pad(i))}</span>${c.title ? `<h3>${esc(c.title)}</h3>` : ''}${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>`]);
   }
   if (s.layout === 'menu') {
-    if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
+    if (s.about) out.push([label('About'), s.tagline && s.tagline !== s.title ? s.tagline : label(s.title === 'About' ? 'Overview' : 'About'), lead]);
     for (const m of s.sections)
-      out.push(['Menu', m.name || 'Menu', `<ul class="menu">${m.items.map((it) => `<li><div class="ln"><b>${esc(it.name)}</b><i></i>${it.price ? `<span class="pr">${esc(money(it.price, s.currency))}</span>` : ''}</div>${it.text ? `<p>${esc(it.text)}</p>` : ''}</li>`).join('')}</ul>`]);
-    if (s.hours.length) out.push(['Visit', 'Opening hours', rows(s.hours.map((h) => { const m = /^(\S+(?:\s*[-–]\s*\S+)?)\s+(.+)$/.exec(h); return m ? { n: m[1], t: m[2] } : { n: '', t: h }; }))]);
+      out.push([label('Menu'), m.name || label('Menu'), `<ul class="menu">${m.items.map((it) => `<li><div class="ln"><b>${esc(it.name)}</b><i></i>${it.price ? `<span class="pr">${esc(money(it.price, s.currency))}</span>` : ''}</div>${it.text ? `<p>${esc(it.text)}</p>` : ''}</li>`).join('')}</ul>`]);
+    if (s.hours.length) out.push([label('Visit'), label('Opening hours'), rows(s.hours.map((h) => { const m = /^(\S+(?:\s*[-–]\s*\S+)?)\s+(.+)$/.exec(h); return m ? { n: m[1], t: m[2] } : { n: '', t: h }; }))]);
   }
   if (s.layout === 'event') {
     if (s.about) out.push(['About', s.tagline && s.tagline !== s.title ? s.tagline : (s.title === 'About' ? 'Overview' : 'About'), lead]);
@@ -404,18 +412,19 @@ export function renderSite(s, photo = '', lang = '') {
   if (!pageLang || pageLang === 'en') pageLang = detectLang([s.title, s.tagline, s.about].filter(Boolean).join(' ')) || pageLang || 'en';
   if (s.layout === 'quiz') return renderQuiz(s, pageLang, esc);
   if (s.layout === 'app') return renderApp(s, pageLang, esc);
+  const label = (text) => (pageLang === 'ja' ? JAPANESE_SITE_LABELS[text] : undefined) ?? text;
   const desc = s.tagline || s.about.slice(0, 150) || s.title;
-  const meta = s.layout === 'event' ? [s.when, s.where].filter(Boolean).join(' · ') : KIND[s.layout];
+  const meta = s.layout === 'event' ? [s.when, s.where].filter(Boolean).join(' · ') : label(KIND[s.layout]);
   const fl = facts(s);
   const crm = s.layout === 'crm';
-  const btns = crm ? '' : `<div class="bt"><a class="btn" href="#contact">${esc(s.button || (s.layout === 'menu' ? 'Book a table' : s.layout === 'portfolio' ? 'Work with me' : s.layout === 'prices' ? 'Get started' : 'Get in touch'))} <span aria-hidden="true">${s.look === 'editorial' ? '→' : '›'}</span></a>${parts(s).length ? `<a class="btn ghost" href="#more">${s.layout === 'menu' ? 'See the menu' : s.layout === 'event' ? 'The programme' : 'Learn more'} <span aria-hidden="true">${s.look === 'editorial' ? '↓' : '›'}</span></a>` : ''}</div>`;
-  const ps = parts(s);
-  const contact = (CONTACT[s.layout] || []).map((c, i) => ({ n: pad(i), t: c }));
+  const ps = parts(s, label);
+  const btns = crm ? '' : `<div class="bt"><a class="btn" href="#contact">${esc(s.button || label(s.layout === 'menu' ? 'Book a table' : s.layout === 'portfolio' ? 'Work with me' : s.layout === 'prices' ? 'Get started' : 'Get in touch'))} <span aria-hidden="true">${s.look === 'editorial' ? '→' : '›'}</span></a>${ps.length ? `<a class="btn ghost" href="#more">${label(s.layout === 'menu' ? 'See the menu' : s.layout === 'event' ? 'The programme' : 'Learn more')} <span aria-hidden="true">${s.look === 'editorial' ? '↓' : '›'}</span></a>` : ''}</div>`;
+  const contact = (CONTACT[s.layout] || []).map((c, i) => ({ n: pad(i), t: label(c) }));
   const contactRows = `<div class="rows">${contact.map((r) => `<div class="r"><span class="n">${r.n}</span><b>${esc(r.t)}</b></div>`).join('')}</div>`;
   const vars = hasPhoto ? `:root{--photo:url(${photo})}` : '';
   const head = (css) =>
     `<!doctype html><html ${pageLangAttr(pageLang)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${s.look === 'editorial' ? '#EEECE5' : ACCENTS[s.accent][4]}"><title>${esc(s.title)}</title><meta name="description" content="${esc(desc)}"><style>${vars}${css}${crm ? CRM_CSS : ''}</style></head><body>`;
-  const foot = `<footer>${s.look === 'editorial' ? '' : '<div class="w">'}<span>© ${esc(s.title)}</span><span>Made with <a href="https://chat.flisk.si">Flisk Chat</a></span>${s.look === 'editorial' ? '' : '</div>'}</footer>`;
+  const foot = `<footer>${s.look === 'editorial' ? '' : '<div class="w">'}<span>© ${esc(s.title)}</span><span>${label('Made with')} <a href="https://chat.flisk.si">Flisk Chat</a></span>${s.look === 'editorial' ? '' : '</div>'}</footer>`;
 
   if (s.look === 'editorial') {
     const pic = hasPhoto ? 'var(--photo) center/cover no-repeat' : `${GRAIN},repeating-linear-gradient(135deg,var(--acc) 0 2px,transparent 2px 11px),var(--sf)`;
@@ -423,18 +432,18 @@ export function renderSite(s, photo = '', lang = '') {
     const sec = (lb, h, inner, i, extra = '') =>
       `<section class="sec ${extra}"${i === 0 ? ' id="more"' : ''}${extra === 'contact' ? ' id="contact"' : ''}><div class="side"><p class="lb"><b>${pad(i)} /</b> ${esc(lb)}</p></div><div class="main"><h2>${esc(h)}</h2>${inner}</div></section>`;
     return `${head(css)}<div class="fr">
-<nav><a class="mark" href="#">${esc(s.title)}</a>${crm ? '' : '<a class="nl" href="#contact">Contact →</a>'}</nav>
+<nav><a class="mark" href="#">${esc(s.title)}</a>${crm ? '' : `<a class="nl" href="#contact">${label('Contact')} →</a>`}</nav>
 <header class="hero"><div class="hc"><p class="eb">${esc(meta)}</p><h1>${esc(s.title)}</h1>${s.tagline ? `<p class="tl">${esc(s.tagline)}</p>` : ''}${btns}</div><div class="pic" role="img" aria-label="${esc(s.photo || s.title)}"></div></header>
 ${fl.length ? `<ul class="facts">${fl.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<div class="hatch"></div>
-<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${crm ? '' : sec('Contact', 'Get in touch', contactRows, ps.length, 'contact')}</main>
+<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${crm ? '' : sec(label('Contact'), label('Get in touch'), contactRows, ps.length, 'contact')}</main>
 ${foot}</div>${crm ? crmScript(s) : ''}</body></html>`;
   }
 
   const sec = (lb, h, inner, i, extra = '') =>
     `<section class="sec ${extra}"${i === 0 ? ' id="more"' : ''}${extra === 'contact' ? ' id="contact"' : ''}><div class="w"><p class="lb">${esc(lb)}</p><h2>${esc(h)}</h2>${inner}${i === 0 && hasPhoto ? '<div class="band" role="img" aria-hidden="true"></div>' : ''}</div></section>`;
   return `${head(cinematicCss(s, hasPhoto))}
-<nav><div class="w"><a class="mark" href="#">${esc(s.title)}</a>${crm ? '' : '<a class="nl" href="#contact">Contact</a>'}</div></nav>
+<nav><div class="w"><a class="mark" href="#">${esc(s.title)}</a>${crm ? '' : `<a class="nl" href="#contact">${label('Contact')}</a>`}</div></nav>
 <header class="hero"><div class="ph" role="img" aria-label="${esc(s.photo || s.title)}"></div><div class="hc"><div class="w"><p class="eb">${esc(meta)}</p><h1>${esc(s.title)}</h1>${s.tagline ? `<p class="tl">${esc(s.tagline)}</p>` : ''}${btns}${fl.length ? `<ul class="facts">${fl.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div></div></header>
-<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${crm ? '' : sec('Contact', 'Get in touch', contactRows, ps.length, 'contact')}</main>
+<main>${ps.map(([lb, h, inner], i) => sec(lb, h, inner, i)).join('')}${crm ? '' : sec(label('Contact'), label('Get in touch'), contactRows, ps.length, 'contact')}</main>
 ${foot}${crm ? crmScript(s) : ''}</body></html>`;
 }
