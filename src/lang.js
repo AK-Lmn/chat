@@ -7,6 +7,23 @@ export const RU_WORDS = ['что', 'как', 'это', 'ты', 'тебя', 'ме
 const CYR = /[а-яіїєґёыэъ]/i;
 const OTHER = [[/[가-힣]/, 'ko'], [/[ぁ-ヿ]/, 'ja'], [/[一-鿿]/, 'zh'], [/[α-ω]/i, 'el'], [/[א-ת]/, 'he'], [/[ء-ي]/, 'ar'], [/[ऀ-ॿ]/, 'hi'], [/[ก-๛]/, 'th']];
 
+const LATIN_MARKERS = {
+  de: 'der die das und mit für ein eine einer einem zum zur von oder'.split(' '),
+  fr: 'le la les et avec pour une des du dans aux vous sur'.split(' '),
+  es: 'el la los las y con para una unos del por que sean'.split(' '),
+  nl: 'de het een en met voor van naar op zijn deze onze'.split(' '),
+  en: 'the a an and with for of to is are on from into your'.split(' '),
+};
+
+function detectLatin(text) {
+  const words = new Set(text.toLowerCase().match(/\p{Script=Latin}+/gu));
+  const scores = Object.entries(LATIN_MARKERS)
+    .map(([lang, markers]) => [lang, markers.filter((word) => words.has(word)).length])
+    .sort((a, b) => b[1] - a[1]);
+  const [[lang, score], [, next]] = scores;
+  return lang !== 'en' && score >= 3 && score > next ? lang : '';
+}
+
 // 'uk' | 'ru' | another code | '' when the text itself does not say (ambiguous Cyrillic, or nothing readable).
 export function detectLang(text) {
   const t = String(text || '');
@@ -19,7 +36,7 @@ export function detectLang(text) {
     return uk > ru ? 'uk' : ru > uk ? 'ru' : '';
   }
   for (const [re, code] of OTHER) if (re.test(t)) return code;
-  return '';
+  return detectLatin(t);
 }
 
 // The chat's language for this turn. text = what was written or heard; heard = Whisper's guess (voice only);
@@ -39,7 +56,7 @@ export function resolveLang({ text = '', heard = '', sticky = '', ui = '' } = {}
     if (u === 'uk') return 'uk';
     return h === 'be' ? 'ru' : h || 'ru';
   }
-  // Plain Latin text names no language itself. It must not inherit a non-Latin sticky language (an English question in a chat that
+  // Latin text without enough markers must not inherit a non-Latin sticky language (an English question in a chat that
   // was Ukrainian got a Ukrainian answer): keep a Latin sticky (Spanish, German...), otherwise it is English.
   if (!h && /[a-z]{2,}/i.test(String(text))) return LATIN_LANGS.has(s) ? s : 'en';
   return h || s || '';
