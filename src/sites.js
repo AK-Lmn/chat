@@ -50,10 +50,32 @@ Every price carries its currency symbol ("€29", "£4.50"); a bare number ("29"
 - crm: a CRM demo with sample data (scoreboard, pipeline, contacts; changes are not saved): "currency": "$", "teams": [{"name": "", "contacts": [{"name": "", "role": "", "company": ""}], "deals": [{"name": "", "value": 12000, "stage": "Lead|Qualified|Proposal|Won"}]}] (1 to 4 teams, 3 contacts and 4 deals each is plenty, made-up data is fine, no emails or phone numbers)`;
 
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi;
-const PHONEISH = /\+?\(?\d[\d\s().-]{7,}\d/g;
-// A run of digits is a phone number when it has 9 or more digits and is not a date or a time range.
-export const noContacts = (s) =>
-  s.replace(EMAIL, '').replace(PHONEISH, (m) => (m.replace(/\D/g, '').length >= 9 && !/^\d{4}-\d{2}-\d{2}/.test(m.trim()) ? '' : m));
+const NUMBER_RUN = /\(?\+?\d+(?:[ .\t-]+\d+|\)[ .\t-]+\d+)*\)?/g;
+const PHONE_LABEL = /\b(?:call|tel(?:ephone)?|phone|mobile|fax|whatsapp)\s*[:.]?\s*$/i;
+const PHONE_FORMAT = /^(?:\(\d{2,4}\)[ .\t-]*\d|\d{3}[ .\t-]+\d{3}[ .\t-]+\d{4}$|0\d{1,3}(?:[ .\t-]+\d+){1,3}$|\d{9,}$)/;
+const DATE_START = /^\(?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})\b/;
+
+function validIsbn(digits, trailing) {
+  if (/^97[89]\d{10}$/.test(digits)) {
+    const checksum = Array.from(digits, (digit, index) => Number(digit) * (index % 2 ? 3 : 1));
+    return checksum.reduce((sum, digit) => sum + digit, 0) % 10 === 0;
+  }
+  const isbn = digits.length === 9 && /^X\b/i.test(trailing) ? digits + 'X' : digits;
+  if (!/^\d{9}[\dX]$/.test(isbn)) return false;
+  const checksum = Array.from(isbn, (digit, index) => (digit === 'X' ? 10 : Number(digit)) * (10 - index));
+  return checksum.reduce((sum, digit) => sum + digit, 0) % 11 === 0;
+}
+
+export const noContacts = (s) => s.replace(EMAIL, '').replace(NUMBER_RUN, (number, at, text) => {
+  const digits = number.replace(/\D/g, '');
+  if (digits.length < 9) return number;
+  const before = text.slice(Math.max(0, at - 24), at);
+  const formatted = number.replace(/\)$/, '');
+  if (PHONE_LABEL.test(before) || /^\(?\+/.test(formatted)) return '';
+  if (DATE_START.test(formatted)) return number;
+  if (/\bISBN(?:-1[03])?\s*:?\s*$/i.test(before) && validIsbn(digits, text.slice(at + number.length, at + number.length + 2))) return number;
+  return PHONE_FORMAT.test(formatted) ? '' : number;
+});
 
 export const str = (v, max = 160) => {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
